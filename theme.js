@@ -1,5 +1,5 @@
 'use strict';
-/* CIF 2.0 — v2.1.4 : theme.js, habillage aux couleurs du logo « Police Monaco – Contrôle » (rouge Monaco, argent chromé, noir).
+/* CIF 2.0 — v2.1.4 / 2.1.5 : theme.js, habillage aux couleurs du logo « Police Monaco – Contrôle » (rouge Monaco, argent chromé, noir).
    Le rouge d'alerte (intervention, pièce expirée, VIF…) n'est pas touché. Le badge de la Sûreté reste dans l'en-tête.
    Écran du code : nouveau logo (logo-controle.png) dès que le fichier est présent dans l'appli, sinon l'ancien reste. */
 try {
@@ -25,6 +25,15 @@ nav.tabs button.on{background:${CHROME};color:#111;box-shadow:inset 0 3px 0 ${RE
 /* bouton + : argent chromé cerclé de rouge */
 #fab{background:${CHROME};color:#111;box-shadow:0 0 0 3px ${RED},0 6px 18px rgba(0,0,0,.45)}
 </style>`);
+  /* v2.1.5 — iOS 26 : la zone de la barre d'état (heure, batterie) prend la teinte de l'élément plein écran collé en haut.
+     L'en-tête est dans un conteneur, iOS ne le voyait pas et posait un dégradé gris flou par-dessus.
+     Une bande fixe, pleine, de la couleur de l'en-tête (sans flou) occupe maintenant cette zone. */
+  document.head.insertAdjacentHTML('beforeend', `<style>
+#sbTint{position:fixed;top:0;left:0;right:0;height:max(env(safe-area-inset-top),6px);background:var(--panel);z-index:60;pointer-events:none}
+body:has(#lock:not(.hidden)) #sbTint{background:#24272e}
+html.jour body:has(#lock:not(.hidden)) #sbTint{background:#ffffff}
+</style>`);
+  if (!document.getElementById('sbTint')) document.body.insertAdjacentHTML('afterbegin', '<div id="sbTint" aria-hidden="true"></div>');
   /* nouveau logo sur l'écran du code, seulement s'il se charge (sinon l'ancien reste) */
   const img = document.getElementById('lockIcon');
   if (img) { const t = new Image(); t.onload = () => { img.src = t.src; img.classList.add('ctl'); }; t.src = 'logo-controle.png?v=' + (window.CIF?.version || ''); }
