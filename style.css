@@ -205,3 +205,5 @@ input[type=time]{min-height:46px}
 @media (display-mode: standalone){
   html{min-height:min(100lvh, calc(100% + env(safe-area-inset-top)))}
 }
+/* v2.1.7 : logo « Police Monaco – Contrôle » sur l'écran du code dès le premier affichage (plus d'ancien logo pendant le chargement) */
+#lock img#lockIcon{content:url("logo-controle.png")}

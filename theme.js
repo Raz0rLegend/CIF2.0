@@ -1,16 +1,13 @@
 'use strict';
-/* CIF 2.0 — v2.1.4 à 2.1.6 : theme.js, habillage aux couleurs du logo « Police Monaco – Contrôle » (rouge Monaco, argent chromé, noir).
+/* CIF 2.0 — v2.1.4 à 2.1.7 : theme.js, habillage aux couleurs du logo « Police Monaco – Contrôle » (rouge Monaco, argent chromé, noir).
    Le rouge d'alerte (intervention, pièce expirée, VIF…) n'est pas touché. Le badge de la Sûreté reste dans l'en-tête.
-   Écran du code : nouveau logo (logo-controle.png) dès que le fichier est présent dans l'appli, sinon l'ancien reste. */
+   Écran du code : nouveau logo (logo-controle.png), posé dans style.css pour qu'il s'affiche dès le lancement. */
 try {
 (()=>{
   const RED = '#d80f26';
   const CHROME = 'linear-gradient(180deg,#fbfbfc 0%,#e3e5e9 45%,#b9bdc4 100%)';
   document.head.insertAdjacentHTML('beforeend', `<style id="cifTheme">
-/* écran du code */
-#lock{background:radial-gradient(130% 85% at 50% 22%,#2c3039 0%,#15171b 58%,#0b0c0e 100%)}
-html.jour #lock{background:radial-gradient(130% 85% at 50% 22%,#ffffff 0%,#e9ebee 60%,#d7dade 100%)}
-#lock img#lockIcon.ctl{height:210px;margin-bottom:16px;filter:drop-shadow(0 10px 26px rgba(0,0,0,.55))}
+/* écran du code : même fond que l'appli (noir la nuit, clair le jour) ; logo posé par style.css dès le premier affichage */
 #lock .app{color:#cfd3da;letter-spacing:.3em}
 html.jour #lock .app{color:#5b616b}
 #lock .app::after{content:'';display:block;width:120px;height:3px;margin:8px auto 0;border-radius:2px;background:linear-gradient(90deg,${RED} 0 50%,#f2f2f2 50% 100%)}
@@ -27,8 +24,5 @@ nav.tabs button.on{background:${CHROME};color:#111;box-shadow:inset 0 3px 0 ${RE
 </style>`);
   /* v2.1.6 — iOS 27 : l'appli démarre sous la barre de l'heure et de la batterie (index.html, barre « default »),
      iOS n'y pose plus son dégradé flou. La bande de la v2.1.5 n'a plus d'objet. */
-  /* nouveau logo sur l'écran du code, seulement s'il se charge (sinon l'ancien reste) */
-  const img = document.getElementById('lockIcon');
-  if (img) { const t = new Image(); t.onload = () => { img.src = t.src; img.classList.add('ctl'); }; t.src = 'logo-controle.png?v=' + (window.CIF?.version || ''); }
 })();
 } catch (e) { console.error('[CIF] theme', e); setTimeout(()=>{ throw e; }); }
