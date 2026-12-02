@@ -125,7 +125,10 @@ try {
       const st = await fetchPlanning(LINK.key);
       if (!(st.order?.A || []).concat(st.order?.B || []).includes(LINK.id)) throw new Error(`indicatif ${LINK.id} absent du planning`);
       const sd = sheetDate(), lines = sheetLines(st, sd);
-      LINK.last = { date: today, ts: Date.now(), today: dayText(st, LINK.id, today), tomorrow: dayText(st, LINK.id, addD(today, 1)), err: '', sheet: lines ? { date: sd, lines } : null };
+      // semaines publiées où figure l'indicatif : pour dire précisément ce qui manque
+      const pub = Object.keys(st.weeks || {}).filter(W => st.weeks[W]?.cells?.[LINK.id]).sort(), cur = monday(today);
+      const wks = { cur, n: pub.length, prev: pub.filter(W => W < cur).pop() || '', next: pub.find(W => W > cur) || '' };
+      LINK.last = { date: today, ts: Date.now(), today: dayText(st, LINK.id, today), tomorrow: dayText(st, LINK.id, addD(today, 1)), err: '', sheet: lines ? { date: sd, lines } : null, wks };
     } catch (e) { LINK.last = Object.assign({}, LINK.last, { err: e.message, ts: Date.now() }); }
     busy = false; await save(); paint(); paintSec();
   }
@@ -137,6 +140,12 @@ try {
 html.jour #lsvc .mi.s2{background:#e3eefb!important;border-color:#7aa3d6}
 #s2Sec{margin-top:14px}#s2Sec .row2{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:8px}#s2Sec .row2 .btn{margin:0}
 </style>`);
+  const dmy = W => W ? W.slice(8,10) + '/' + W.slice(5,7) : '';
+  function missTxt(L){
+    const w = L.wks; if (!w) return 'Auj. : pas publié';
+    if (!w.n) return 'Aucune semaine publiée dans SERVICE 2.0 (le brouillon ne compte qu\'après « Publier »)';
+    return `Semaine du ${dmy(w.cur)} pas publiée` + (w.next ? ` · prochaine publiée : ${dmy(w.next)}` : w.prev ? ` · dernière publiée : ${dmy(w.prev)}` : '');
+  }
   function paint(){
     const ms = document.querySelector('#lsvc .ms'); if (!ms) return;
     ms.querySelector('.mi.s2')?.remove();
@@ -144,10 +153,15 @@ html.jour #lsvc .mi.s2{background:#e3eefb!important;border-color:#7aa3d6}
     const L = LINK.last, today = iso(new Date());
     let txt;
     if (!L || L.date !== today) txt = L?.err ? '⚠ ' + L.err : 'Lecture du planning…';
-    else txt = `Auj. : ${L.today || 'pas publié'}${L.tomorrow ? ' · Dem. : ' + L.tomorrow : ''}${L.err ? ' (⚠ hors ligne)' : ''}`;
+    else if (L.today) txt = `Auj. : ${L.today}${L.tomorrow ? ' · Dem. : ' + L.tomorrow : ''}${L.err ? ' (⚠ hors ligne)' : ''}`;
+    else txt = `${missTxt(L)}${L.tomorrow ? ' · Dem. : ' + L.tomorrow : ''}${L.err ? ' (⚠ hors ligne)' : ''}`;
     ms.querySelector('.mh')?.insertAdjacentHTML('afterend', `<div class="mi s2"><small>SERVICE 2.0 · ${esc(LINK.id)} · test</small><span>${esc(txt)}</span></div>`);
     // carré de gauche : la feuille de service générée à la place de la photo
     const sq = document.querySelector('#lsvc .sq'), sh = L?.sheet;
+    if (sq && !sh?.lines?.length && L && !sq.querySelector('img')) {   // pas de feuille : le dire dans le carré plutôt qu'une case vide
+      const D = sheetDate(), j = new Date(P(D)).toLocaleDateString('fr-FR', {weekday:'short', day:'2-digit', month:'2-digit', timeZone:'UTC'});
+      sq.innerHTML = `<div style="font-size:12px;line-height:1.35;padding:8px;text-align:center;opacity:.8"><b>SERVICE 2.0</b><br>Feuille du ${esc(j)}<br>pas encore publiée</div>`; sq.dataset.s2 = '0';
+    }
     if (sq && sh?.lines?.length) sheetImage(sh).then(url => { if (document.querySelector('#lsvc .sq') === sq) { sq.innerHTML = `<img src="${url}" alt="Feuille de service SERVICE 2.0">`; sq.dataset.s2 = '1'; } }).catch(()=>{});
   }
   // toucher le carré : la feuille générée en plein écran (le zoom fonctionne comme pour la photo)
@@ -167,7 +181,7 @@ html.jour #lsvc .mi.s2{background:#e3eefb!important;border-color:#7aa3d6}
     const L = LINK?.last;
     el.innerHTML = `<h3>Liaison SERVICE 2.0 (essai)</h3>
       <p class="hint">Visible en mode développeur uniquement : ta vacation du jour et du lendemain s'affiche dans « Service du jour » sur l'écran du code. Lecture seule du planning publié ; aucune donnée de CIF n'est envoyée. Le code service n'est pas gardé, seulement une clé de lecture sur ce téléphone.</p>
-      ${LINK?.key ? `<p class="hint">Relié : <b>${esc(LINK.id)}</b>${L ? ` · ${L.err ? '⚠ ' + esc(L.err) : 'Auj. : ' + esc(L.today || 'pas publié')}` : ''}</p>
+      ${LINK?.key ? `<p class="hint">Relié : <b>${esc(LINK.id)}</b>${L ? ` · ${L.err ? '⚠ ' + esc(L.err) : (L.today ? 'Auj. : ' + esc(L.today) : esc(missTxt(L)))}` : ''}</p>
         <div class="row2"><button class="btn sec" id="s2Now">Relire maintenant</button><button class="btn sec" id="s2Off">Retirer la liaison</button></div>`
       : `<label class="f">Indicatif SERVICE 2.0</label><input id="s2Id" placeholder="ex. A29" autocapitalize="characters" autocomplete="off">
         <label class="f">Code service</label><input id="s2Code" type="password" inputmode="numeric" autocomplete="off">
