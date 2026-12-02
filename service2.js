@@ -46,6 +46,59 @@ try {
     return `${name}${h ? ' ' + hh(h.s) + '–' + hh(h.e) : ''}${mates.length ? ' · avec ' + mates.join(', ') : ''}`;
   }
 
+  /* ----- feuille de service du jour, comme la feuille imprimée : « (05h00 - 13h00) PS1 / Equipage matin 1 : [A27] » ----- */
+  const LBL = c => {
+    const m = /^(ACPM|CPM|ACPAM|CPAM|DISPO2?|PS|MV|SBM|JE|SR|WURT)(\d*)$/.exec(c); if (!m) return null;
+    const n = m[2], am = n && (+n >= 11 || /^(JE|SR|WURT)$/.test(m[1]) && +n >= 3), when = am ? 'après-midi' : 'matin';
+    return { ACPM:'Assistant CHEF DE POSTE MATIN', CPM:'CHEF DE POSTE MATIN', ACPAM:'Assistant CHEF DE POSTE APRES MIDI', CPAM:'CHEF DE POSTE APRES MIDI',
+      PS:`Equipage ${when} ${n}`, MV:`Monaco-Ville ${when} ${n}`, SBM:`SBM ${when} ${n}`, JE:`Jardin Exotique ${when} ${n}`, SR:`Saint Roman ${when} ${n}`, WURT:`Wurtemberg ${when} ${n}` }[m[1]] || null;
+  };
+  const sheetDate = () => { const n = new Date(); return iso(n.getHours() >= 22 ? new Date(n.getTime() + 864e5) : n); };   // à partir de 22h : la feuille du lendemain
+  function sheetLines(st, date){
+    const W = monday(date), wk = st.weeks?.[W]; if (!wk) return null;
+    const d = Math.round((P(date) - P(W)) / 864e5), out = [], held = {};
+    const dropped = st.settings?.droppable || ['SR3','JE3'];
+    for (const id of Object.keys(wk.cells)) {
+      const c = wk.cells[id][d]; if (!c || ABS[c]) continue;
+      held[c] = (held[c] || 0) + 1;
+      const f = st.settings?.fixed?.[id];
+      let h = f && c === (f.code || 'CS') ? {s:f.start, e:f.end} : VAC[c], lbl = LBL(c);
+      if (!h) { const u = (st.urgents || []).find(x=>x.code === c) || (st.extraVacs || []).find(x=>x.id === c); if (u) { h = {s:u.start, e:u.end}; lbl = u.name || lbl; } }
+      if (/^DISPO2?$/.test(c)) { const sh = shiftOf(st, id, W); h = sh === 'M' ? {s:'05:00', e:'13:00'} : {s:'13:00', e:'20:00'}; lbl = `${c === 'DISPO2' ? 'Dispo 2' : 'Dispo'} ${sh === 'M' ? 'Matin' : 'après-midi'}`; }
+      if (c === 'CS') lbl = 'Chef de section';
+      if (VAC[c]?.n) lbl = VAC[c].n;
+      out.push({ s: h?.s || '99:99', e: h?.e || '', c, lbl: lbl || c, who: `[${id}]` });
+    }
+    // postes permanents restés vides
+    BL.forEach(([s, e, sh, vs]) => vs.forEach(v => {
+      if (dropped.includes(v) || (st.removed || []).some(x=>x.code === v && x.from <= date && date <= x.to)) return;
+      for (let k = held[v] || 0; k < (PS.test(v) ? 2 : 1); k++) out.push({ s, e, c: v, lbl: LBL(v), who: '— à pourvoir —', miss: true });
+    }));
+    return out.sort((a, b) => a.s.localeCompare(b.s) || a.c.localeCompare(b.c, 'fr', {numeric:true}) || a.who.localeCompare(b.who, 'fr', {numeric:true}));
+  }
+  // image de la feuille (fond blanc, lignes grises, comme la feuille imprimée) pour le carré « Service du jour »
+  let sheetUrl = '', sheetKey = '';
+  async function sheetImage(sh){
+    const key = JSON.stringify(sh); if (key === sheetKey && sheetUrl) return sheetUrl;
+    const W = 1400, LH = 30, top = 70, cv = document.createElement('canvas');
+    cv.width = W; cv.height = top + LH * sh.lines.length + 50;
+    const g = cv.getContext('2d');
+    g.fillStyle = '#fff'; g.fillRect(0, 0, cv.width, cv.height);
+    g.fillStyle = '#111'; g.font = 'bold 26px Arial, Helvetica, sans-serif';
+    const [y, m, dd] = sh.date.split('-');
+    g.fillText(`DPU / SPG : ${sh.lines.filter(l=>!l.miss).length} · ${dd}/${m}/${y} · SERVICE 2.0 (essai)`, 16, 44);
+    g.font = '21px Arial, Helvetica, sans-serif';
+    sh.lines.forEach((l, i) => {
+      const yy = top + LH * i;
+      g.strokeStyle = '#c8c8c8'; g.lineWidth = 1; g.strokeRect(6, yy, W - 12, LH);
+      g.fillStyle = '#444'; g.fillText(`- (${hh(l.s)} - ${hh(l.e)}) ${l.c} / ${l.lbl} :`, 14, yy + 22);
+      g.fillStyle = l.miss ? '#c62828' : '#111'; g.font = 'bold 21px Arial, Helvetica, sans-serif'; g.fillText(l.who, 900, yy + 22); g.font = '21px Arial, Helvetica, sans-serif';
+    });
+    const blob = await new Promise(res => cv.toBlob(res, 'image/png'));
+    if (sheetUrl) URL.revokeObjectURL(sheetUrl);
+    sheetUrl = URL.createObjectURL(blob); sheetKey = key; return sheetUrl;
+  }
+
   /* ----- clé : dérivée du code service comme dans SERVICE 2.0 (PBKDF2, 150 000 itérations), non exportable ----- */
   async function derive(code){
     const enc = new TextEncoder(), base = await crypto.subtle.importKey('raw', enc.encode(code), 'PBKDF2', false, ['deriveKey']);
@@ -66,12 +119,13 @@ try {
   async function refresh(force){
     if (!isDev() || !LINK?.key || busy) return;
     const today = iso(new Date());
-    if (!force && LINK.last?.date === today && Date.now() - (LINK.last.ts || 0) < 30*60e3) return;
+    if (!force && LINK.last?.date === today && LINK.last?.sheet?.date === sheetDate() && Date.now() - (LINK.last.ts || 0) < 30*60e3) return;
     busy = true;
     try {
       const st = await fetchPlanning(LINK.key);
       if (!(st.order?.A || []).concat(st.order?.B || []).includes(LINK.id)) throw new Error(`indicatif ${LINK.id} absent du planning`);
-      LINK.last = { date: today, ts: Date.now(), today: dayText(st, LINK.id, today), tomorrow: dayText(st, LINK.id, addD(today, 1)), err: '' };
+      const sd = sheetDate(), lines = sheetLines(st, sd);
+      LINK.last = { date: today, ts: Date.now(), today: dayText(st, LINK.id, today), tomorrow: dayText(st, LINK.id, addD(today, 1)), err: '', sheet: lines ? { date: sd, lines } : null };
     } catch (e) { LINK.last = Object.assign({}, LINK.last, { err: e.message, ts: Date.now() }); }
     busy = false; await save(); paint(); paintSec();
   }
@@ -92,7 +146,16 @@ html.jour #lsvc .mi.s2{background:#e3eefb!important;border-color:#7aa3d6}
     if (!L || L.date !== today) txt = L?.err ? '⚠ ' + L.err : 'Lecture du planning…';
     else txt = `Auj. : ${L.today || 'pas publié'}${L.tomorrow ? ' · Dem. : ' + L.tomorrow : ''}${L.err ? ' (⚠ hors ligne)' : ''}`;
     ms.querySelector('.mh')?.insertAdjacentHTML('afterend', `<div class="mi s2"><small>SERVICE 2.0 · ${esc(LINK.id)} · test</small><span>${esc(txt)}</span></div>`);
+    // carré de gauche : la feuille de service générée à la place de la photo
+    const sq = document.querySelector('#lsvc .sq'), sh = L?.sheet;
+    if (sq && sh?.lines?.length) sheetImage(sh).then(url => { if (document.querySelector('#lsvc .sq') === sq) { sq.innerHTML = `<img src="${url}" alt="Feuille de service SERVICE 2.0">`; sq.dataset.s2 = '1'; } }).catch(()=>{});
   }
+  // toucher le carré : la feuille générée en plein écran (le zoom fonctionne comme pour la photo)
+  document.getElementById('lsvc')?.addEventListener('click', e => {
+    const sq = e.target.closest('.sq'); if (!sq || sq.dataset.s2 !== '1' || !sheetUrl || !isDev()) return;
+    e.stopImmediatePropagation(); e.preventDefault();
+    const v = document.getElementById('svcView'); v.querySelector('img').src = sheetUrl; v.classList.remove('hidden');
+  }, true);
   { const _r = renderLockSvc; renderLockSvc = async function(){ await _r(); paint(); refresh(); }; }
 
   /* ----- réglages : bloc sous le mode développeur ----- */
