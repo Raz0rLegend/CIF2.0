@@ -1,0 +1,130 @@
+/* ===== service2.js ===== */
+try {
+/* CIF 2.0 — v2.1.8 : liaison avec SERVICE 2.0 (planning opérationnel), MODE DÉVELOPPEUR UNIQUEMENT.
+   Affiche sa vacation du jour (et du lendemain) dans le bloc « Service du jour » de l'écran du code.
+   - Lecture seule : un simple téléchargement du planning publié (chiffré) sur GitHub ; rien de CIF n'est envoyé.
+   - Le code service n'est jamais gardé : seule une clé de déchiffrement non exportable est rangée sur ce téléphone.
+   - Hors mode développeur : rien ne s'affiche et rien n'est téléchargé. */
+(()=>{
+  const SRC = 'https://raw.githubusercontent.com/Raz0rLegend/SERVICE2.0/data/planning.json';
+  const META = 's2link';   // { id, key: CryptoKey, last: { at, today, tomorrow, date } }
+  const isDev = () => !!window.cifIsDev?.();
+  let LINK = null, busy = false;
+
+  /* ----- horaires des vacations (repris de SERVICE 2.0) ----- */
+  const BL = [['05:00','13:00','M',['PS1','PS2','PS3','PS4','MV1','MV2','MV3','SBM1','SBM2','SBM3','CPM','ACPM']], ['07:15','14:45','M',['JE1']],
+    ['07:45','15:15','M',['SR1','SR2','WURT1','WURT2','JE2']], ['13:00','20:00','A',['PS11','PS12','PS13','PS14','SBM11','SBM12','SBM13','MV11','MV12','MV13','CPAM','ACPAM','SR3','JE3','WURT3']],
+    ['14:15','21:45','A',['SR4','SR5','WURT4','WURT5','JE4','JE5']]];
+  const VAC = {}; BL.forEach(([s, e, sh, vs]) => vs.forEach(v => { VAC[v] = {s, e, sh}; }));
+  VAC.CHPGM = {s:'05:00', e:'13:00', sh:'M', n:'CHPG M'}; VAC.CHPGAM = {s:'13:00', e:'20:00', sh:'A', n:'CHPG AM'};
+  const ABS = {R:'Repos', RC:'Repos compensateur', CA:'Congé annuel', M:'Maladie', AT:'Accident du travail'};
+  const PS = /^PS\d+$/;
+  const iso = d => `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`;
+  const P = s => { const [y,m,d] = s.split('-').map(Number); return Date.UTC(y, m-1, d); };
+  const monday = s => { const t = new Date(P(s)); t.setUTCDate(t.getUTCDate() - ((t.getUTCDay()+6)%7)); return t.toISOString().slice(0,10); };
+  const addD = (s, n) => { const t = new Date(P(s)); t.setUTCDate(t.getUTCDate()+n); return t.toISOString().slice(0,10); };
+  const hh = t => t.replace(':','h');
+  function groupOf(st, id){ for (const g of ['A','B']) if ((st.order?.[g] || []).includes(id)) return g; return id[0] === 'B' ? 'B' : 'A'; }
+  function shiftOf(st, id, W){
+    const wk = st.weeks[W]; if (wk?.moved?.[id]) return wk.moved[id];
+    if (st.settings?.shiftLock?.[id]) return st.settings.shiftLock[id];
+    const wi = Math.round((P(W) - P(monday(st.settings.cycleStart))) / (7*864e5));
+    const morning = ((wi % 2) + 2) % 2 === 0 ? 'A' : 'B';
+    return groupOf(st, id) === morning ? 'M' : 'A';
+  }
+  // texte d'un jour : « PS1 05h00–13h00 · avec A31 » / « Repos »
+  function dayText(st, id, date){
+    const W = monday(date), wk = st.weeks?.[W]; if (!wk?.cells?.[id]) return null;
+    const d = Math.round((P(date) - P(W)) / 864e5), c = wk.cells[id][d]; if (!c) return null;
+    if (ABS[c]) return ABS[c];
+    const f = st.settings?.fixed?.[id];
+    let h = f && c === (f.code || 'CS') ? {s:f.start, e:f.end} : VAC[c];
+    if (!h) { const u = (st.urgents || []).find(x=>x.code === c) || (st.extraVacs || []).find(x=>x.id === c); if (u) h = {s:u.start, e:u.end, n:u.name}; }
+    if (!h && /^DISPO2?$/.test(c)) h = shiftOf(st, id, W) === 'M' ? {s:'05:00', e:'13:00'} : {s:'13:00', e:'20:00'};
+    const name = (h && h.n) || (c === 'DISPO' ? 'Dispo' : c === 'DISPO2' ? 'Dispo 2' : c);
+    const mates = PS.test(c) ? Object.keys(wk.cells).filter(x=>x !== id && wk.cells[x][d] === c) : [];
+    return `${name}${h ? ' ' + hh(h.s) + '–' + hh(h.e) : ''}${mates.length ? ' · avec ' + mates.join(', ') : ''}`;
+  }
+
+  /* ----- clé : dérivée du code service comme dans SERVICE 2.0 (PBKDF2, 150 000 itérations), non exportable ----- */
+  async function derive(code){
+    const enc = new TextEncoder(), base = await crypto.subtle.importKey('raw', enc.encode(code), 'PBKDF2', false, ['deriveKey']);
+    return crypto.subtle.deriveKey({name:'PBKDF2', salt:enc.encode('SERVICE2.0|planning|v1'), iterations:150000, hash:'SHA-256'}, base, {name:'AES-GCM', length:256}, false, ['decrypt']);
+  }
+  const b2u = b => Uint8Array.from(atob(b), c=>c.charCodeAt(0));
+  async function fetchPlanning(key){
+    const r = await fetch(SRC + '?t=' + Date.now(), {cache:'no-store'});
+    if (!r.ok) throw new Error('planning introuvable (HTTP ' + r.status + ')');
+    const doc = await r.json();
+    if (!doc.enc) return doc;
+    try { const pt = await crypto.subtle.decrypt({name:'AES-GCM', iv:b2u(doc.iv)}, key, b2u(doc.ct)); return JSON.parse(new TextDecoder().decode(pt)); }
+    catch { throw new Error('code service incorrect'); }
+  }
+  async function load(){ LINK = await dbGet('meta', META).catch(()=>null) || null; }
+  async function save(){ if (LINK) await dbPut('meta', LINK, META).catch(()=>{}); else await dbDel('meta', META).catch(()=>{}); }
+
+  async function refresh(force){
+    if (!isDev() || !LINK?.key || busy) return;
+    const today = iso(new Date());
+    if (!force && LINK.last?.date === today && Date.now() - (LINK.last.ts || 0) < 30*60e3) return;
+    busy = true;
+    try {
+      const st = await fetchPlanning(LINK.key);
+      if (!(st.order?.A || []).concat(st.order?.B || []).includes(LINK.id)) throw new Error(`indicatif ${LINK.id} absent du planning`);
+      LINK.last = { date: today, ts: Date.now(), today: dayText(st, LINK.id, today), tomorrow: dayText(st, LINK.id, addD(today, 1)), err: '' };
+    } catch (e) { LINK.last = Object.assign({}, LINK.last, { err: e.message, ts: Date.now() }); }
+    busy = false; await save(); paint(); paintSec();
+  }
+
+  /* ----- écran du code : ligne en tête des missions du jour ----- */
+  document.head.insertAdjacentHTML('beforeend', `<style>
+#lsvc .mi.s2{background:#1b2a3a;border:1px dashed #4a78a8}
+#lsvc .mi.s2 small{display:block;font-size:10px;letter-spacing:.06em;text-transform:uppercase;opacity:.7}
+html.jour #lsvc .mi.s2{background:#e3eefb!important;border-color:#7aa3d6}
+#s2Sec{margin-top:14px}#s2Sec .row2{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:8px}#s2Sec .row2 .btn{margin:0}
+</style>`);
+  function paint(){
+    const ms = document.querySelector('#lsvc .ms'); if (!ms) return;
+    ms.querySelector('.mi.s2')?.remove();
+    if (!isDev() || !LINK?.key) return;
+    const L = LINK.last, today = iso(new Date());
+    let txt;
+    if (!L || L.date !== today) txt = L?.err ? '⚠ ' + L.err : 'Lecture du planning…';
+    else txt = `Auj. : ${L.today || 'pas publié'}${L.tomorrow ? ' · Dem. : ' + L.tomorrow : ''}${L.err ? ' (⚠ hors ligne)' : ''}`;
+    ms.querySelector('.mh')?.insertAdjacentHTML('afterend', `<div class="mi s2"><small>SERVICE 2.0 · ${esc(LINK.id)} · test</small><span>${esc(txt)}</span></div>`);
+  }
+  { const _r = renderLockSvc; renderLockSvc = async function(){ await _r(); paint(); refresh(); }; }
+
+  /* ----- réglages : bloc sous le mode développeur ----- */
+  function paintSec(){
+    const devSec = document.getElementById('devSec'); if (!devSec) return;
+    let el = document.getElementById('s2Sec');
+    if (!isDev()) { el?.remove(); return; }
+    if (!el) { devSec.insertAdjacentHTML('afterend', '<div id="s2Sec"></div>'); el = document.getElementById('s2Sec'); }
+    const L = LINK?.last;
+    el.innerHTML = `<h3>Liaison SERVICE 2.0 (essai)</h3>
+      <p class="hint">Visible en mode développeur uniquement : ta vacation du jour et du lendemain s'affiche dans « Service du jour » sur l'écran du code. Lecture seule du planning publié ; aucune donnée de CIF n'est envoyée. Le code service n'est pas gardé, seulement une clé de lecture sur ce téléphone.</p>
+      ${LINK?.key ? `<p class="hint">Relié : <b>${esc(LINK.id)}</b>${L ? ` · ${L.err ? '⚠ ' + esc(L.err) : 'Auj. : ' + esc(L.today || 'pas publié')}` : ''}</p>
+        <div class="row2"><button class="btn sec" id="s2Now">Relire maintenant</button><button class="btn sec" id="s2Off">Retirer la liaison</button></div>`
+      : `<label class="f">Indicatif SERVICE 2.0</label><input id="s2Id" placeholder="ex. A29" autocapitalize="characters" autocomplete="off">
+        <label class="f">Code service</label><input id="s2Code" type="password" inputmode="numeric" autocomplete="off">
+        <div class="row2"><button class="btn" id="s2Ok">Relier et tester</button><span></span></div>`}`;
+    el.querySelector('#s2Ok')?.addEventListener('click', async ()=>{
+      const id = (el.querySelector('#s2Id').value || '').trim().toUpperCase().replace(/[\s-]+/g,'').replace(/^([A-Z]+)0+(\d)/,'$1$2'), code = el.querySelector('#s2Code').value;
+      if (!id || !code) return toast('Indicatif et code service nécessaires');
+      toast('Test de la liaison…');
+      try { const key = await derive(code); const st = await fetchPlanning(key);
+        if (!(st.order?.A || []).concat(st.order?.B || []).includes(id)) return toast(`Indicatif ${id} absent du planning`);
+        LINK = { id, key }; await save(); await refresh(true); toast('Liaison SERVICE 2.0 active'); }
+      catch (e) { toast('Liaison impossible : ' + e.message); }
+    });
+    el.querySelector('#s2Now')?.addEventListener('click', async ()=>{ await refresh(true); toast(LINK?.last?.err ? '⚠ ' + LINK.last.err : 'Planning relu'); });
+    el.querySelector('#s2Off')?.addEventListener('click', async ()=>{ LINK = null; await save(); paintSec(); paint(); toast('Liaison retirée'); });
+  }
+  const devSec = document.getElementById('devSec');
+  if (devSec) new MutationObserver(()=>paintSec()).observe(devSec, {attributes:true, attributeFilter:['class']});
+  document.getElementById('btnSettings')?.addEventListener('click', ()=>setTimeout(paintSec, 20));
+  load().then(()=>{ paint(); paintSec(); refresh(); }).catch(()=>{});
+  setInterval(()=>{ if (!document.getElementById('lock')?.classList.contains('hidden')) refresh(); }, 10*60e3);
+})();
+} catch (e) { console.error('[CIF] service2.js', e); setTimeout(()=>{ throw e; }); }
