@@ -1,25 +1,75 @@
-// Cache de l'application pour fonctionner hors ligne. Aucune donnée de fiche ne passe ici.
-const CACHE = 'rens-v4';
-const ASSETS = ['./', './index.html', './app.js', './data.js', './style.css', './manifest.webmanifest', './logo.png', './icon-180.png', './icon-192.png', './icon-512.png'];
+// CIF 2.0 — cache de l'application pour démarrer vite et fonctionner hors ligne. Aucune donnée de fiche ne passe ici.
+// v2.1.8 : l'appli démarre depuis le cache du téléphone (plus d'attente du réseau au lancement).
+//  - version.js : cache tout de suite, et vérifiée en arrière-plan ; si elle a changé, tous les fichiers
+//    de base sont rafraîchis et le bandeau « Version disponible » le signale (un toucher pour l'appliquer).
+//  - modules en « ?v=x.y.z » : servis depuis le cache (une nouvelle version change l'adresse, donc ils sont rechargés).
+//  - autres fichiers (index.html, app.js, style.css, images) : cache tout de suite, mise à jour en arrière-plan.
+//  - « Mettre à jour » dans les réglages (cache:'reload') va toujours au réseau.
+const CACHE = 'cif-v5';
+const CORE = ['./', './index.html', './app.js', './data.js', './style.css', './version.js', './manifest.webmanifest',
+  './logo.png', './logo-controle.png', './icon-180.png', './icon-192.png', './icon-512.png'];
 
 self.addEventListener('install', e => {
-  e.waitUntil(caches.open(CACHE).then(c => c.addAll(ASSETS)));
+  e.waitUntil(caches.open(CACHE).then(c => c.addAll(CORE.map(u => new Request(u, { cache: 'reload' })))).catch(() => {}));
   self.skipWaiting();
 });
 
 self.addEventListener('activate', e => {
-  e.waitUntil(caches.keys().then(ks => Promise.all(ks.filter(k => k !== CACHE).map(k => caches.delete(k)))));
-  self.clients.claim();
+  e.waitUntil(caches.keys().then(ks => Promise.all(ks.filter(k => k !== CACHE).map(k => caches.delete(k)))).then(() => self.clients.claim()));
 });
 
-// Réseau d'abord en revalidant auprès de GitHub (mises à jour immédiates), cache si hors ligne.
+// Met en cache ; pour un module versionné, retire les anciennes versions du même fichier.
+async function store(req, res) {
+  if (!res || !res.ok || res.type === 'opaque') return;
+  const c = await caches.open(CACHE), u = new URL(req.url);
+  await c.put(req, res);
+  if (u.search) for (const k of await c.keys()) { const ku = new URL(k.url); if (ku.pathname === u.pathname && ku.search !== u.search) await c.delete(k); }
+}
+async function net(req) {
+  const res = await fetch(req, { cache: 'no-cache' });
+  await store(req, res.clone());
+  return res;
+}
+async function fromCache(req) {
+  return (await caches.match(req)) || (await caches.match(req, { ignoreSearch: true })) ||
+    (req.mode === 'navigate' ? (await caches.match('./')) || caches.match('./index.html') : undefined);
+}
+async function refreshCore() {
+  await Promise.all(CORE.filter(u => u !== './version.js').map(u => net(new Request(u)).catch(() => {})));
+}
+// Nouvelle version.js reçue : on la garde et, si elle a changé, on rafraîchit les fichiers de base.
+async function gotVersion(res) {
+  if (!res.ok) return;
+  const c = await caches.open(CACHE), prev = await c.match('./version.js');
+  const old = prev ? await prev.text() : null, txt = await res.clone().text();
+  await c.put('./version.js', res.clone());
+  if (old !== null && txt !== old) await refreshCore();
+}
+async function versionFirst(req, e, reload) {
+  const cached = await caches.match('./version.js');
+  const live = fetch(req, { cache: 'no-cache' });
+  e.waitUntil(live.then(res => gotVersion(res.clone())).catch(() => {}));
+  if (!cached || reload) return live.catch(() => cached || Response.error());
+  return cached;   // démarrage immédiat ; la nouvelle version éventuelle est signalée par le bandeau « Version disponible »
+}
+
 self.addEventListener('fetch', e => {
-  const req = e.request;
-  if (req.method !== 'GET' || new URL(req.url).origin !== location.origin) return;
-  e.respondWith(
-    fetch(req, { cache: 'no-cache' }).then(res => {
-      if (res.ok) { const copy = res.clone(); caches.open(CACHE).then(c => c.put(req, copy)); }
-      return res;
-    }).catch(() => caches.match(req, { ignoreSearch: true }).then(r => r || caches.match('./index.html')))
-  );
+  const req = e.request, u = new URL(req.url);
+  if (req.method !== 'GET' || u.origin !== location.origin) return;
+  const reload = req.cache === 'reload' || req.cache === 'no-store';
+  if (u.pathname.endsWith('/version.js')) { e.respondWith(versionFirst(req, e, reload)); return; }
+  // Bouton « Mettre à jour » : réseau obligatoire
+  if (reload) {
+    e.respondWith(net(req).catch(() => fromCache(req).then(r => r || Response.error())));
+    return;
+  }
+  e.respondWith((async () => {
+    const hit = await caches.match(req);
+    if (hit) {
+      if (!u.search) e.waitUntil(net(req).catch(() => {}));   // fichier non versionné : mise à jour discrète pour le prochain lancement
+      return hit;
+    }
+    try { return await net(req); }
+    catch { return (await fromCache(req)) || Response.error(); }
+  })());
 });
