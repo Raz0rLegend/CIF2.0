@@ -1,0 +1,170 @@
+'use strict';
+/* CIF 2.0 — v2.1.8 : menu.js
+   Le bouton en haut à gauche ouvre un menu latéral (comme SERVICE 2.0) au lieu de la grande page de réglages.
+   Chaque entrée ouvre seulement la rubrique voulue, ou lance directement l'action (outils, transfert, mise à jour).
+   Les réglages eux-mêmes ne changent pas : ce sont les mêmes champs, simplement présentés rubrique par rubrique.
+   Archives : par défaut, les contrôles archivés ne s'effacent plus jamais. */
+try {
+(()=>{
+  const $ = s => document.querySelector(s);
+  const SET = $('#settings'), BODY = SET?.querySelector('.set'), BTN = $('#btnSettings');
+  if (!SET || !BODY || !BTN) return;
+
+  /* ---------- Archives jamais effacées par défaut (une seule fois : l'ancien réglage par défaut « 30 jours » passe à « Jamais ») ---------- */
+  const P0 = window.purge;
+  if (typeof P0 === 'function') {
+    purge = async function(){
+      try {
+        if (!SETTINGS.archNever) {
+          SETTINGS.archNever = 1;
+          if (+SETTINGS.purgeDays === 30) SETTINGS.purgeDays = 0;
+          await dbPut('meta', SETTINGS, 'settings');
+        }
+      } catch (e) {}
+      return P0.apply(this, arguments);
+    };
+  }
+
+  const P = {
+    scan:'<rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><path d="M14 14h3v3M21 14v.5M14 21h3M21 17v4"/>',
+    adr:'<path d="M12 3 2 20h20L12 3z"/><path d="M12 10v4M12 17v.5"/>',
+    search:'<circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/>',
+    mail:'<rect x="3" y="5" width="18" height="14" rx="2"/><path d="m4 7 8 6 8-6"/>',
+    share:'<path d="M12 3v12M8 7l4-4 4 4"/><path d="M5 12v7a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-7"/>',
+    sun:'<circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/>',
+    archive:'<rect x="3" y="4" width="18" height="5" rx="1"/><path d="M5 9v10a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1V9M10 13h4"/>',
+    link:'<path d="M10 14a4 4 0 0 0 5.7 0l3-3a4 4 0 0 0-5.7-5.7l-1 1"/><path d="M14 10a4 4 0 0 0-5.7 0l-3 3a4 4 0 0 0 5.7 5.7l1-1"/>',
+    pin:'<path d="M12 21s-7-6.5-7-12a7 7 0 0 1 14 0c0 5.5-7 12-7 12z"/><circle cx="12" cy="9" r="2.5"/>',
+    lock:'<rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/>',
+    face:'<path d="M4 8V6a2 2 0 0 1 2-2h2M16 4h2a2 2 0 0 1 2 2v2M20 16v2a2 2 0 0 1-2 2h-2M8 20H6a2 2 0 0 1-2-2v-2"/><path d="M9 9.5v1M15 9.5v1M12 9.5v3.5h-1M9.5 15.5c1.5 1.2 3.5 1.2 5 0"/>',
+    disk:'<path d="M5 3h11l3 3v13a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2z"/><path d="M7 3v5h8V3M7 21v-7h10v7"/>',
+    refresh:'<path d="M21 12a9 9 0 1 1-2.6-6.4L21 8M21 3v5h-5"/>',
+    info:'<circle cx="12" cy="12" r="9"/><path d="M12 11v6M12 7.5v.5"/>',
+    code:'<path d="m8 8-5 4 5 4M16 8l5 4-5 4M14 5l-4 14"/>',
+    trash:'<path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13M10 11v6M14 11v6"/>',
+    gear:'<path d="M4 6h10M18 6h2M4 12h4M12 12h8M4 18h12"/><circle cx="16" cy="6" r="2"/><circle cx="10" cy="12" r="2"/><circle cx="18" cy="18" r="2"/>'
+  };
+  const ico = k => `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">${P[k] || P.gear}</svg>`;
+  const esc2 = s => String(s ?? '').replace(/[&<>"]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+  const ver = () => { try { return APP_VERSION; } catch (e) { return window.CIF?.version || ''; } };
+  const optText = id => { const s = document.getElementById(id); return s?.selectedOptions?.[0]?.textContent.replace(/\s*\(.*\)\s*$/, '').trim() || ''; };
+
+  document.head.insertAdjacentHTML('beforeend', `<style id="cifMenu">
+#settings:not(.mpage){display:none!important}
+#settings .mhide{display:none!important}
+#cifDrawer{position:fixed;inset:0;z-index:45}
+#cifDrawer .scrim{position:absolute;inset:0;background:rgba(0,0,0,.55);animation:mfade .18s ease-out}
+#cifDrawer aside{position:absolute;top:0;bottom:0;left:0;width:min(84vw,330px);background:var(--panel);border-right:1px solid var(--line);color:var(--text);
+  padding:calc(env(safe-area-inset-top) + 14px) 0 calc(14px + env(safe-area-inset-bottom));overflow-y:auto;-webkit-overflow-scrolling:touch;animation:mslide .2s ease-out;box-shadow:6px 0 24px rgba(0,0,0,.35)}
+#cifDrawer.out .scrim{opacity:0;transition:opacity .16s}#cifDrawer.out aside{transform:translateX(-100%);transition:transform .16s ease-in}
+@keyframes mslide{from{transform:translateX(-100%)}to{transform:none}}
+@keyframes mfade{from{opacity:0}to{opacity:1}}
+.mhead{display:flex;align-items:center;gap:12px;padding:0 16px 14px;border-bottom:1px solid var(--line)}
+.mhead img{height:58px;width:auto;filter:drop-shadow(0 2px 4px rgba(0,0,0,.4))}
+.mhead b{display:block;font-size:17px}.mhead small{color:var(--muted);font-size:13px}
+.msect{margin:16px 18px 4px;color:var(--muted);font-size:11.5px;text-transform:uppercase;letter-spacing:.08em;font-weight:700}
+.mitem{display:flex;align-items:center;gap:14px;width:calc(100% - 16px);margin:1px 8px;border:0;background:none;padding:11px 12px;border-radius:12px;text-align:left;font-size:15.5px;color:var(--text)}
+.mitem:active{background:rgba(127,127,127,.18)}
+.mitem svg{width:21px;height:21px;color:var(--muted);flex:none}
+.mitem .tagv{margin-left:auto;color:var(--muted);font-size:12px;background:rgba(127,127,127,.16);padding:2px 8px;border-radius:10px;white-space:nowrap}
+.mitem.dev,.mitem.dev svg{color:#f5a524}
+.mitem.danger,.mitem.danger svg{color:var(--danger)}
+</style>`);
+
+  /* Entrées du menu. page : rubrique des réglages (titre h3) ou liste d'éléments ; act : bouton existant à toucher. */
+  const SECTIONS = [
+    ['Outils', [
+      {act:'#t_scan', icon:'scan'}, {act:'#t_adr', icon:'adr'}, {act:'#t_diff', icon:'search', label:'Diffusions de recherche'}
+    ]],
+    ['Transfert vers le PC', [
+      {act:'#exportOutlook', icon:'mail', label:'Fiches en cours par Outlook'},
+      {act:'#exportText', icon:'share', label:'Fiches en cours en texte'}
+    ]],
+    ['Réglages', [
+      {page:'Affichage', icon:'sun', label:'Affichage jour / nuit', tag:()=>optText('s_theme')},
+      {page:'Archives', icon:'archive', tag:()=>optText('s_purge').replace('Après ', '')},
+      {page:'Contrôles groupés', icon:'link', tag:()=>optText('s_group').replace(/ d'écart$/, '')},
+      {page:'Localisation', icon:'pin'},
+      {page:'Déverrouillage biométrique', icon:'face', label:'Face ID', tag:()=>/^Désactiver/.test($('#bioToggle')?.textContent || '') ? 'activé' : ''},
+      {page:'Sécurité', icon:'lock', label:'Sécurité et code', tag:()=>optText('s_lock')},
+      {page:'Sauvegarde', icon:'disk'},
+      '*'
+    ]],
+    ['Application', [
+      {act:'#btnUpdate', icon:'refresh'},
+      {page:'Application', icon:'info', label:'Nouveautés', title:'Application', tag:()=>'v' + ver()},
+      {els:['#devBtn','#devCode','#devSec','#storageInfo'], icon:'code', label:'Mode développeur', cls:'dev', title:'Mode développeur'},
+      {act:'#wipe', icon:'trash', label:'Tout effacer', cls:'danger'}
+    ]]
+  ];
+  const KNOWN = new Set(['Outils', 'Transfert vers le PC', 'Zone sensible', ...SECTIONS.flatMap(s=>s[1]).map(i=>i.page).filter(Boolean)]);
+
+  const kids = () => [...BODY.children];
+  function sectionEls(name){
+    let on = false; const out = [];
+    for (const el of kids()) { if (el.tagName === 'H3') { on = el.textContent.trim() === name; continue; } if (on) out.push(el); }
+    return out;
+  }
+  const h3s = () => kids().filter(e=>e.tagName === 'H3').map(e=>e.textContent.trim());
+  const ITEMS = [];
+
+  function itemHTML(it, i){
+    const el = it.act && $(it.act);
+    if (it.act && !el) return '';
+    if (it.page && !h3s().includes(it.page)) return '';
+    const label = it.label || (el ? el.textContent.trim() : it.page);
+    let tag = ''; try { tag = it.tag ? it.tag() : ''; } catch (e) {}
+    return `<button class="mitem ${it.cls || ''}" data-mi="${i}">${ico(it.icon)}<span>${esc2(label)}</span>${tag ? `<span class="tagv">${esc2(tag)}</span>` : ''}</button>`;
+  }
+  function drawerHTML(){
+    ITEMS.length = 0;
+    let h = `<div class="mhead"><img src="logo.png" alt=""><div><b>CIF 2.0</b><small>Version ${esc2(ver())}</small></div></div>`;
+    for (const [title, list] of SECTIONS) {
+      let s = '';
+      for (const it of list) {
+        if (it === '*') { for (const n of h3s()) if (!KNOWN.has(n)) { ITEMS.push({page:n, icon:'gear'}); s += itemHTML(ITEMS[ITEMS.length-1], ITEMS.length-1); } continue; }
+        ITEMS.push(it); s += itemHTML(it, ITEMS.length-1);
+      }
+      if (title === 'Outils') for (const b of sectionEls('Outils')) if (b.tagName === 'BUTTON' && b.id && !list.some(x=>x.act === '#' + b.id)) { ITEMS.push({act:'#' + b.id, icon:'gear'}); s += itemHTML(ITEMS[ITEMS.length-1], ITEMS.length-1); }
+      if (s) h += `<div class="msect">${esc2(title)}</div>` + s;
+    }
+    return h;
+  }
+
+  let drawer = null;
+  function openDrawer(){
+    closeDrawer(true);
+    drawer = document.createElement('div'); drawer.id = 'cifDrawer';
+    drawer.innerHTML = `<div class="scrim"></div><aside>${drawerHTML()}</aside>`;
+    document.body.appendChild(drawer);
+    drawer.querySelector('.scrim').onclick = ()=>closeDrawer();
+    drawer.querySelector('aside').onclick = e => { const b = e.target.closest('[data-mi]'); if (b) choose(ITEMS[+b.dataset.mi]); };
+  }
+  function closeDrawer(now){
+    const d = drawer; drawer = null; if (!d) return;
+    if (now) return d.remove();
+    d.classList.add('out'); setTimeout(()=>d.remove(), 170);
+  }
+  function choose(it){
+    if (!it) return;
+    closeDrawer();
+    if (it.act) { $(it.act)?.click(); return; }
+    const els = it.els ? it.els.map(s=>$(s)).filter(Boolean) : sectionEls(it.page);
+    for (const el of kids()) el.classList.toggle('mhide', !els.includes(el));
+    const h2 = SET.querySelector('.top h2');
+    if (h2 && h2.firstChild && h2.firstChild.nodeType === 3) h2.firstChild.textContent = (it.title || it.label || it.page) + ' ';
+    $('#verTag')?.classList.toggle('mhide', it.page !== 'Application');
+    SET.classList.add('mpage'); SET.classList.remove('hidden');
+    SET.querySelector('.body')?.scrollTo?.(0, 0);
+  }
+
+  // Le bouton garde ses actions habituelles (mise à jour des champs) ; seul l'affichage change.
+  BTN.addEventListener('click', ()=>setTimeout(openDrawer, 0));
+  // Retour d'une rubrique : on revient au menu
+  $('#setBack')?.addEventListener('click', ()=>setTimeout(openDrawer, 0));
+  // Rubrique fermée par n'importe quel chemin (verrouillage, outil lancé…) : on oublie la rubrique
+  new MutationObserver(()=>{ if (SET.classList.contains('hidden') && SET.classList.contains('mpage')) SET.classList.remove('mpage'); }).observe(SET, {attributes:true, attributeFilter:['class']});
+  // Verrouillage : le menu se ferme aussi
+  new MutationObserver(()=>{ if (!$('#lock')?.classList.contains('hidden')) closeDrawer(true); }).observe($('#lock'), {attributes:true, attributeFilter:['class']});
+})();
+} catch (e) { console.error('[CIF] menu', e); setTimeout(()=>{ throw e; }); }
