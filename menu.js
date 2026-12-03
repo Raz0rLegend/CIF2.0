@@ -1,8 +1,9 @@
 'use strict';
-/* CIF 2.0 — v2.1.8 : menu.js
+/* CIF 2.0 — v2.1.8 à 2.1.9 : menu.js
    Le bouton en haut à gauche ouvre un menu latéral (comme SERVICE 2.0) au lieu de la grande page de réglages.
    Chaque entrée ouvre seulement la rubrique voulue, ou lance directement l'action (outils, transfert, mise à jour).
    Les réglages eux-mêmes ne changent pas : ce sont les mêmes champs, simplement présentés rubrique par rubrique.
+   v2.1.9 : jour / auto / nuit en pastille en bas du menu, comme dans SERVICE 2.0.
    Archives : par défaut, les contrôles archivés ne s'effacent plus jamais. */
 try {
 (()=>{
@@ -69,6 +70,14 @@ try {
 .mitem .tagv{margin-left:auto;color:var(--muted);font-size:12px;background:rgba(127,127,127,.16);padding:2px 8px;border-radius:10px;white-space:nowrap}
 .mitem.dev,.mitem.dev svg{color:#f5a524}
 .mitem.danger,.mitem.danger svg{color:var(--danger)}
+#cifDrawer aside{display:flex;flex-direction:column}
+.tseg-wrap{margin-top:auto;padding:18px 16px 2px;display:flex;flex-direction:column;align-items:center;gap:6px}
+.tseg{display:flex;gap:2px;padding:3px;border-radius:999px;background:rgba(127,127,127,.14);border:1px solid var(--line)}
+.tseg button{width:44px;height:32px;border:0;border-radius:999px;background:none;color:var(--muted);display:grid;place-items:center}
+.tseg button svg{width:18px;height:18px}
+.tseg button.on{background:linear-gradient(180deg,#fbfbfc 0%,#e3e5e9 45%,#b9bdc4 100%);color:#111;box-shadow:0 1px 3px rgba(0,0,0,.3)}
+html.jour .tseg button.on{background:#000;color:#eee}
+.tseg-wrap small{font-size:11px;color:var(--muted);text-align:center}
 </style>`);
 
   /* Entrées du menu. page : rubrique des réglages (titre h3) ou liste d'éléments ; act : bouton existant à toucher. */
@@ -81,7 +90,6 @@ try {
       {act:'#exportText', icon:'share', label:'Fiches en cours en texte'}
     ]],
     ['Réglages', [
-      {page:'Affichage', icon:'sun', label:'Affichage jour / nuit', tag:()=>optText('s_theme')},
       {page:'Archives', icon:'archive', tag:()=>optText('s_purge').replace('Après ', '')},
       {page:'Contrôles groupés', icon:'link', tag:()=>optText('s_group').replace(/ d'écart$/, '')},
       {page:'Localisation', icon:'pin'},
@@ -97,7 +105,7 @@ try {
       {act:'#wipe', icon:'trash', label:'Tout effacer', cls:'danger'}
     ]]
   ];
-  const KNOWN = new Set(['Outils', 'Transfert vers le PC', 'Zone sensible', ...SECTIONS.flatMap(s=>s[1]).map(i=>i.page).filter(Boolean)]);
+  const KNOWN = new Set(['Outils', 'Transfert vers le PC', 'Zone sensible', 'Affichage', ...SECTIONS.flatMap(s=>s[1]).map(i=>i.page).filter(Boolean)]);
 
   const kids = () => [...BODY.children];
   function sectionEls(name){
@@ -131,14 +139,33 @@ try {
     return h;
   }
 
+  /* Affichage jour / auto / nuit : pastille en bas du menu (comme SERVICE 2.0) */
+  const TM = {
+    jour:['Toujours clair', '<circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/>'],
+    auto:['Automatique (jour / nuit)', '<circle cx="12" cy="12" r="8"/><path d="M12 4a8 8 0 0 1 0 16z" fill="currentColor" stroke="none"/>'],
+    nuit:['Toujours sombre', '<path d="M20 14.5A8 8 0 1 1 9.5 4a6.5 6.5 0 0 0 10.5 10.5z"/>']
+  };
+  function themeHTML(){
+    const sel = document.getElementById('s_theme'); if (!sel) return '';
+    const m = sel.value || 'auto';
+    const hint = ($('#themeHint')?.textContent || '').replace(/^Aujourd'hui : j/, 'J').replace(/, nuit ensuite \(Monaco\)\./, '').replace(/\.$/, '');
+    return `<div class="tseg-wrap"><div class="tseg" role="group" aria-label="Affichage jour / nuit">${['jour','auto','nuit'].map(k =>
+      `<button type="button" data-tm="${k}" class="${k === m ? 'on' : ''}" aria-label="${TM[k][0]}">${'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">' + TM[k][1] + '</svg>'}</button>`).join('')}</div><small>${esc2(hint)}</small></div>`;
+  }
+  function setTheme(k){
+    const sel = document.getElementById('s_theme'); if (!sel) return;
+    sel.value = k; sel.dispatchEvent(new Event('change'));
+    const w = drawer?.querySelector('.tseg-wrap'); if (w) w.outerHTML = themeHTML();
+  }
+
   let drawer = null;
   function openDrawer(){
     closeDrawer(true);
     drawer = document.createElement('div'); drawer.id = 'cifDrawer';
-    drawer.innerHTML = `<div class="scrim"></div><aside>${drawerHTML()}</aside>`;
+    drawer.innerHTML = `<div class="scrim"></div><aside>${drawerHTML()}${themeHTML()}</aside>`;
     document.body.appendChild(drawer);
     drawer.querySelector('.scrim').onclick = ()=>closeDrawer();
-    drawer.querySelector('aside').onclick = e => { const b = e.target.closest('[data-mi]'); if (b) choose(ITEMS[+b.dataset.mi]); };
+    drawer.querySelector('aside').onclick = e => { const t = e.target.closest('[data-tm]'); if (t) return setTheme(t.dataset.tm); const b = e.target.closest('[data-mi]'); if (b) choose(ITEMS[+b.dataset.mi]); };
   }
   function closeDrawer(now){
     const d = drawer; drawer = null; if (!d) return;
