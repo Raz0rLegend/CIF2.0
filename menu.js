@@ -101,7 +101,7 @@ html.jour .tseg button.on{background:#000;color:#eee}
     ['Application', [
       {act:'#btnUpdate', icon:'refresh'},
       {page:'Application', icon:'info', label:'Nouveautés', title:'Application', tag:()=>'v' + ver()},
-      {els:['#devBtn','#devCode','#devSec','#storageInfo'], icon:'code', label:'Mode développeur', cls:'dev', title:'Mode développeur'},
+      {els:['#devBtn','#devCode','#devSec','#s2Sec','#storageInfo'], icon:'code', label:'Mode développeur', cls:'dev', title:'Mode développeur'},
       {act:'#wipe', icon:'trash', label:'Tout effacer', cls:'danger'}
     ]]
   ];

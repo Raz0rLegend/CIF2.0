@@ -21,6 +21,16 @@ html.jour #app > header::after{background:linear-gradient(90deg,${RED} 0 50%,#ff
 nav.tabs button.on{background:${CHROME};color:#111;box-shadow:inset 0 3px 0 ${RED}}
 /* bouton + : argent chromé cerclé de rouge */
 #fab{background:${CHROME};color:#111;box-shadow:0 0 0 3px ${RED},0 6px 18px rgba(0,0,0,.45)}
+/* v2.1.12 — finitions : bandeau du formulaire en gros boutons (comme la fiche enregistrée), liste vide lisible, filigrane plus discret le jour */
+#form > footer{gap:8px;padding:8px 12px calc(8px + env(safe-area-inset-bottom));background:var(--panel)}
+#form > footer button{height:50px;border-radius:12px;background:#2b2b2b;font-size:16px;font-weight:600}
+#form > footer button#formNext{background:rgba(79,140,255,.16);color:#8dbbff!important;font-size:13.5px!important}
+#form > footer button.primary{background:${CHROME};color:#111;font-weight:700;box-shadow:0 1px 0 rgba(255,255,255,.6) inset,0 2px 6px rgba(0,0,0,.35)}
+html.jour #form > footer button{background:#dcdce0;color:#141414}
+html.jour #form > footer button#formNext{background:rgba(31,95,214,.12);color:#1f5fd6!important}
+html.jour #form > footer button.primary{background:#000;color:#eee;box-shadow:none}
+#list > .empty{position:relative;z-index:1;margin:48px 18px 0;padding:26px 20px;border-radius:16px;line-height:1.55;font-size:15.5px;background:color-mix(in srgb,var(--panel) 80%,transparent);border:1px solid var(--line);-webkit-backdrop-filter:blur(3px);backdrop-filter:blur(3px)}
+html.jour #wm{opacity:.045}
 </style>`);
   /* v2.1.6 — iOS 27 : l'appli démarre sous la barre de l'heure et de la batterie (index.html, barre « default »),
      iOS n'y pose plus son dégradé flou. La bande de la v2.1.5 n'a plus d'objet. */
