@@ -1,14 +1,15 @@
 /* ===== service2.js ===== */
 try {
-/* CIF 2.0 — v2.1.8 : liaison avec SERVICE 2.0 (planning opérationnel), MODE DÉVELOPPEUR UNIQUEMENT.
-   Affiche sa vacation du jour (et du lendemain) dans le bloc « Service du jour » de l'écran du code.
+/* CIF 2.0 — v2.1.8 : liaison avec SERVICE 2.0 (planning opérationnel).
+   v2.1.14 : ouverte à tous (elle était réservée au mode développeur pendant l'essai) ; réglage dans le menu, rubrique « SERVICE 2.0 ».
+   v2.1.14 : rubrique « Costa / Fairmont » toute prête dans les missions du jour.
+   Affiche la feuille de service du jour dans le carré « Service du jour » de l'écran du code.
    - Lecture seule : un simple téléchargement du planning publié (chiffré) sur GitHub ; rien de CIF n'est envoyé.
    - Le code service n'est jamais gardé : seule une clé de déchiffrement non exportable est rangée sur ce téléphone.
-   - Hors mode développeur : rien ne s'affiche et rien n'est téléchargé. */
+   - Sans liaison réglée : rien ne s'affiche et rien n'est téléchargé. */
 (()=>{
   const SRC = 'https://raw.githubusercontent.com/Raz0rLegend/SERVICE2.0/data/planning.json';
   const META = 's2link';   // { id, key: CryptoKey, last: { at, today, tomorrow, date } }
-  const isDev = () => !!window.cifIsDev?.();
   let LINK = null, busy = false;
 
   /* ----- horaires des vacations (repris de SERVICE 2.0) ----- */
@@ -86,7 +87,7 @@ try {
     g.fillStyle = '#fff'; g.fillRect(0, 0, cv.width, cv.height);
     g.fillStyle = '#111'; g.font = 'bold 26px Arial, Helvetica, sans-serif';
     const [y, m, dd] = sh.date.split('-');
-    g.fillText(`DPU / SPG : ${sh.lines.filter(l=>!l.miss).length} · ${dd}/${m}/${y} · SERVICE 2.0 (essai)`, 16, 44);
+    g.fillText(`DPU / SPG : ${sh.lines.filter(l=>!l.miss).length} · ${dd}/${m}/${y} · SERVICE 2.0`, 16, 44);
     g.font = '21px Arial, Helvetica, sans-serif';
     sh.lines.forEach((l, i) => {
       const yy = top + LH * i;
@@ -117,7 +118,7 @@ try {
   async function save(){ if (LINK) await dbPut('meta', LINK, META).catch(()=>{}); else await dbDel('meta', META).catch(()=>{}); }
 
   async function refresh(force){
-    if (!isDev() || !LINK?.key || busy) return;
+    if (!LINK?.key || busy) return;
     const today = iso(new Date());
     if (!force && LINK.last?.date === today && LINK.last?.sheet?.date === sheetDate() && Date.now() - (LINK.last.ts || 0) < 30*60e3) return;
     busy = true;
@@ -135,7 +136,7 @@ try {
 
   /* ----- écran du code : ligne en tête des missions du jour ----- */
   document.head.insertAdjacentHTML('beforeend', `<style>
-#s2Sec{margin-top:14px}#s2Sec .row2{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:8px}#s2Sec .row2 .btn{margin:0}
+#s2Sec{margin-top:4px}#s2Sec .row2{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:8px}#s2Sec .row2 .btn{margin:0}
 </style>`);
   const dmy = W => W ? W.slice(8,10) + '/' + W.slice(5,7) : '';
   function missTxt(L){
@@ -146,7 +147,7 @@ try {
   function paint(){
     document.querySelector('#lsvc .mi.s2')?.remove();   // plus de ligne dans « Missions du jour » : la liaison ne se montre que dans le carré
     const sq = document.querySelector('#lsvc .sq'); if (!sq) return;
-    if (!isDev() || !LINK?.key) return;
+    if (!LINK?.key) return;
     const L = LINK.last, sh = L?.sheet;
     // carré de gauche : la feuille de service générée à la place de la photo
     if (sh?.lines?.length) { sheetImage(sh).then(url => { if (document.querySelector('#lsvc .sq') === sq) { sq.innerHTML = `<img src="${url}" alt="Feuille de service SERVICE 2.0">`; sq.dataset.s2 = '1'; } }).catch(()=>{}); return; }
@@ -157,21 +158,25 @@ try {
   }
   // toucher le carré : la feuille générée en plein écran (le zoom fonctionne comme pour la photo)
   document.getElementById('lsvc')?.addEventListener('click', e => {
-    const sq = e.target.closest('.sq'); if (!sq || sq.dataset.s2 !== '1' || !sheetUrl || !isDev()) return;
+    const sq = e.target.closest('.sq'); if (!sq || sq.dataset.s2 !== '1' || !sheetUrl) return;
     e.stopImmediatePropagation(); e.preventDefault();
     const v = document.getElementById('svcView'); v.querySelector('img').src = sheetUrl; v.classList.remove('hidden');
   }, true);
   { const _r = renderLockSvc; renderLockSvc = async function(){ await _r(); paint(); refresh(); }; }
 
-  /* ----- réglages : bloc sous le mode développeur ----- */
+  /* ----- réglages : rubrique « SERVICE 2.0 » (une entrée du menu) ----- */
+  window.cifS2Id = () => LINK?.key ? LINK.id : '';
   function paintSec(){
-    const devSec = document.getElementById('devSec'); if (!devSec) return;
+    const set = document.querySelector('#settings .set'); if (!set) return;
     let el = document.getElementById('s2Sec');
-    if (!isDev()) { el?.remove(); return; }
-    if (!el) { devSec.insertAdjacentHTML('afterend', '<div id="s2Sec"></div>'); el = document.getElementById('s2Sec'); }
+    if (!el) {
+      const before = [...set.children].find(x=>x.tagName === 'H3' && /^Sauvegarde$/.test(x.textContent.trim()));
+      const html = '<h3>SERVICE 2.0</h3><div id="s2Sec"></div>';
+      if (before) before.insertAdjacentHTML('beforebegin', html); else set.insertAdjacentHTML('beforeend', html);
+      el = document.getElementById('s2Sec');
+    }
     const L = LINK?.last;
-    el.innerHTML = `<h3>Liaison SERVICE 2.0 (essai)</h3>
-      <p class="hint">Visible en mode développeur uniquement : la feuille de service du jour s'affiche dans le carré « Service du jour » de l'écran du code. Lecture seule du planning publié ; aucune donnée de CIF n'est envoyée. Le code service n'est pas gardé, seulement une clé de lecture sur ce téléphone.</p>
+    el.innerHTML = `<p class="hint">La feuille de service du jour, tirée du planning publié dans SERVICE 2.0, s'affiche dans le carré « Service du jour » de l'écran du code (toucher pour l'agrandir). À partir de 22 h, c'est celle du lendemain. Lecture seule ; aucune donnée de CIF n'est envoyée. Le code service n'est pas gardé, seulement une clé de lecture sur ce téléphone.</p>
       ${LINK?.key ? `<p class="hint">Relié : <b>${esc(LINK.id)}</b>${L ? ` · ${L.err ? '⚠ ' + esc(L.err) : (L.today ? 'Auj. : ' + esc(L.today) : esc(missTxt(L)))}` : ''}</p>
         <div class="row2"><button class="btn sec" id="s2Now">Relire maintenant</button><button class="btn sec" id="s2Off">Retirer la liaison</button></div>`
       : `<label class="f">Indicatif SERVICE 2.0</label><input id="s2Id" placeholder="ex. A29" autocapitalize="characters" autocomplete="off">
@@ -189,9 +194,32 @@ try {
     el.querySelector('#s2Now')?.addEventListener('click', async ()=>{ await refresh(true); toast(LINK?.last?.err ? '⚠ ' + LINK.last.err : 'Planning relu'); });
     el.querySelector('#s2Off')?.addEventListener('click', async ()=>{ LINK = null; await save(); paintSec(); paint(); toast('Liaison retirée'); });
   }
-  const devSec = document.getElementById('devSec');
-  if (devSec) new MutationObserver(()=>paintSec()).observe(devSec, {attributes:true, attributeFilter:['class']});
   document.getElementById('btnSettings')?.addEventListener('click', ()=>setTimeout(paintSec, 20));
+  /* ----- v2.1.14 : missions du jour, rubrique toute prête « Costa / Fairmont » (début, fin, « + » pour l'ajouter) ----- */
+  document.head.insertAdjacentHTML('beforeend', `<style>
+#svcEd .cf{display:grid;grid-template-columns:1fr 1fr 52px;gap:6px;margin-top:8px;align-items:center}
+#svcEd .cf input{min-width:0}
+#svcEd .cf button{height:46px;border:0;border-radius:10px;background:#f2f2f2;color:#111;font-size:26px;font-weight:700;line-height:1}
+html.jour #svcEd .cf button{background:#0d0d0d;color:#eee}
+#svcEd .cfl{display:flex;justify-content:space-between;margin-top:18px;font-size:12px;letter-spacing:.06em;text-transform:uppercase;color:var(--muted)}
+#svcEd .cfl small{text-transform:none;letter-spacing:0}
+</style>`);
+  const CF = 'Costa / Fairmont';
+  if (typeof renderSvcEd === 'function') {
+    const _e = renderSvcEd;
+    renderSvcEd = function(){
+      _e.apply(this, arguments);
+      const add = document.querySelector('#svcEd .add'); if (!add) return;
+      add.insertAdjacentHTML('beforebegin', `<div class="cfl"><span>${CF}</span><small>début · fin</small></div>
+        <div class="cf"><input type="time" id="cfD" aria-label="Costa / Fairmont : heure de début"><input type="time" id="cfF" aria-label="Costa / Fairmont : heure de fin"><button type="button" id="cfAdd" aria-label="Ajouter la mission Costa / Fairmont">+</button></div>
+        <div class="sect">Autre mission</div>`);
+      document.getElementById('cfAdd').onclick = async ()=>{
+        const d = document.getElementById('cfD').value, f = document.getElementById('cfF').value;
+        if (!d || !f) return toast('Heure de début et heure de fin de la mission Costa / Fairmont');
+        SVC.items.push({d, f, t:CF}); svcTouch(); await svcSave(); renderSvcEd(); toast(`${CF} ajoutée : ${hm(d)} – ${hm(f)}`);
+      };
+    };
+  }
   load().then(()=>{ paint(); paintSec(); refresh(); }).catch(()=>{});
   setInterval(()=>{ if (!document.getElementById('lock')?.classList.contains('hidden')) refresh(); }, 10*60e3);
 })();
