@@ -43,6 +43,7 @@ try {
     info:'<circle cx="12" cy="12" r="9"/><path d="M12 11v6M12 7.5v.5"/>',
     code:'<path d="m8 8-5 4 5 4M16 8l5 4-5 4M14 5l-4 14"/>',
     trash:'<path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13M10 11v6M14 11v6"/>',
+    cal:'<rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M8 3v4M16 3v4M7 14h3M14 14h3M7 17h3"/>',
     gear:'<path d="M4 6h10M18 6h2M4 12h4M12 12h8M4 18h12"/><circle cx="16" cy="6" r="2"/><circle cx="10" cy="12" r="2"/><circle cx="18" cy="18" r="2"/>'
   };
   const ico = k => `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">${P[k] || P.gear}</svg>`;
@@ -77,6 +78,7 @@ try {
 .tseg button svg{width:18px;height:18px}
 .tseg button.on{background:linear-gradient(180deg,#fbfbfc 0%,#e3e5e9 45%,#b9bdc4 100%);color:#111;box-shadow:0 1px 3px rgba(0,0,0,.3)}
 html.jour .tseg button.on{background:#000;color:#eee}
+html.jour .btn.sec{color:#141414}
 .tseg-wrap small{font-size:11px;color:var(--muted);text-align:center}
 </style>`);
 
@@ -90,6 +92,7 @@ html.jour .tseg button.on{background:#000;color:#eee}
       {act:'#exportText', icon:'share', label:'Fiches en cours en texte'}
     ]],
     ['Réglages', [
+      {page:'SERVICE 2.0', icon:'cal', label:'SERVICE 2.0', tag:()=>window.cifS2Id?.() || ''},
       {page:'Archives', icon:'archive', tag:()=>optText('s_purge').replace('Après ', '')},
       {page:'Contrôles groupés', icon:'link', tag:()=>optText('s_group').replace(/ d'écart$/, '')},
       {page:'Localisation', icon:'pin'},
@@ -101,7 +104,7 @@ html.jour .tseg button.on{background:#000;color:#eee}
     ['Application', [
       {act:'#btnUpdate', icon:'refresh'},
       {page:'Application', icon:'info', label:'Nouveautés', title:'Application', tag:()=>'v' + ver()},
-      {els:['#devBtn','#devCode','#devSec','#s2Sec','#storageInfo'], icon:'code', label:'Mode développeur', cls:'dev', title:'Mode développeur'},
+      {els:['#devBtn','#devCode','#devSec','#storageInfo'], icon:'code', label:'Mode développeur', cls:'dev', title:'Mode développeur'},
       {act:'#wipe', icon:'trash', label:'Tout effacer', cls:'danger'}
     ]]
   ];
