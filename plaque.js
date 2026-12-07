@@ -4,6 +4,7 @@
    v2.0.5 / 2.0.6 : plus de texte sous les cadres (pièces, plaques).
    v2.0.12 : lecture en direct dans la visée des plaques : la caméra se ferme seule dès que la plaque est lue.
    v2.0.10 / 2.0.11 : plaque repérée par ses bandes bleues (redressée si penchée, lecture de la seule zone des caractères) ; M/H et Y/V départagés par la forme de la lettre ; pays reconnu par la lettre de la bande bleue (F, I, D…).
+   v2.1.13 : plaques de Monaco reconnues par leur blason (losanges rouges et « MC »), lues en ne gardant que l'encre bleue, même sans « MC » choisi.
    Chargé après outils.js (utilise sa visée, window.cifVisor). */
 /* ===== cadre pièce commun ===== */
 try {
@@ -81,11 +82,12 @@ try {
     const c = document.createElement('canvas'); c.width = Math.round(iw * s); c.height = Math.round(ih * s);
     const g = c.getContext('2d', {willReadFrequently:true}); g.imageSmoothingQuality = 'high'; g.drawImage(img, 0, 0, c.width, c.height);
     const im = g.getImageData(0, 0, c.width, c.height), d = im.data, n = d.length / 4, h = new Uint32Array(256);
-    const px = mode === 'lum' ? i => d[i]*.3 + d[i+1]*.59 + d[i+2]*.11 | 0 : i => Math.max(d[i], d[i+1], d[i+2]);
+    /* 'blue' (Monaco) : seule l'encre bleue reste foncée ; fond blanc, losanges rouges et carrosserie sombre deviennent blancs */
+    const px = mode === 'lum' ? i => d[i]*.3 + d[i+1]*.59 + d[i+2]*.11 | 0 : /^blue/.test(mode) ? i => 255 - Math.max(0, Math.min(255, (d[i+2] - Math.max(d[i], d[i+1] * .8)) * 2.2)) | 0 : i => Math.max(d[i], d[i+1], d[i+2]);
     for (let i = 0; i < d.length; i += 4) h[px(i)]++;
     const pct = q => { let a = 0; for (let v = 0; v < 256; v++) { a += h[v]; if (a >= n*q) return v; } return 255; };
     const lo = pct(.03), hi = Math.max(lo + 1, pct(.95)), mid = (lo + hi) / 2;
-    for (let i = 0; i < d.length; i += 4) { let v = (px(i) - lo) * 255 / (hi - lo); if (mode === 'bin') v = px(i) < mid ? 0 : 255; d[i] = d[i+1] = d[i+2] = Math.max(0, Math.min(255, v)); }
+    for (let i = 0; i < d.length; i += 4) { let v = (px(i) - lo) * 255 / (hi - lo); if (mode === 'bin' || mode === 'bluebin') v = px(i) < mid ? 0 : 255; d[i] = d[i+1] = d[i+2] = Math.max(0, Math.min(255, v)); }
     /* clr (seuil 128 ou 200) : le cadre sombre autour de la plaque (bordure, carrosserie) est blanchi depuis les bords de l'image ;
        sans ça, le moteur prend souvent la plaque encadrée pour une image et ne lit rien */
     if (clr) {
@@ -146,7 +148,14 @@ try {
       const fni = pays !== 'MC' && !(moto && pays === 'I') && /(?:^| )(\d{1,4}) ?([A-Z]{1,3}) ?(\d{2}|2A|2B|97\d)(?= |$)/.exec(sp);
       if (fni) add(`${fni[1]} ${fni[2]} ${fni[3]}`, 7);
       /* Monaco : 4 caractères (parfois précédés de MC) */
-      if (pays === 'MC') for (const t of sp.split(' ')) { const x = t.replace(/^MC(?=.{3,4}$)/, ''); if (/^[A-Z0-9]{3,4}$/.test(x) && /\d/.test(x)) add(x, x.length === 4 ? 6 : 4); }
+      /* v2.1.13 : caractères séparés par un espace (« GT 90 ») recollés ; après le premier chiffre, O et I lus
+         à la place de 0 et 1 sont corrigés (GT9O → GT90 ; un B reste un B : 4B27) ; « MC » du blason et lignes trop longues (texte « PRINCIPAUTE DE MONACO ») écartés */
+      if (pays === 'MC') {
+        const tk = sp.split(' ').filter(t=>t && t !== 'MC'), seen = new Set();
+        const mc = x => { x = x.replace(/^MC(?=.{3,4}$)/, ''); const k = x.search(/\d/); if (k < 0) return; x = x.slice(0, k) + x.slice(k).replace(/[OQ]/g, '0').replace(/I/g, '1');
+          if (/^[A-Z0-9]{3,4}$/.test(x) && !seen.has(x)) { seen.add(x); add(x, (x.length === 4 ? 6 : 4) - (c.length > 8 ? 2 : 0)); } };
+        tk.forEach((t, i)=>{ mc(t); if (tk[i+1]) mc(t + tk[i+1]); if (tk[i+2]) mc(t + tk[i+1] + tk[i+2]); });
+      }
       /* Italie 2 roues : 2 lettres, 5 chiffres (AB 12345) */
       if (moto && pays === 'I') for (let i = 0; i + 7 <= c.length; i++) { const {o, n} = fix(c.slice(i, i+7), 'LL99999'); if (/^[A-Z]{2}\d{5}$/.test(o) && n <= 2) add(o.slice(0,2) + ' ' + o.slice(2), 10 - 3*n); }
       /* autres pays : la ligne entière, si elle a la tête d'une plaque */
@@ -258,6 +267,66 @@ try {
     const sc = v => v.map(n=>n / s);
     return {inner:sc(best.inner), band:sc(best.band), angle:best.angle};
   }
+  /* v2.1.13 — plaque de Monaco : pas de bande bleue européenne, mais le blason à gauche (losanges rouges et blancs au-dessus de « MC » en bleu)
+     et des caractères bleus. Le blason donne la place et la taille de la ligne de caractères, à sa droite ; le bord bleu droit de la plaque la termine. */
+  function findMonaco(img){
+    const [iw, ih] = dims(img), s = Math.min(1, 900 / Math.max(iw, ih)), w = Math.round(iw * s), h = Math.round(ih * s);
+    const c = document.createElement('canvas'); c.width = w; c.height = h; const g = c.getContext('2d', {willReadFrequently:true}); g.drawImage(img, 0, 0, w, h);
+    const d = g.getImageData(0, 0, w, h).data, R = new Uint8Array(w*h);
+    /* seuils relatifs à la luminosité de la photo (la nuit, tout est plus sombre) */
+    const hist = new Uint32Array(256); for (let j = 0; j < d.length; j += 16) hist[Math.max(d[j], d[j+1], d[j+2])]++;
+    let P90 = 255; { const tot = d.length / 16; let a = 0; for (let v = 0; v < 256; v++) { a += hist[v]; if (a >= tot * .9) { P90 = Math.max(50, v); break; } } }
+    const k = P90 / 255;
+    const isBlue = j => d[j+2] > 70 * k && d[j+2] > d[j] * 1.5 + 20 * k && d[j+2] > d[j+1] * 1.1;
+    for (let i = 0, j = 0; i < w*h; i++, j += 4) R[i] = d[j] > 90 * k && d[j] > d[j+1] * 1.7 + 10 * k && d[j] > d[j+2] * 1.4 + 10 * k ? 1 : 0;
+    const blue = (x0, y0, x1, y1) => { let t = 0, n = 0; for (let y = Math.max(0, y0 | 0); y <= Math.min(h-1, y1); y++) for (let x = Math.max(0, x0 | 0); x <= Math.min(w-1, x1); x++) { if (isBlue((y*w + x)*4)) t++; n++; } return n ? t / n : 0; };
+    const lab = new Uint8Array(w*h), cs = []; let best = null;
+    for (let i = 0; i < w*h; i++) {
+      if (!R[i] || lab[i]) continue;
+      const st = [i]; lab[i] = 1; let n = 0, x0 = w, x1 = 0, y0 = h, y1 = 0;
+      while (st.length) { const j = st.pop(), x = j % w, y = (j / w) | 0; n++; if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y; if (y > y1) y1 = y;
+        /* les losanges se touchent par leurs pointes : voisinage élargi à 2 pixels */
+        for (let dy = -2; dy <= 2; dy++) for (let dx = -2; dx <= 2; dx++) { const xx = x + dx, yy = y + dy; if (xx < 0 || yy < 0 || xx >= w || yy >= h) continue; const k = yy*w + xx; if (R[k] && !lab[k]) { lab[k] = 1; st.push(k); } } }
+      if (n >= 6) cs.push({x0, x1, y0, y1, n});
+    }
+    /* les rangées (ou colonnes) de losanges ne se touchent pas toujours : elles sont regroupées */
+    for (let again = true; again && cs.length < 400;) {
+      again = false;
+      for (let a = 0; a < cs.length && !again; a++) for (let b = a + 1; b < cs.length; b++) {
+        const A = cs[a], B = cs[b], ov = Math.min(A.x1, B.x1) - Math.max(A.x0, B.x0), mw = Math.min(A.x1 - A.x0, B.x1 - B.x0) + 1;
+        const gap = Math.max(A.y0, B.y0) - Math.min(A.y1, B.y1), mh = Math.min(A.y1 - A.y0, B.y1 - B.y0) + 1;
+        const ovy = -gap, gapx = -ov;   /* côte à côte : colonnes de losanges */
+        if ((ov > mw * .5 && gap <= Math.max(3, mh * .6)) || (ovy > mh * .5 && gapx <= Math.max(3, mw * .6))) { cs[a] = {x0:Math.min(A.x0, B.x0), x1:Math.max(A.x1, B.x1), y0:Math.min(A.y0, B.y0), y1:Math.max(A.y1, B.y1), n:A.n + B.n}; cs.splice(b, 1); again = true; break; }
+      }
+    }
+    for (const {x0, x1, y0, y1, n} of cs) {
+      const bw = x1 - x0 + 1, bh = y1 - y0 + 1;
+      if (bw < 8 || bh < 8 || bw > bh * 1.8 || bh > bw * 1.8) continue;
+      const fill = n / (bw * bh); if (fill < .15 || fill > .8) continue;   /* damier : à peu près moitié rouge */
+      /* « MC » : bleu juste sous les losanges */
+      if (blue(x0, y1 + bh * .1, x1, y1 + bh * .7) < .25) continue;
+      if (!best || bw * bh > best.bw * best.bh) best = {x0, x1, y0, y1, bw, bh};
+    }
+    if (!best) return null;
+    const {x1, y0, bw, bh} = best;
+    /* ligne de caractères : de la hauteur du blason, à sa droite ; fin au bord bleu de la plaque (colonne presque toute bleue) */
+    const zy0 = Math.max(0, y0 - bh * .2), zy1 = Math.min(h - 1, y0 + bh * 1.95), zx0 = Math.min(w - 1, x1 + bw * .3);   /* après le cadre bleu du blason */
+    let zx1 = Math.min(w - 1, x1 + bw * 8);
+    const ty0 = Math.max(0, y0 - bh * .5), ty1 = Math.min(h - 1, y0 + bh * 2.4);
+    for (let x = Math.round(x1 + bw * 2); x <= zx1; x++) { let t = 0, n = 0; for (let y = ty0 | 0; y <= ty1; y++) { if (isBlue((y*w + x)*4)) t++; n++; } if (t / n > .85) { zx1 = x - 1; break; } }
+    if (zx1 - zx0 < bw * 1.5) return null;
+    /* inclinaison : l'angle pour lequel l'encre bleue des caractères se range le mieux en lignes horizontales */
+    const ey0 = Math.max(0, y0 - bh * .9) | 0, ey1 = Math.min(h - 1, y0 + bh * 2.7) | 0, pts = [];
+    for (let y = ey0; y <= ey1; y += 1) for (let x = zx0 | 0; x <= zx1; x += 2) if (isBlue((y*w + x)*4)) pts.push(x - zx0, y - ey0);
+    let angle = 0, bs = -1;
+    for (let a = -12; a <= 12; a += .5) {
+      const r = a * Math.PI / 180, cs = Math.cos(r), sn = Math.sin(r), H = new Float64Array(ey1 - ey0 + Math.round(zx1 - zx0) + 4); let sc = 0;
+      for (let i = 0; i < pts.length; i += 2) { const yy = Math.round(pts[i+1] * cs - pts[i] * sn + (zx1 - zx0) * .5); if (yy >= 0 && yy < H.length) H[yy]++; }
+      for (const v of H) sc += v * v;
+      if (sc > bs) { bs = sc; angle = r; }
+    }
+    return {inner:[zx0, zy0, zx1 - zx0 + 1, zy1 - zy0 + 1].map(v=>v / s), angle};
+  }
   async function bandCode(img, box){
     const [iw, ih] = dims(img), s = Math.min(1, 900 / iw), w = Math.round(iw * s), h = Math.round(ih * s);
     const c = document.createElement('canvas'); c.width = w; c.height = h; const g = c.getContext('2d', {willReadFrequently:true}); g.drawImage(img, 0, 0, w, h);
@@ -307,6 +376,11 @@ try {
     const opts = new Set([...document.querySelectorAll('#vehicles [data-k=pays] option')].map(o=>o.value));
     const detected = band && BAND[band] && (!opts.size || opts.has(BAND[band])) ? BAND[band] : null;
     if (detected) pays = detected;
+    /* pas de bande européenne : blason de Monaco ? */
+    let MCz = null; if (!detected) { try { MCz = findMonaco(img); } catch (e) { console.error('[CIF] plaque MC', e); } }
+    /* plaque de Monaco penchée (plus de 1,5°) : photo redressée, blason repéré à nouveau */
+    if (MCz && Math.abs(MCz.angle) > .026) { const R0 = rotate(img, -MCz.angle); try { const M2 = findMonaco(R0); if (M2) { img = R0; MCz = M2; } } catch {} }
+    if (MCz) { pays = 'MC'; window.cifPlateBox = MCz; }
     const ocr = async (c, psm) => { await W.setParameters({tessedit_pageseg_mode:psm}); texts.push((await W.recognize(c)).data.text || ''); };
     const sure = () => { const r = vote(texts, pays, moto); return texts.length >= 2 && r && r.score >= 18; };
     /* lecture d'une ligne, plusieurs traitements d'image ; arrêt dès que deux lectures concordent */
@@ -316,14 +390,16 @@ try {
     /* plaque 2 roues (cadre moto) : lecture d'un bloc de deux lignes */
     const block = async src => { for (const [m, psm, clr] of [['max','6',128],['max','6',200],['lum','6',128],['lum','6',200],['max','6'],['lum','11',200]].slice(0, quick ? 3 : 6)) { await ocr(prep(src, m, 200, clr), psm); if (sure()) return true; } };
     /* plaque repérée par ses bandes bleues : lecture de la seule zone des caractères (la plus fiable) */
-    const zone = P ? cut(img, P.inner) : null;
-    let done = zone ? (moto ? await block(zone) : await line(zone)) : false;
+    /* Monaco : une seule ligne de caractères bleus (même sur un 2 roues), lue en ne gardant que l'encre bleue */
+    const mono = async src => { for (const [m, psm, clr] of [['blue','7'],['bluebin','7'],['blue','8'],['lum','7',128],['blue','6'],['max','7']].slice(0, quick ? 3 : 6)) { await ocr(prep(src, m, 200, clr), psm); if (sure()) return true; } };
+    const zone = MCz ? cut(img, MCz.inner) : P ? cut(img, P.inner) : null;
+    let done = MCz ? await mono(zone) : zone ? (moto ? await block(zone) : await line(zone)) : false;
     if (!done) done = moto ? await block(img) : iw / ih > 2.4 && await line(img);
     if (!done && !quick && !moto && !vote(texts, pays, moto)) for (const z of locate(img)) if (await line(cut(img, z))) break;
     if (!quick && !vote(texts, pays, moto)) { await ocr(prep(img, 'max', iw / ih > 2.4 ? 300 : 1400), '11'); await ocr(prep(img, 'max', iw / ih > 2.4 ? 300 : 1400), '3'); }
     window.cifPlateDebug = texts;   /* mode test : lectures brutes, consultables depuis la console */
     const r = vote(texts, pays, moto);
-    if (r) { if (zone || moto || iw / ih > 2.4) r.v = refine(r.v, zone || img, moto); r.pays = detected; }
+    if (r) { if (!MCz && (zone || moto || iw / ih > 2.4)) r.v = refine(r.v, zone || img, moto); r.pays = MCz ? 'MC' : detected; }
     return r;
   }
 
