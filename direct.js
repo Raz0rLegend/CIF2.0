@@ -162,7 +162,7 @@ try {
   btn.onclick = ()=>{ openPiece(false); };
 
   /* v2.0.14 : contrôle express par la plaque (en option, à côté du « + ») : nouvelle fiche, véhicule ajouté,
-     caméra plaque ; la plaque lue (alerte « véhicule recherché » comprise), la caméra pièce s'ouvre pour le conducteur. */
+     caméra plaque ; la plaque lue (alerte « véhicule recherché » comprise), on reste sur la fiche. */
   const fab = document.getElementById('fab');
   if (fab) {
     document.head.insertAdjacentHTML('beforeend', `<style>
@@ -184,12 +184,7 @@ try {
       let cam = row.querySelector('.pcam');
       if (!cam) { row.insertAdjacentHTML('beforeend', '<button type="button" class="pcam" aria-label="Photographier la plaque"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 8h3l2-3h6l2 3h3v11H4z"/><circle cx="12" cy="13" r="3.5"/></svg></button>'); cam = row.querySelector('.pcam'); }
       cam.click();   /* dans le même toucher : iOS autorise la caméra */
-      const V = document.getElementById('visor');
-      for (let i = 0; i < 30 && V?.classList.contains('hidden'); i++) await sleep(100);
-      while (V && !V.classList.contains('hidden')) await sleep(200);
-      const plate = row.querySelector('[data-k=plaque]')?.value;
-      if (!EDIT || !plate) return;
-      await sleep(500); toast('Conducteur : vise sa pièce'); openPiece(false);
+      /* v2.1.17 : la caméra de la pièce ne s'ouvre plus d'elle-même après la plaque (choix de Kevin) ; bouton habituel du scan de pièce */
     };
   }
 })();
