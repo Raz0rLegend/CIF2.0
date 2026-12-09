@@ -3,6 +3,7 @@ try {
 /* CIF 2.0 — v2.1.8 : liaison avec SERVICE 2.0 (planning opérationnel).
    v2.1.14 : ouverte à tous (elle était réservée au mode développeur pendant l'essai) ; réglage dans le menu, rubrique « SERVICE 2.0 ».
    v2.1.14 : rubrique « Costa / Fairmont » toute prête dans les missions du jour.
+   v2.1.16 : type de mission OPS / Ronde / Point fixe à choisir d'un toucher.
    Affiche la feuille de service du jour dans le carré « Service du jour » de l'écran du code.
    - Lecture seule : un simple téléchargement du planning publié (chiffré) sur GitHub ; rien de CIF n'est envoyé.
    - Le code service n'est jamais gardé : seule une clé de déchiffrement non exportable est rangée sur ce téléphone.
@@ -203,8 +204,20 @@ try {
 html.jour #svcEd .cf button{background:#0d0d0d;color:#eee}
 #svcEd .cfl{display:flex;justify-content:space-between;margin-top:18px;font-size:12px;letter-spacing:.06em;text-transform:uppercase;color:var(--muted)}
 #svcEd .cfl small{text-transform:none;letter-spacing:0}
+#svcEd .mty{display:grid;grid-template-columns:1fr 1fr 1fr;gap:6px;margin-top:8px}
+#svcEd .mty button{border:1px solid #444;background:#202020;color:var(--muted);border-radius:10px;padding:10px 4px;font-size:15px}
+#svcEd .mty button.on{background:#f2f2f2;color:#111;border-color:#f2f2f2;font-weight:700}
+html.jour #svcEd .mty button{background:#fff;border-color:#bbb;color:#444}
+html.jour #svcEd .mty button.on{background:#0d0d0d;color:#eee;border-color:#0d0d0d}
 </style>`);
   const CF = 'Costa / Fairmont';
+  /* v2.1.16 : type de la mission (OPS, Ronde, Point fixe) choisi d'un toucher, placé devant le texte : « OPS – Marché de Noël » */
+  const MTY = ['OPS', 'Ronde', 'Point fixe']; let mty = '';
+  document.getElementById('svcEd')?.addEventListener('click', e=>{
+    if (!e.target.closest('[data-se="add"]') || !mty) return;
+    const t = document.getElementById('svcT'); if (!t || !document.getElementById('svcD')?.value) return;   /* heure manquante : l'appli la demande, rien n'est changé */
+    const v = t.value.trim(); t.value = v ? `${mty} – ${v}` : mty; mty = '';
+  }, true);
   if (typeof renderSvcEd === 'function') {
     const _e = renderSvcEd;
     renderSvcEd = function(){
@@ -212,7 +225,9 @@ html.jour #svcEd .cf button{background:#0d0d0d;color:#eee}
       const add = document.querySelector('#svcEd .add'); if (!add) return;
       add.insertAdjacentHTML('beforebegin', `<div class="cfl"><span>${CF}</span><small>début · fin</small></div>
         <div class="cf"><input type="time" id="cfD" aria-label="Costa / Fairmont : heure de début"><input type="time" id="cfF" aria-label="Costa / Fairmont : heure de fin"><button type="button" id="cfAdd" aria-label="Ajouter la mission Costa / Fairmont">+</button></div>
-        <div class="sect">Autre mission</div>`);
+        <div class="sect">Autre mission</div>
+        <div class="mty" role="group" aria-label="Type de mission">${MTY.map(k=>`<button type="button" data-mty="${k}" class="${k === mty ? 'on' : ''}">${k}</button>`).join('')}</div>`);
+      document.querySelectorAll('#svcEd [data-mty]').forEach(b=>b.onclick = ()=>{ mty = mty === b.dataset.mty ? '' : b.dataset.mty; document.querySelectorAll('#svcEd [data-mty]').forEach(x=>x.classList.toggle('on', x.dataset.mty === mty)); });
       document.getElementById('cfAdd').onclick = async ()=>{
         const d = document.getElementById('cfD').value, f = document.getElementById('cfF').value;
         if (!d || !f) return toast('Heure de début et heure de fin de la mission Costa / Fairmont');
