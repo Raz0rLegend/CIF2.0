@@ -167,6 +167,7 @@ try {
 
   /* ----- réglages : rubrique « SERVICE 2.0 » (une entrée du menu) ----- */
   window.cifS2Id = () => LINK?.key ? LINK.id : '';
+  window.cifS2Key = () => LINK?.key || null;   /* v2.1.18 : clé de lecture (non exportable) pour le répertoire des infractions, chiffré comme le planning */
   function paintSec(){
     const set = document.querySelector('#settings .set'); if (!set) return;
     let el = document.getElementById('s2Sec');
