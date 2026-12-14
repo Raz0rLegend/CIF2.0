@@ -104,7 +104,7 @@ try {
   /* ----- clé : dérivée du code service comme dans SERVICE 2.0 (PBKDF2, 150 000 itérations), non exportable ----- */
   async function derive(code){
     const enc = new TextEncoder(), base = await crypto.subtle.importKey('raw', enc.encode(code), 'PBKDF2', false, ['deriveKey']);
-    return crypto.subtle.deriveKey({name:'PBKDF2', salt:enc.encode('SERVICE2.0|planning|v1'), iterations:150000, hash:'SHA-256'}, base, {name:'AES-GCM', length:256}, false, ['decrypt']);
+    return crypto.subtle.deriveKey({name:'PBKDF2', salt:enc.encode('SERVICE2.0|planning|v1'), iterations:150000, hash:'SHA-256'}, base, {name:'AES-GCM', length:256}, false, ['encrypt', 'decrypt']);   /* v3.1.0 : chiffrer aussi, pour partager une fiche diffusion d'appli à appli */
   }
   const b2u = b => Uint8Array.from(atob(b), c=>c.charCodeAt(0));
   async function fetchPlanning(key){
@@ -125,6 +125,9 @@ try {
     busy = true;
     try {
       const st = await fetchPlanning(LINK.key);
+      /* v3.1.0 : diffusions de recherche communes (saisies dans SERVICE 2.0), gardées sur le téléphone pour les alertes hors réseau */
+      LINK.shared = { p: Array.isArray(st.diffP) ? st.diffP : [], v: Array.isArray(st.diffV) ? st.diffV : [], ts: Date.now() };
+      try { window.cifDiffChanged?.(); } catch {}
       if (!(st.order?.A || []).concat(st.order?.B || []).includes(LINK.id)) throw new Error(`indicatif ${LINK.id} absent du planning`);
       const sd = sheetDate(), lines = sheetLines(st, sd);
       // semaines publiées où figure l'indicatif : pour dire précisément ce qui manque
@@ -167,7 +170,23 @@ try {
 
   /* ----- réglages : rubrique « SERVICE 2.0 » (une entrée du menu) ----- */
   window.cifS2Id = () => LINK?.key ? LINK.id : '';
-  window.cifS2Key = () => LINK?.key || null;   /* v2.1.18 : clé de lecture (non exportable) pour le répertoire des infractions, chiffré comme le planning */
+  window.cifS2Key = () => LINK?.key || null;
+  /* v3.1.0 : diffusions communes + chiffrement des fiches partagées d'appli à appli (clé du code service) */
+  window.cifShared = () => LINK?.key && LINK.shared ? LINK.shared : { p: [], v: [], ts: 0 };
+  window.cifS2Refresh = () => refresh(true);
+  window.cifS2CanEnc = () => !!(LINK?.key && LINK.key.usages && LINK.key.usages.includes('encrypt'));
+  window.cifS2Upgrade = async code => {   // liaison faite avant la v3.1.0 : la clé ne savait que déchiffrer ; on la refait une fois
+    if (!LINK?.id) throw new Error('nolink');
+    const k = await derive(String(code || '').trim()); await fetchPlanning(k);   // vérifie le code sur le planning publié
+    LINK.key = k; await save(); return true;
+  };
+  window.cifS2Enc = async obj => {
+    const iv = crypto.getRandomValues(new Uint8Array(12)), pt = new TextEncoder().encode(JSON.stringify(obj));
+    const ct = new Uint8Array(await crypto.subtle.encrypt({name:'AES-GCM', iv}, LINK.key, pt));
+    let bin = ''; for (let i = 0; i < ct.length; i += 0x8000) bin += String.fromCharCode.apply(null, ct.subarray(i, i + 0x8000));
+    return { enc: 1, v: 1, iv: btoa(String.fromCharCode(...iv)), ct: btoa(bin) };
+  };
+  window.cifS2Dec = async doc => { const pt = await crypto.subtle.decrypt({name:'AES-GCM', iv:b2u(doc.iv)}, LINK.key, b2u([].concat(doc.ct).join(''))); return JSON.parse(new TextDecoder().decode(pt)); };   /* v2.1.18 : clé de lecture (non exportable) pour le répertoire des infractions, chiffré comme le planning */
   function paintSec(){
     const set = document.querySelector('#settings .set'); if (!set) return;
     let el = document.getElementById('s2Sec');

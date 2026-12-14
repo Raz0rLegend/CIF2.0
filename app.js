@@ -1952,7 +1952,13 @@ function mcExtra(f){
 /* ---------- v1.0.7 : Diffusion (personnes recherchées) ----------
    Répertoire chiffré (gardé avec les suggestions, donc dans la sauvegarde) : nom, prénom, date de naissance, photo.
    Une fiche dont le nom (ou l'identité complète) correspond est signalée en rouge. */
-const diffList = () => LEARN.diff || [];
+/* v3.1.0 : la liste locale (avec ses photos) + la liste commune de SERVICE 2.0 (sans photo). Une personne présente dans les deux
+   n'apparaît qu'une fois : la fiche locale, avec sa photo. */
+const diffLocal = () => LEARN.diff || [];
+const normK = s => norm(s).replace(/[^a-z]/g, '');
+const sameP = (a, b) => normK(a.nom) === normK(b.nom) && normK(a.prenom) === normK(b.prenom) && (!a.dn || !b.dn || a.dn === b.dn);
+const diffShared = () => ((window.cifShared && window.cifShared().p) || []).filter(x => x && x.nom && !diffLocal().some(l => sameP(l, x))).map(x => ({...x, id: 'c:' + x.id, shared: true}));
+const diffList = () => diffLocal().concat(diffShared());
 function diffMatches(f){
   const n = norm(f.nom); if (!n) return [];
   return diffList().filter(d=>norm(d.nom) === n).map(d=>({d, full: !!norm(d.prenom) && norm(d.prenom) === norm(f.prenom) && (!d.dn || !f.dateNaissance || d.dn === f.dateNaissance)})).sort((a,b)=>b.full - a.full);
@@ -2025,10 +2031,12 @@ function diffAlertShow(){
   function list(){
     const L = [...diffList()].sort((a,b)=>diffName(a).localeCompare(diffName(b), 'fr'));
     $('#diffCount').textContent = `Répertoire (${L.length})`;
-    $('#diffList').innerHTML = L.length ? L.map(d=>`<div class="drow" data-id="${d.id}">${d.photo ? `<img data-dph="${d.photo}" alt="">` : '<span class="noph">👤</span>'}<div class="dn"><b>${esc((d.nom||'').toUpperCase())}</b> ${esc(d.prenom||'')}<br><small>${d.dn ? 'né(e) le ' + esc(d.dn) : 'date de naissance inconnue'}</small></div><button type="button" data-da="edit" aria-label="Modifier">${ICON.edit}</button><button type="button" data-da="del" aria-label="Supprimer">${ICON.trash}</button></div>`).join('') : '<p class="hint" style="color:var(--muted);font-size:14px;margin:10px 0">Aucune personne en diffusion.</p>';
+    const com = (window.cifShared && window.cifShared().p) || [];
+    $('#diffList').innerHTML = L.length ? L.map(d=>`<div class="drow${d.shared?' com':''}" data-id="${d.id}">${d.photo ? `<img data-dph="${d.photo}" alt="">` : '<span class="noph">👤</span>'}<div class="dn"><b>${esc((d.nom||'').toUpperCase())}</b> ${esc(d.prenom||'')}<br><small>${d.dn ? 'né(e) le ' + esc(d.dn) : 'date de naissance inconnue'}</small>${d.shared ? `<br><small class="ctag">🌐 Liste commune · ${esc(d.by||'?')}${d.motif ? ' · ' + esc(d.motif) : ''}</small>` : com.some(x=>sameP(d, x)) ? '<br><small class="ctag">📱 Ma fiche · 🌐 aussi dans la liste commune</small>' : '<br><small class="ctag">📱 Seulement sur ce téléphone</small>'}</div>${d.shared ? '' : `<button type="button" data-da="share" aria-label="Partager la fiche complète">${ICON.share || '📤'}</button><button type="button" data-da="edit" aria-label="Modifier">${ICON.edit}</button><button type="button" data-da="del" aria-label="Supprimer">${ICON.trash}</button>`}</div>`).join('') : '<p class="hint" style="color:var(--muted);font-size:14px;margin:10px 0">Aucune personne en diffusion.</p>';
     diffLoadImgs($('#diffList'));
   }
-  $('#t_diff')?.addEventListener('click', ()=>{ if (!KEY) return; reset(); list(); sh.classList.remove('hidden'); sh.querySelector('.body').scrollTop = 0; });
+  (window.cifDiffLists ||= []).push(()=>{ if (!sh.classList.contains('hidden')) list(); });
+  $('#t_diff')?.addEventListener('click', ()=>{ if (!KEY) return; reset(); list(); window.cifS2Refresh?.(); sh.classList.remove('hidden'); sh.querySelector('.body').scrollTop = 0; });
   $('#diffBack').onclick = async ()=>{ await dropNew(); reset(); sh.classList.add('hidden'); render(); };
   $('#d_nom').addEventListener('input', e=>{ const p = e.target.selectionStart; e.target.value = e.target.value.toUpperCase(); e.target.setSelectionRange(p, p); });
   $('#d_dn').addEventListener('input', dateMask);
@@ -2052,7 +2060,9 @@ function diffAlertShow(){
   $('#diffList').addEventListener('click', async e=>{
     const row = e.target.closest('.drow'); if (!row) return; const d = diffList().find(x=>x.id===row.dataset.id); if (!d) return;
     const a = e.target.closest('[data-da]')?.dataset.da;
-    if (a === 'del') { if (!await ask(`Retirer ${diffName(d)} de la diffusion ?`, 'Retirer')) return; if (d.photo) await removePhoto(d.photo).catch(()=>{}); LEARN.diff = diffList().filter(x=>x.id!==d.id); await saveLearn().catch(()=>{}); if (editId === d.id) reset(); return list(); }
+    if (d.shared && (a === 'del' || a === 'edit')) return;   // fiche de la liste commune : se gère dans SERVICE 2.0
+    if (a === 'share') return window.cifDiffShare?.([d]);
+    if (a === 'del') { if (!await ask(`Retirer ${diffName(d)} de ta liste sur ce téléphone ?`, 'Retirer')) return; if (d.photo) await removePhoto(d.photo).catch(()=>{}); LEARN.diff = diffLocal().filter(x=>x.id!==d.id); await saveLearn().catch(()=>{}); if (editId === d.id) reset(); return list(); }
     if (a === 'edit') { await dropNew(); editId = d.id; photo = d.photo || null; photoNew = false; $('#d_nom').value = d.nom||''; $('#d_prenom').value = d.prenom||''; $('#d_dn').value = d.dn||''; $('#d_save').textContent = 'Enregistrer'; $('#d_cancel').style.display = ''; prev(); sh.querySelector('.body').scrollTop = 0; return; }
     if (e.target.closest('img') && d.photo) { $('#viewer img').src = await photoURL(d.photo); $('#viewer').classList.remove('hidden'); }
   });
