@@ -1732,6 +1732,9 @@ document.head.insertAdjacentHTML('beforeend', `<style>
 #svcEd .row{display:flex;align-items:center;gap:8px;padding:9px 10px;margin-top:6px;border-radius:10px;background:#232323;font-size:15px}
 #svcEd .row span{flex:1}
 #svcEd .row button{border:0;background:none;color:inherit;opacity:.6;font-size:18px}
+#svcEd .row span[data-se]{cursor:pointer}
+#svcEd .row.editing{outline:2px solid #f2f2f2;outline-offset:-2px}
+html.jour #svcEd .row.editing{outline-color:#0d0d0d}
 #svcEd .add{display:grid;grid-template-columns:1fr 1fr;gap:6px;margin-top:10px}
 #svcEd .add input{min-width:0}
 #svcEd .add #svcT{grid-column:1/-1}
@@ -1742,7 +1745,7 @@ document.head.insertAdjacentHTML('beforeend', `<style>
 </style>`);
 $('#lock').insertAdjacentHTML('afterbegin', '<div id="lsvc"></div>');
 document.body.insertAdjacentHTML('beforeend', '<input type="file" id="svcFile" accept="image/*" hidden><div id="svcEd" class="hidden"></div><div id="svcView" class="hidden"><img alt=""></div>');
-let SVC = {items:[]}, svcUrl = '';
+let SVC = {items:[]}, svcUrl = '', svcEditI = -1;   /* svcEditI : mission en cours de modification (-1 : aucune) */
 const hm = t => String(t||'').replace(':','h');
 const nowHM = () => new Date().toTimeString().slice(0,5);
 const isNow = (it, n) => it.d && (!it.f ? n >= it.d : it.f > it.d ? n >= it.d && n < it.f : n >= it.d || n < it.f);
@@ -1779,12 +1782,13 @@ function renderSvcEd(){
     ${svcUrl ? `<img src="${svcUrl}" alt="" data-se="view" style="display:block;width:100%;max-height:260px;object-fit:contain;margin-top:8px;border-radius:10px;background:#000">` : ''}
     <div class="btns"><button type="button" data-se="photo">📷 ${svcUrl ? 'Changer la photo' : 'Prendre la feuille en photo'}</button>${svcUrl ? '<button type="button" data-se="rmphoto">Retirer</button>' : ''}</div>
     <div class="sect">Missions</div>
-    ${items.map(it=>`<div class="row"${isNow(it, n)?' style="background:#f2f2f2;color:#111"':''}><span><b>${esc(hm(it.d))}${it.f ? ' – ' + esc(hm(it.f)) : ''}</b> : ${esc(it.t)}</span><button type="button" data-se="del" data-i="${SVC.items.indexOf(it)}" aria-label="Supprimer">✕</button></div>`).join('')}
+    ${items.map(it=>{ const i = SVC.items.indexOf(it); return `<div class="row${i===svcEditI?' editing':''}"${isNow(it, n)&&i!==svcEditI?' style="background:#f2f2f2;color:#111"':''}><span data-se="edit" data-i="${i}"><b>${esc(hm(it.d))}${it.f ? ' – ' + esc(hm(it.f)) : ''}</b> : ${esc(it.t)}</span><button type="button" data-se="edit" data-i="${i}" aria-label="Modifier">✎</button><button type="button" data-se="del" data-i="${i}" aria-label="Supprimer">✕</button></div>`; }).join('')}
+    ${items.length ? '<div class="hint" style="margin-top:6px;font-size:12px;color:var(--muted)">Touche une mission (ou ✎) pour changer ses heures ou son texte.</div>' : ''}
     <div class="add"><input type="time" id="svcD" aria-label="Heure de début"><input type="time" id="svcF" aria-label="Heure de fin"><input id="svcT" placeholder="Mission (ex. ronde secteur X)" autocomplete="off"></div>
-    <div class="btns"><button type="button" data-se="add"><b>+ Ajouter la mission</b></button></div>
+    <div class="btns">${svcEditI >= 0 ? '<button type="button" data-se="editno">Annuler</button><button type="button" data-se="add"><b>✓ Enregistrer la modification</b></button>' : '<button type="button" data-se="add"><b>+ Ajouter la mission</b></button>'}</div>
     <div class="btns" style="margin-top:22px"><button type="button" data-se="reset" style="color:#ff8a80">Nouveau service (tout effacer)</button></div>`;
 }
-function openSvcEd(){ renderSvcEd(); $('#svcEd').classList.remove('hidden'); }
+function openSvcEd(){ svcEditI = -1; renderSvcEd(); $('#svcEd').classList.remove('hidden'); }
 $('#lsvc').addEventListener('click', e=>{
   const b = e.target.closest('[data-ls]'); if (!b) return;
   if (b.dataset.ls === 'edit') return openSvcEd();
@@ -1793,18 +1797,29 @@ $('#lsvc').addEventListener('click', e=>{
 $('#svcView').onclick = ()=>$('#svcView').classList.add('hidden');
 $('#svcEd').addEventListener('click', async e=>{
   const b = e.target.closest('[data-se]'); if (!b) return; const a = b.dataset.se;
-  if (a === 'close') { $('#svcEd').classList.add('hidden'); return renderLockSvc(); }
+  if (a === 'close') { svcEditI = -1; $('#svcEd').classList.add('hidden'); return renderLockSvc(); }
   if (a === 'view') { $('#svcView img').src = svcUrl; $('#svcView').classList.remove('hidden'); return; }
   if (a === 'type') { SVC.type = SVC.type === b.dataset.t ? '' : b.dataset.t; svcTouch(); await svcSave(); return renderSvcEd(); }
   if (a === 'photo') return $('#svcFile').click();
   if (a === 'rmphoto') { if (!await ask('Retirer la photo du service ?', 'Retirer')) return; SVC.photo = null; svcSetUrl(); await svcSave(); return renderSvcEd(); }
-  if (a === 'del') { SVC.items.splice(+b.dataset.i, 1); await svcSave(); return renderSvcEd(); }
+  if (a === 'del') { SVC.items.splice(+b.dataset.i, 1); svcEditI = -1; await svcSave(); return renderSvcEd(); }
+  /* v3.0.1 : modifier une mission déjà ajoutée (heures, texte) sans la supprimer */
+  if (a === 'edit') {
+    const i = +b.dataset.i, it = SVC.items[i]; if (!it) return;
+    svcEditI = i; renderSvcEd();
+    $('#svcEd .add').insertAdjacentHTML('beforebegin', '<div class="sect" id="svcEdT" style="color:inherit;font-weight:700">✎ Modifier la mission</div>');
+    $('#svcD').value = it.d || ''; $('#svcF').value = it.f || ''; $('#svcT').value = it.t || '';
+    ($('#svcEdT') || $('#svcD')).scrollIntoView({behavior:'smooth', block:'center'});
+    return;
+  }
+  if (a === 'editno') { svcEditI = -1; return renderSvcEd(); }
   if (a === 'add') {
     const d = $('#svcD').value, f = $('#svcF').value, t = $('#svcT').value.trim();
     if (!d || !t) return toast('Indique au moins l\'heure de début et la mission');
-    SVC.items.push({d, f, t}); svcTouch(); await svcSave(); renderSvcEd(); return;
+    if (svcEditI >= 0 && SVC.items[svcEditI]) { SVC.items[svcEditI] = {...SVC.items[svcEditI], d, f, t}; svcEditI = -1; await svcSave(); renderSvcEd(); return toast(`Mission modifiée : ${hm(d)}${f ? ' – ' + hm(f) : ''}`); }
+    svcEditI = -1; SVC.items.push({d, f, t}); svcTouch(); await svcSave(); renderSvcEd(); return;
   }
-  if (a === 'reset') { if (!await ask('Effacer la feuille et toutes les missions du service ?', 'Effacer')) return; await svcReset(); renderSvcEd(); }
+  if (a === 'reset') { if (!await ask('Effacer la feuille et toutes les missions du service ?', 'Effacer')) return; svcEditI = -1; await svcReset(); renderSvcEd(); }
 });
 $('#svcFile').onchange = async e=>{
   const file = e.target.files[0]; e.target.value = ''; if (!file) return;
