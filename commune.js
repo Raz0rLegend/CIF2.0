@@ -83,7 +83,7 @@ html.jour #comBox{background:rgba(0,0,0,.03)} html.jour #comBox .cb button{backg
     const code = prompt('Code service (demandé une seule fois) pour chiffrer les fiches que tu partages :');
     if (!code) return false;
     try { await window.cifS2Upgrade(code); return true; }
-    catch (e) { toast(/incorrect/.test(e.message) ? 'Code service incorrect' : 'Vérification impossible (réseau ?)'); return false; }
+    catch (e) { toast(/incorrect|essai/.test(e.message) ? e.message : 'Vérification impossible (réseau ?)'); return false; }
   }
   async function shareFile(doc, name, title){
     const file = new File([JSON.stringify(doc)], name, {type:'application/json'});

@@ -178,7 +178,11 @@ try {
   window.cifS2CanEnc = () => !!(LINK?.key && LINK.key.usages && LINK.key.usages.includes('encrypt'));
   window.cifS2Upgrade = async code => {   // liaison faite avant la v3.1.0 : la clé ne savait que déchiffrer ; on la refait une fois
     if (!LINK?.id) throw new Error('nolink');
-    const k = await derive(String(code || '').trim()); await fetchPlanning(k);   // vérifie le code sur le planning publié
+    const G = window.cifGuard, w = G ? await G.wait('svc') : 0;
+    if (w) throw new Error(`Trop d'essais : réessaie dans ${G.fmt(w)}`);
+    const k = await derive(String(code || '').trim());
+    try { await fetchPlanning(k); } catch (e) { if (G && /incorrect/.test(e.message)) throw new Error(await G.fail('svc')); throw e; }   // vérifie le code sur le planning publié
+    G && await G.ok('svc');
     LINK.key = k; await save(); return true;
   };
   window.cifS2Enc = async obj => {
@@ -214,8 +218,12 @@ try {
     el.querySelector('#s2Ok')?.addEventListener('click', async ()=>{
       const id = (el.querySelector('#s2Id').value || '').trim().toUpperCase().replace(/[\s-]+/g,'').replace(/^([A-Z]+)0+(\d)/,'$1$2'), code = el.querySelector('#s2Code').value;
       if (!id || !code) return toast('Indicatif et code service nécessaires');
+      const G = window.cifGuard, w = G ? await G.wait('svc') : 0;   /* v3.1.4 : même protection que le code de l'appli */
+      if (w) return toast(`Trop d'essais : réessaie dans ${G.fmt(w)}`);
       toast('Test de la liaison…');
-      try { const key = await derive(code); const st = await fetchPlanning(key);
+      try { const key = await derive(code); let st;
+        try { st = await fetchPlanning(key); } catch (e) { if (G && /incorrect/.test(e.message)) return toast(await G.fail('svc')); throw e; }
+        G && await G.ok('svc');
         if (!(st.order?.A || []).concat(st.order?.B || []).includes(id)) return toast(`Indicatif ${id} absent du planning`);
         LINK = { id, key }; await save(); await refresh(true); toast('Liaison SERVICE 2.0 active'); }
       catch (e) { toast('Liaison impossible : ' + e.message); }
