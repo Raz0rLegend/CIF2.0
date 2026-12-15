@@ -322,15 +322,18 @@ try {
   window.cifS2CanEnc = () => !!(LINK?.key2 || (LINK?.key && LINK.key.usages && LINK.key.usages.includes('encrypt')));
   /* v3.1.6 : (re)liaison complète. Code service → clés ; jeton d'accès : celui déjà gardé, sinon scan du QR montré par un gradé.
      Le QR ne s'ouvre qu'avec le bon code service, puis le planning privé est lu pour tout vérifier. */
-  async function activate(id, code){
+  /* v3.2.3 : accès par scan du QR (téléphone), par image du QR (PC sans caméra : capture d'écran du QR), ou par saisie du jeton GitHub
+     (administrateur). Dans les trois cas le code service est vérifié sur le planning privé avant d'enregistrer. */
+  async function activate(id, code, src = {}){
     const G = window.cifGuard, w = G ? await G.wait('svc') : 0;
     if (w) throw new Error(`Trop d'essais : réessaie dans ${G.fmt(w)}`);
     const k = await bothKeys(String(code || '').trim());
     let tk = LINK && LINK.id === id ? await tkOpen({tk: LINK.tk, key2: k[2]}) : '';
+    if (src.token) tk = String(src.token).trim();
     if (!tk) {
       if (!window.QRS?.scanText) throw new Error('module QR indisponible');
-      const txt = await window.QRS.scanText('Vise le QR code d\'accès affiché par le gradé (SERVICE 2.0 › Réglages)');
-      if (!txt) throw new Error('scan annulé');
+      const txt = src.file ? await window.QRS.imageText(src.file) : await window.QRS.scanText('Vise le QR code d\'accès affiché par le gradé (SERVICE 2.0 › Réglages)');
+      if (!txt) throw new Error(src.file ? 'aucun QR code lisible dans cette image' : 'scan annulé');
       try { tk = await tkFromQr(txt, k[2]); } catch (e) { if (G && /incorrect/.test(e.message)) throw new Error(await G.fail('svc')); throw e; }
     }
     let st;
@@ -340,9 +343,9 @@ try {
     LINK = Object.assign({}, LINK && LINK.id === id ? LINK : {}, { id, key: k[1], key2: k[2], tk: await tkSeal(tk, k[2]) });
     await save(); return true;
   }
-  window.cifS2Upgrade = async code => {   // liaison ancienne (clé de lecture seule, ou sans jeton d'accès) : on la refait une fois
+  window.cifS2Upgrade = async (code, src) => {   // liaison ancienne (clé de lecture seule, ou sans jeton d'accès) : on la refait une fois
     if (!LINK?.id) throw new Error('nolink');
-    return activate(LINK.id, code);
+    return activate(LINK.id, code, src);
   };
   window.cifS2Enc = async obj => {
     const iv = crypto.getRandomValues(new Uint8Array(12)), pt = new TextEncoder().encode(JSON.stringify(obj));
@@ -372,12 +375,18 @@ try {
     el.innerHTML = `<p class="hint">La feuille de service du jour, tirée du planning publié dans SERVICE 2.0, s'affiche dans le carré « Service du jour » de l'écran du code (toucher pour l'agrandir). À partir de 22 h, c'est celle du lendemain. Lecture seule ; aucune donnée de CIF n'est envoyée. Le code service n'est pas gardé, seulement une clé de lecture sur ce téléphone.</p>
       ${LINK?.key ? `<p class="hint">Relié : <b>${esc(LINK.id)}</b>${L ? ` · ${L.err ? '' + esc(L.err) : (L.today ? 'Auj. : ' + esc(L.today) : esc(missTxt(L)))}` : ''}</p>
         ${LINK.key2 && LINK.tk ? '' : `<p class="hint" style="color:#ff9f43">Les données de SERVICE 2.0 sont maintenant dans un espace privé. Saisis le code service, puis scanne le <b>QR code d'accès</b> qu'un gradé affiche sur son téléphone (SERVICE 2.0 › Réglages › Accès aux données).</p>
-        <label class="f">Code service</label><input id="s2Re" type="password" inputmode="numeric" autocomplete="off"><div class="row2"><button class="btn" id="s2ReOk">Scanner le QR code d'accès</button><span></span></div>`}
+        <label class="f">Code service</label><input id="s2Re" type="password" inputmode="numeric" autocomplete="off"><div class="row2"><button class="btn" id="s2ReOk">Scanner le QR code d'accès</button><span></span></div>
+        <div class="row2" style="margin-top:6px"><button class="btn sec" id="s2Img">Image du QR (PC)</button><button class="btn sec" id="s2TkBtn">Jeton (administrateur)</button></div>
+        <div id="s2TkBox" hidden><label class="f">Jeton GitHub</label><input id="s2TkIn" type="password" autocomplete="off" placeholder="github_pat_…"><div class="row2"><button class="btn" id="s2TkOk">Valider le jeton</button><span></span></div></div>
+        <input type="file" id="s2File" accept="image/*" hidden>`}
         <div class="row2"><button class="btn sec" id="s2Now">Relire maintenant</button><button class="btn sec" id="s2Off">Retirer la liaison</button></div>`
       : `<label class="f">Indicatif SERVICE 2.0</label><input id="s2Id" placeholder="ex. A29" autocapitalize="characters" autocomplete="off">
         <label class="f">Code service</label><input id="s2Code" type="password" inputmode="numeric" autocomplete="off">
         <p class="hint">Un gradé doit ensuite te montrer le QR code d'accès (SERVICE 2.0 › Réglages › Accès aux données).</p>
-        <div class="row2"><button class="btn" id="s2Ok">Relier (scanner le QR)</button><span></span></div>`}`;
+        <div class="row2"><button class="btn" id="s2Ok">Relier (scanner le QR)</button><span></span></div>
+        <div class="row2" style="margin-top:6px"><button class="btn sec" id="s2Img">Image du QR (PC)</button><button class="btn sec" id="s2TkBtn">Jeton (administrateur)</button></div>
+        <div id="s2TkBox" hidden><label class="f">Jeton GitHub</label><input id="s2TkIn" type="password" autocomplete="off" placeholder="github_pat_…"><div class="row2"><button class="btn" id="s2TkOk">Valider le jeton</button><span></span></div></div>
+        <input type="file" id="s2File" accept="image/*" hidden>`}`;
     el.querySelector('#s2Ok')?.addEventListener('click', async ()=>{
       const id = (el.querySelector('#s2Id').value || '').trim().toUpperCase().replace(/[\s-]+/g,'').replace(/^([A-Z]+)0+(\d)/,'$1$2'), code = el.querySelector('#s2Code').value;
       if (!id || !code) return toast('Indicatif et code service nécessaires');
@@ -388,6 +397,20 @@ try {
       const code = el.querySelector('#s2Re').value; if (!code) return toast('Code service nécessaire');
       try { await window.cifS2Upgrade(code); await refresh(true); paintSec(); toast('Accès SERVICE 2.0 activé'); } catch (e) { toast(e.message); }
     });
+    /* PC : image du QR, ou jeton saisi par l'administrateur */
+    const go = async src => {
+      const nw = !!el.querySelector('#s2Id');
+      const id = nw ? (el.querySelector('#s2Id').value || '').trim().toUpperCase().replace(/[\s-]+/g,'').replace(/^([A-Z]+)0+(\d)/,'$1$2') : LINK?.id;
+      const code = (el.querySelector(nw ? '#s2Code' : '#s2Re')?.value) || '';
+      if (!id || !code) return toast(nw ? 'Indicatif et code service nécessaires' : 'Code service nécessaire');
+      toast('Vérification…');
+      try { await activate(id, code, src); await refresh(true); paintSec(); toast(nw ? 'Liaison SERVICE 2.0 active' : 'Accès SERVICE 2.0 activé'); }
+      catch (e) { toast(/essai|incorrect|absent|annulé|lisible/.test(e.message) ? e.message : 'Liaison impossible : ' + e.message); }
+    };
+    el.querySelector('#s2Img')?.addEventListener('click', ()=>el.querySelector('#s2File').click());
+    el.querySelector('#s2File')?.addEventListener('change', e=>{ const f = e.target.files[0]; e.target.value = ''; if (f) go({file:f}); });
+    el.querySelector('#s2TkBtn')?.addEventListener('click', ()=>{ const b = el.querySelector('#s2TkBox'); b.hidden = !b.hidden; if (!b.hidden) el.querySelector('#s2TkIn').focus(); });
+    el.querySelector('#s2TkOk')?.addEventListener('click', ()=>{ const t = el.querySelector('#s2TkIn').value.trim(); if (!t) return toast('Colle le jeton GitHub'); el.querySelector('#s2TkIn').value = ''; go({token:t}); });
     el.querySelector('#s2Now')?.addEventListener('click', async ()=>{ await refresh(true); toast(LINK?.last?.err ? '' + LINK.last.err : 'Planning relu'); });
     el.querySelector('#s2Off')?.addEventListener('click', async ()=>{ LINK = null; await save(); paintSec(); paint(); toast('Liaison retirée'); });
   }
