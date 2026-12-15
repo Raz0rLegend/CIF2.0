@@ -389,7 +389,7 @@ try {
     document.getElementById('chronus')?.remove();
     const body = document.getElementById('detBody'); if (!body) return;
     const L = (f.evts || []).filter(x=>(x.t || '').trim());
-    body.insertAdjacentHTML('beforeend', `<details id="chronus"${chrOpen ? ' open' : ''}><summary>${CLK}CHRONUS<span class="n">${L.length}</span><span class="chev">▶</span></summary>
+    body.insertAdjacentHTML('beforeend', `<details id="chronus"${chrOpen ? ' open' : ''}><summary>${CLK}CHRONUS<span class="n">${L.length}</span><span class="chev">▶︎</span></summary>
       <div class="cl">${L.length ? L.map(x=>`<div class="ce"><b>${esc(x.h || '—')}</b><span>${esc(x.t)}</span></div>`).join('') : '<div class="empty">Aucun événement noté.</div>'}</div>
       <div class="cadd"><select id="chrSel">${opts('')}</select><input id="chrTxt" type="text" class="hidden" placeholder="Événement" spellcheck="true" autocorrect="on" autocapitalize="sentences" autocomplete="off"><button type="button" class="btn" id="chrAdd">+ ${now()}</button></div></details>`);
     const d = document.getElementById('chronus'), sel = document.getElementById('chrSel'), txt = document.getElementById('chrTxt'), add = document.getElementById('chrAdd');

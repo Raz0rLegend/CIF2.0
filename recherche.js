@@ -20,9 +20,9 @@ try {
   const vehsOf = f => [...(f.vehicules||[]), ...(f.vehRef ? [f.vehRef] : [])].filter(v=>v && v.plaque);
   const vMatchPlate = p => { const k = key(p); return k.length >= 3 ? vList().filter(d=>key(d.plaque) === k) : []; };
   const vMatches = f => { const out = [], seen = new Set(); for (const v of vehsOf(f)) for (const d of vMatchPlate(v.plaque)) if (!seen.has(d.id)) { seen.add(d.id); out.push(d); } return out; };
-  const ICO = t => t === '2RM' ? '🏍️' : '🚗';
+  const ICO = t => (window.VICON && VICON[t === '2RM' ? '2RM' : 'VL']) || '';
   const VBADGE = '<span class="badge" style="background:#e01b1b;color:#fff;letter-spacing:.04em">VÉH. RECHERCHÉ</span>';
-  const vAlert = d => `<div class="dalert vdal"><span class="noph">${ICO(d.type)}</span><span><b>⚠ VÉHICULE RECHERCHÉ</b><br>${esc(plateTxt(d))}${d.desc ? ` · ${esc(d.desc)}` : ''}<br><small>${esc(d.motif || 'Diffusion')}${d.le ? ` · diffusion établie le ${esc(d.le)}` : ''}</small></span></div>`;
+  const vAlert = d => `<div class="dalert vdal"><span class="noph">${ICO(d.type)}</span><span><b>VÉHICULE RECHERCHÉ</b><br>${esc(plateTxt(d))}${d.desc ? ` · ${esc(d.desc)}` : ''}<br><small>${esc(d.motif || 'Diffusion')}${d.le ? ` · diffusion établie le ${esc(d.le)}` : ''}</small></span></div>`;
   document.head.insertAdjacentHTML('beforeend', `<style>
 .dalert small{color:#ffc9c9}
 .vdiff:empty{display:none}
@@ -49,7 +49,7 @@ html.jour #diffV .vtyp button.on{background:#222;color:#fff;border-color:#222}
 
   /* ----- Personnes : « personne recherchée » au lieu de « nom diffusé » ----- */
   diffAlertHTML = function(list){
-    return list.map(({d, full})=>`<div class="dalert${full?'':' part'}">${d.photo ? `<img data-dph="${d.photo}" alt="">` : '<span class="noph">👤</span>'}<span>${full ? '<b>⚠ PERSONNE RECHERCHÉE</b>' : '<b>⚠ PERSONNE RECHERCHÉE ?</b> — même nom, vérifier l\'identité'}<br>${esc(diffName(d))}${d.dn ? ` · né(e) le ${esc(d.dn)}` : ''}</span></div>`).join('');
+    return list.map(({d, full})=>`<div class="dalert${full?'':' part'}">${d.photo ? `<img data-dph="${d.photo}" alt="">` : '<span class="noph"></span>'}<span>${full ? '<b>PERSONNE RECHERCHÉE</b>' : '<b>PERSONNE RECHERCHÉE ?</b> — même nom, vérifier l\'identité'}<br>${esc(diffName(d))}${d.dn ? ` · né(e) le ${esc(d.dn)}` : ''}</span></div>`).join('');
   };
   const reword = root => root?.querySelectorAll('.badge').forEach(b=>{ if (b.textContent === 'NOM DIFFUSÉ') b.textContent = 'RECHERCHÉ ?'; });
 
@@ -61,14 +61,14 @@ html.jour #diffV .vtyp button.on{background:#222;color:#fff;border-color:#222}
   const P = document.createElement('div'); P.id = 'diffP'; P.append(...body.childNodes);
   const V = document.createElement('div'); V.id = 'diffV'; V.className = 'hidden';
   V.innerHTML = `<p class="hint" style="color:var(--muted);font-size:13px;margin:10px 0 0">Véhicules recherchés (volés…) : une plaque identique saisie ou scannée dans une fiche est signalée en rouge. Répertoire chiffré, gardé sur le téléphone.</p>
-    <div class="vtyp" id="v_type"><button type="button" data-t="VL" class="on">🚗 Voiture</button><button type="button" data-t="2RM">🏍️ 2 roues</button><button type="button" data-t="Autre">Autre</button></div>
+    <div class="vtyp" id="v_type"><button type="button" data-t="VL" class="on">Voiture</button><button type="button" data-t="2RM">2 roues</button><button type="button" data-t="Autre">Autre</button></div>
     <label class="f" for="v_plaque">Plaque</label><div class="prow"><select id="v_pays" aria-label="Pays de la plaque">${paysOptions('F')}</select><input id="v_plaque" autocomplete="off" autocorrect="off" spellcheck="false" autocapitalize="characters" placeholder="AB-123-CD"></div>
     <label class="f" for="v_desc">Marque, modèle, couleur</label><input id="v_desc" autocomplete="off" spellcheck="false" placeholder="ex. Renault Clio grise">
     <label class="f" for="v_motif">Motif</label><input id="v_motif" autocomplete="off" spellcheck="false" value="Vol">
     <label class="f" for="v_le">Diffusion établie le</label><input id="v_le" inputmode="numeric" placeholder="JJ/MM/AAAA" autocomplete="off">
     <div style="display:flex;gap:8px;margin-top:14px"><button type="button" class="btn" id="v_save" style="flex:1">Ajouter</button><button type="button" class="btn" id="v_cancel" style="flex:0 0 110px;background:#333;color:#fff;display:none">Annuler</button></div>
     <div class="sect" id="vdCount">Répertoire</div><div id="vdList"></div>`;
-  body.insertAdjacentHTML('afterbegin', '<div id="diffTabs"><button type="button" data-tab="P" class="on">👤 Personnes</button><button type="button" data-tab="V">🚗 Véhicules</button></div>');
+  body.insertAdjacentHTML('afterbegin', '<div id="diffTabs"><button type="button" data-tab="P" class="on">Personnes</button><button type="button" data-tab="V">Véhicules</button></div>');
   body.append(P, V);
   const tab = t => { document.querySelectorAll('#diffTabs button').forEach(b=>b.classList.toggle('on', b.dataset.tab === t)); P.classList.toggle('hidden', t !== 'P'); V.classList.toggle('hidden', t !== 'V'); if (t === 'V') vList_(); };
   document.getElementById('diffTabs').addEventListener('click', e=>{ const b = e.target.closest('[data-tab]'); if (b) tab(b.dataset.tab); });
@@ -83,7 +83,7 @@ html.jour #diffV .vtyp button.on{background:#222;color:#fff;border-color:#222}
   function vList_(){
     const L = [...vList()].sort((a,b)=>key(a.plaque).localeCompare(key(b.plaque)));
     $v('vdCount').textContent = `Répertoire (${L.length})`;
-    $v('vdList').innerHTML = L.length ? L.map(d=>`<div class="drow" data-id="${d.id}"><span class="noph">${ICO(d.type)}</span><div class="dn"><b>${esc(plateTxt(d))}</b>${d.desc ? ' ' + esc(d.desc) : ''}<br><small>${esc(d.motif || 'Diffusion')}${d.le ? ' · établie le ' + esc(d.le) : ''}</small><br><small class="ctag">${d.shared ? '🌐 Liste commune · ' + esc(d.by || '?') : ((window.cifShared && window.cifShared().v) || []).some(x => key(x.plaque) === key(d.plaque)) ? '📱 Ma fiche · 🌐 aussi dans la liste commune' : '📱 Seulement sur ce téléphone'}</small></div>${d.shared ? '' : `<button type="button" data-va="edit" aria-label="Modifier">${ICON.edit}</button><button type="button" data-va="del" aria-label="Supprimer">${ICON.trash}</button>`}</div>`).join('') : '<p class="hint" style="color:var(--muted);font-size:14px;margin:10px 0">Aucun véhicule en diffusion.</p>';
+    $v('vdList').innerHTML = L.length ? L.map(d=>`<div class="drow" data-id="${d.id}"><span class="noph">${ICO(d.type)}</span><div class="dn"><b>${esc(plateTxt(d))}</b>${d.desc ? ' ' + esc(d.desc) : ''}<br><small>${esc(d.motif || 'Diffusion')}${d.le ? ' · établie le ' + esc(d.le) : ''}</small><br><small class="ctag">${d.shared ? 'Liste commune · ' + esc(d.by || '?') : ((window.cifShared && window.cifShared().v) || []).some(x => key(x.plaque) === key(d.plaque)) ? 'Ma fiche · aussi dans la liste commune' : 'Seulement sur ce téléphone'}</small></div>${d.shared ? '' : `<button type="button" data-va="edit" aria-label="Modifier">${ICON.edit}</button><button type="button" data-va="del" aria-label="Supprimer">${ICON.trash}</button>`}</div>`).join('') : '<p class="hint" style="color:var(--muted);font-size:14px;margin:10px 0">Aucun véhicule en diffusion.</p>';
   }
   $v('v_plaque').addEventListener('input', e=>{ const p = e.target.selectionStart; e.target.value = e.target.value.toUpperCase(); e.target.setSelectionRange(p, p); });
   $v('v_plaque').addEventListener('blur', e=>{ if (e.target.value.trim()) e.target.value = formatPlate(e.target.value, $v('v_pays').value); });
@@ -116,7 +116,7 @@ html.jour #diffV .vtyp button.on{background:#222;color:#fff;border-color:#222}
     const L = vMatchPlate(box.querySelector('[data-k=plaque]')?.value);
     const html = L.map(vAlert).join(''); if (el.innerHTML === html) return;
     el.innerHTML = html;
-    for (const d of L) if (!seen.has(d.id)) { seen.add(d.id); toast('⚠ VÉHICULE RECHERCHÉ'); navigator.vibrate?.([200,100,200]); }
+    for (const d of L) if (!seen.has(d.id)) { seen.add(d.id); toast('VÉHICULE RECHERCHÉ'); navigator.vibrate?.([200,100,200]); }
   }
   const allAlerts = () => document.querySelectorAll('#vehicles .veh').forEach(vehAlert);
   document.addEventListener('input', e=>{ if (e.target.matches?.('#vehicles [data-k=plaque]')) vehAlert(e.target.closest('.veh')); });

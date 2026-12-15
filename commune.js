@@ -5,7 +5,7 @@
      rouges que pour ma liste. CIF n'envoie toujours rien sur internet.
    • Ma liste locale reste telle quelle, photos comprises : une personne présente dans les deux n'apparaît qu'une fois,
      avec ma photo.
-   • « Partager la fiche complète » (📤 sur une fiche) : un fichier chiffré avec le code service, photo comprise, à envoyer
+   • « Partager la fiche complète » (sur une fiche) : un fichier chiffré avec le code service, photo comprise, à envoyer
      par AirDrop, Teams, mail… Le collègue l'ouvre avec « Importer une fiche reçue » : la photo va d'un téléphone à l'autre
      sans passer par GitHub. Sans le code service, le fichier est illisible.
    • « Verser ma liste » : le même fichier, photos réduites (240 × 300), pour l'importer dans SERVICE 2.0 (Diffusions › Importer).
@@ -41,12 +41,12 @@ html.jour #comBox{background:rgba(0,0,0,.03)} html.jour #comBox .cb button{backg
 
   function paint(){
     const S = window.cifShared ? window.cifShared() : {p:[], v:[], ts:0};
-    const st = !linked() ? '🌐 <b>Liste commune</b> : relie CIF à SERVICE 2.0 (menu › SERVICE 2.0) pour la recevoir.'
-      : S.ts ? `🌐 <b>Liste commune</b> : ${S.p.length} personne${S.p.length > 1 ? 's' : ''} · ${S.v.length} véhicule${S.v.length > 1 ? 's' : ''} · à jour ${dayFR(S.ts)}`
-      : '🌐 <b>Liste commune</b> : en cours de téléchargement…';
-    box.innerHTML = `<div class="st">${st}<br>Ajouts et retraits de la liste commune : dans SERVICE 2.0. Tes fiches 📱 restent sur ce téléphone, photos comprises ; les photos 🌐 sont gardées chiffrées ici.</div>
-      <div class="cb"><button type="button" data-cm="open">🌐 Gérer la liste commune</button><button type="button" data-cm="imp">📥 Importer une fiche reçue</button>
-      <button type="button" data-cm="pour" class="wide">📤 Verser ma liste dans la liste commune</button></div>`;
+    const st = !linked() ? '<b>Liste commune</b> : relie CIF à SERVICE 2.0 (menu › SERVICE 2.0) pour la recevoir.'
+      : S.ts ? `<b>Liste commune</b> : ${S.p.length} personne${S.p.length > 1 ? 's' : ''} · ${S.v.length} véhicule${S.v.length > 1 ? 's' : ''} · à jour ${dayFR(S.ts)}`
+      : '<b>Liste commune</b> : en cours de téléchargement…';
+    box.innerHTML = `<div class="st">${st}<br>Ajouts et retraits de la liste commune : dans SERVICE 2.0. Tes fiches restent sur ce téléphone, photos comprises ; les photos de la liste commune sont gardées chiffrées ici.</div>
+      <div class="cb"><button type="button" data-cm="open">Gérer la liste commune</button><button type="button" data-cm="imp">Importer une fiche reçue</button>
+      <button type="button" data-cm="pour" class="wide">Verser ma liste dans la liste commune</button></div>`;
   }
   /* v3.1.1 : photos de la liste commune, téléchargées une seule fois puis gardées chiffrées avec les autres photos du téléphone
      (LEARN.comPh : identifiant SERVICE → photo locale). Une photo retirée de la liste commune est effacée du téléphone. */
@@ -94,7 +94,7 @@ html.jour #comBox{background:rgba(0,0,0,.03)} html.jour #comBox .cb button{backg
     setTimeout(()=>{ URL.revokeObjectURL(a.href); a.remove(); }, 2000);
   }
 
-  // 📤 sur une fiche de ma liste : fiche complète, photo comprise
+  // sur une fiche de ma liste : fiche complète, photo comprise
   window.cifDiffShare = async list => {
     if (!await ensureEnc()) return;
     const p = [];
@@ -113,7 +113,8 @@ html.jour #comBox{background:rgba(0,0,0,.03)} html.jour #comBox .cb button{backg
     if (a === 'imp') { if (!linked()) return toast('Relie d\'abord CIF à SERVICE 2.0 (menu › SERVICE 2.0)'); document.getElementById('comFile').click(); return; }
     if (a === 'pour') {
       const S = window.cifShared();
-      const P0 = (LEARN.diff || []).filter(d => d.nom && d.prenom && !S.p.some(x => sameP(d, x)));
+      /* v3.1.7 : une personne déjà dans la liste commune mais sans photo est reversée si ce téléphone a sa photo */
+      const P0 = (LEARN.diff || []).filter(d => d.nom && d.prenom && (!S.p.some(x => sameP(d, x)) || (d.photo && S.p.some(x => sameP(d, x) && !x.ph))));
       const v = (LEARN.diffVeh || []).filter(d => pk(d.plaque).length >= 3 && !S.v.some(x => pk(x.plaque) === pk(d.plaque))).map(d => ({type:d.type||'VL', plaque:d.plaque, pays:d.pays||'F', desc:d.desc||'', motif:d.motif||'', le:d.le||''}));
       if (!P0.length && !v.length) return toast('Tout ta liste figure déjà dans la liste commune');
       const nph = P0.filter(d => d.photo).length;
@@ -127,7 +128,7 @@ html.jour #comBox{background:rgba(0,0,0,.03)} html.jour #comBox .cb button{backg
     }
   });
 
-  // 📥 fiche reçue d'un collègue : ajoutée à ma liste, avec sa photo (gardée chiffrée sur ce téléphone)
+  // fiche reçue d'un collègue : ajoutée à ma liste, avec sa photo (gardée chiffrée sur ce téléphone)
   document.getElementById('comFile').addEventListener('change', async e => {
     const f = e.target.files[0]; e.target.value = ''; if (!f || !KEY) return;
     let data;

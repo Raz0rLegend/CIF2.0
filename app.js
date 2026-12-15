@@ -75,6 +75,7 @@ const paysOptions = sel => `<optgroup label="Fréquents">${PAYS_TOP.map(([c,n])=
 const plateHTML = v => `<span class="plate"><i>${esc(v.pays||'F')}</i>${esc(v.plaque)}</span>`;
 const VEH_TYPES = ['VL','2RM','Camion','Vélo','Autre'];
 const VEH_FIELDS = [['plaque','Plaque'],['marque','Marque'],['modele','Type / modèle'],['couleur','Couleur'],['proprio','Propriétaire']];
+const PERSON_SVG = '<svg viewBox="0 0 24 24" width="60%" height="60%" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" opacity=".55"><circle cx="12" cy="8" r="4"/><path d="M4 21c0-4.4 3.6-7 8-7s8 2.6 8 7"/></svg>';
 const ICON = {
   trash:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13M10 11v6M14 11v6"/></svg>',
   edit:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 20h4L19 9l-4-4L4 16z"/><path d="m13.5 6.5 4 4"/></svg>',
@@ -477,7 +478,7 @@ function openForm(f, d){
   $('#formDelete').classList.toggle('hidden', isNew);
   $('#formErr').textContent = '';
   renderPhotos();
-  syncExtra(); $('#geoHint').textContent = EDIT.f.geo ? '📍 Position GPS enregistrée' : '';
+  syncExtra(); $('#geoHint').textContent = EDIT.f.geo ? 'Position GPS enregistrée' : '';
   $('#form').classList.remove('hidden'); $('#form .body').scrollTop = 0;
   if (isNew && !d && SETTINGS.geoMode !== 'off') geoFill(true);
 }
@@ -533,7 +534,7 @@ function syncAge(){
   const el = $('#ageHint'); if (!el) return;
   const a = ageOf({dateNaissance:$('#f_dateNaissance').value, dateHeure:$('#f_dateHeure').value});
   if (a === null) { el.innerHTML = ''; el.style.cssText = 'margin-top:6px;font-size:14px'; return; }
-  if (a < 18) { el.innerHTML = `⚠️ <b>MINEUR</b> — ${a} an${a>1?'s':''}`; el.style.cssText = 'margin-top:8px;font-size:15px;padding:9px 12px;border-radius:10px;background:#f39c34;color:#111'; }
+  if (a < 18) { el.innerHTML = `<b>MINEUR</b> — ${a} an${a>1?'s':''}`; el.style.cssText = 'margin-top:8px;font-size:15px;padding:9px 12px;border-radius:10px;background:#f39c34;color:#111'; }
   else { el.textContent = `${a} ans`; el.style.cssText = 'margin-top:6px;font-size:14px;color:#9cc0ff'; }
 }
 ['input','blur','change'].forEach(ev=>$('#f_dateNaissance').addEventListener(ev, ()=>setTimeout(syncAge)));
@@ -1022,7 +1023,7 @@ const backupDue = () => +SETTINGS.backupDays > 0 && FICHES.length > 0 && Date.no
 function backupBanner(){
   if (!backupDue()) return '';
   const last = +SETTINGS.lastBackup ? `dernière il y a ${Math.floor((Date.now()-SETTINGS.lastBackup)/DAY)} j` : 'aucune pour l\'instant';
-  return `<button type="button" id="bkDue" style="display:flex;align-items:center;gap:10px;width:calc(100% - 24px);margin:10px 12px 4px;padding:11px 14px;border:1px solid #2d4a7a;border-radius:12px;background:#1b2a42;color:#dce8ff;font-size:15px;text-align:left;position:relative;z-index:2"><span style="font-size:20px">💾</span><span style="flex:1"><b>Sauvegarde à faire</b><br><small style="color:#9db4d8">${last} · toucher pour l'enregistrer dans Fichiers</small></span></button>`;
+  return `<button type="button" id="bkDue" style="display:flex;align-items:center;gap:10px;width:calc(100% - 24px);margin:10px 12px 4px;padding:11px 14px;border:1px solid #2d4a7a;border-radius:12px;background:#1b2a42;color:#dce8ff;font-size:15px;text-align:left;position:relative;z-index:2"><span style="flex:1"><b>Sauvegarde à faire</b><br><small style="color:#9db4d8">${last} · toucher pour l'enregistrer dans Fichiers</small></span></button>`;
 }
 $('#list').addEventListener('click', e=>{ if (e.target.closest('#bkDue')) doBackup(); });
 function syncBackupInfo(){
@@ -1192,7 +1193,7 @@ let geoBusy = false;
 async function geoFill(auto){
   if (!EDIT || geoBusy) return;
   if (!navigator.geolocation) { if (!auto) toast('Localisation indisponible sur cet appareil'); return; }
-  const id = EDIT.f.id, hint = $('#geoHint'); geoBusy = true; hint.textContent = '📍 Localisation en cours…';
+  const id = EDIT.f.id, hint = $('#geoHint'); geoBusy = true; hint.textContent = 'Localisation en cours…';
   try {
     const pos = await new Promise((res,rej)=>navigator.geolocation.getCurrentPosition(res, rej, {enableHighAccuracy:true, timeout:15000, maximumAge:60000}));
     if (!EDIT || EDIT.f.id !== id) return;
@@ -1203,9 +1204,9 @@ async function geoFill(auto){
     if (!EDIT || EDIT.f.id !== id) return;
     const inp = $('#f_lieuControle');
     if (!inp.value.trim() || !auto) inp.value = label || `GPS ${lat.toFixed(5)}, ${lng.toFixed(5)}`;
-    hint.textContent = `📍 Position enregistrée (précision ± ${EDIT.f.geo.acc} m)` + (known ? ' — lieu connu' : geoNote) + (label || SETTINGS.geoMode === 'gps' ? '' : ' — adresse introuvable, coordonnées notées');
+    hint.textContent = `Position enregistrée (précision ± ${EDIT.f.geo.acc} m)` + (known ? ' — lieu connu' : geoNote) + (label || SETTINGS.geoMode === 'gps' ? '' : ' — adresse introuvable, coordonnées notées');
   } catch (e) {
-    hint.textContent = e && e.code === 1 ? '📍 Localisation refusée : autorise-la dans Réglages iPhone › Confidentialité › Service de localisation › Safari' : (auto ? '' : '📍 Position introuvable, réessaie');
+    hint.textContent = e && e.code === 1 ? 'Localisation refusée : autorise-la dans Réglages iPhone › Confidentialité › Service de localisation › Safari' : (auto ? '' : 'Position introuvable, réessaie');
   } finally { geoBusy = false; }
 }
 $('#geoBtn').onclick = ()=>geoFill(false);
@@ -1463,8 +1464,8 @@ setTimeout(()=>{ if (db) dbGet('meta','communes').then(t=>{ if (!t && navigator.
 (()=>{
   $('label[for=f_nom]').insertAdjacentHTML('beforebegin', `<label class="f">Sexe</label><input type="hidden" id="f_sexe">
     <div id="sexeSeg" style="display:grid;grid-template-columns:1fr 1fr;gap:8px">
-      <button type="button" data-sx="H" style="border:1px solid var(--line);background:var(--panel);color:var(--muted);border-radius:10px;padding:11px;font-size:15px;font-weight:600">♂ Homme</button>
-      <button type="button" data-sx="F" style="border:1px solid var(--line);background:var(--panel);color:var(--muted);border-radius:10px;padding:11px;font-size:15px;font-weight:600">♀ Femme</button></div>`);
+      <button type="button" data-sx="H" style="border:1px solid var(--line);background:var(--panel);color:var(--muted);border-radius:10px;padding:11px;font-size:15px;font-weight:600">♂︎ Homme</button>
+      <button type="button" data-sx="F" style="border:1px solid var(--line);background:var(--panel);color:var(--muted);border-radius:10px;padding:11px;font-size:15px;font-weight:600">♀︎ Femme</button></div>`);
 })();
 function syncSexe(){ const v = $('#f_sexe').value; document.querySelectorAll('#sexeSeg [data-sx]').forEach(b=>{ const on = b.dataset.sx === v; b.style.background = on ? (v==='H' ? '#1f5fa8' : '#a3367a') : 'var(--panel)'; b.style.color = on ? '#fff' : 'var(--muted)'; b.style.borderColor = on ? 'transparent' : 'var(--line)'; }); }
 $('#sexeSeg').addEventListener('click', e=>{ const b = e.target.closest('[data-sx]'); if (!b) return; const i = $('#f_sexe'); i.value = i.value === b.dataset.sx ? '' : b.dataset.sx; syncSexe(); draftSoon(); });
@@ -1872,9 +1873,9 @@ async function renderLockSvc(){
   let shown = items.slice(start, start + 3);
   if (nx && !shown.includes(nx.it)) shown = (cur ? [cur] : []).concat(nx.it, items.filter(x => x !== cur && x !== nx.it && (hmMin(x.d) - hmMin(nx.it.d) + 1440) % 1440 < 720)).slice(0, 3);
   const lbl = SVC.type === 'SN' ? 'DPU / SN' : SVC.type === 'SPG' ? 'DPU / SPG' : 'Missions du jour';
-  el.innerHTML = `<button type="button" class="sq" data-ls="photo">${svcUrl ? `<img src="${svcUrl}" alt="Service du jour">` : '📷<br>Service<br>du jour'}</button>
+  el.innerHTML = `<button type="button" class="sq" data-ls="photo">${svcUrl ? `<img src="${svcUrl}" alt="Service du jour">` : 'Service<br>du jour'}</button>
     <div class="ms"><div class="mh"><span>${lbl}</span><button type="button" data-ls="edit">✎ Modifier</button></div>
-    ${shown.length ? shown.map(it=>`<div class="mi${it===cur?' now':''}${nx && it===nx.it?' next' + (nx.min <= 30 ? ' soon' : ''):''}"><span>${svcLine(it)}</span>${nx && it===nx.it ? `<small class="nx">⏰ Prochaine · ${inTxt(nx.min)}</small>` : ''}</div>`).join('') : '<div class="none">Aucune mission. Touche « Modifier » pour les ajouter.</div>'}</div>`;
+    ${shown.length ? shown.map(it=>`<div class="mi${it===cur?' now':''}${nx && it===nx.it?' next' + (nx.min <= 30 ? ' soon' : ''):''}"><span>${svcLine(it)}</span>${nx && it===nx.it ? `<small class="nx">Prochaine · ${inTxt(nx.min)}</small>` : ''}</div>`).join('') : '<div class="none">Aucune mission. Touche « Modifier » pour les ajouter.</div>'}</div>`;
   $('#lock').classList.add('svcOn');
 }
 function renderSvcEd(){
@@ -1883,7 +1884,7 @@ function renderSvcEd(){
     <div class="seg"><button type="button" data-se="type" data-t="SPG" class="${SVC.type==='SPG'?'on':''}">DPU / SPG<br><small>effacé à minuit</small></button><button type="button" data-se="type" data-t="SN" class="${SVC.type==='SN'?'on':''}">DPU / SN<br><small>effacé à midi</small></button></div>
     <div class="sect">Feuille de service</div>
     ${svcUrl ? `<img src="${svcUrl}" alt="" data-se="view" style="display:block;width:100%;max-height:260px;object-fit:contain;margin-top:8px;border-radius:10px;background:#000">` : ''}
-    <div class="btns"><button type="button" data-se="photo">📷 ${svcUrl ? 'Changer la photo' : 'Prendre la feuille en photo'}</button>${svcUrl ? '<button type="button" data-se="rmphoto">Retirer</button>' : ''}</div>
+    <div class="btns"><button type="button" data-se="photo">${svcUrl ? 'Changer la photo' : 'Prendre la feuille en photo'}</button>${svcUrl ? '<button type="button" data-se="rmphoto">Retirer</button>' : ''}</div>
     <div class="sect">Missions</div>
     ${items.map(it=>{ const i = SVC.items.indexOf(it); return `<div class="row${i===svcEditI?' editing':''}"${isNow(it, n)&&i!==svcEditI?' style="background:#f2f2f2;color:#111"':''}><span data-se="edit" data-i="${i}"><b>${esc(hm(it.d))}${it.f ? ' – ' + esc(hm(it.f)) : ''}</b> : ${esc(it.t)}</span><button type="button" data-se="edit" data-i="${i}" aria-label="Modifier">✎</button><button type="button" data-se="del" data-i="${i}" aria-label="Supprimer">✕</button></div>`; }).join('')}
     ${items.length ? '<div class="hint" style="margin-top:6px;font-size:12px;color:var(--muted)">Touche une mission (ou ✎) pour changer ses heures ou son texte.</div>' : ''}
@@ -2083,7 +2084,7 @@ document.head.insertAdjacentHTML('beforeend', `<style>
 #diffList .drow button svg{width:22px;height:22px}
 </style>`);
 function diffAlertHTML(list){
-  return list.map(({d, full})=>`<div class="dalert${full?'':' part'}">${d.photo ? `<img data-dph="${d.photo}" alt="">` : '<span class="noph">👤</span>'}<span>${full ? '<b>⚠ PERSONNE RECHERCHÉE</b>' : '<b>⚠ NOM DIFFUSÉ</b> — vérifier l\'identité'}<br>${esc(diffName(d))}${d.dn ? ` · né(e) le ${esc(d.dn)}` : ''}</span></div>`).join('');
+  return list.map(({d, full})=>`<div class="dalert${full?'':' part'}">${d.photo ? `<img data-dph="${d.photo}" alt="">` : '<span class="noph">'+PERSON_SVG+'</span>'}<span>${full ? '<b>PERSONNE RECHERCHÉE</b>' : '<b>NOM DIFFUSÉ</b> — vérifier l\'identité'}<br>${esc(diffName(d))}${d.dn ? ` · né(e) le ${esc(d.dn)}` : ''}</span></div>`).join('');
 }
 function diffLoadImgs(root){ root.querySelectorAll('img[data-dph]').forEach(async img=>{ img.src = await photoURL(img.dataset.dph); }); }
 /* Formulaire : alerte sous le nom */
@@ -2095,7 +2096,7 @@ function diffAlertShow(){
   const key = list.map(x=>x.d.id + (x.full?'F':'p')).join(',');
   if (key === diffSeen) return; diffSeen = key;
   box.innerHTML = diffAlertHTML(list); diffLoadImgs(box);
-  if (list.some(x=>x.full)) { toast('⚠ PERSONNE RECHERCHÉE'); navigator.vibrate?.([200,100,200]); }
+  if (list.some(x=>x.full)) { toast('PERSONNE RECHERCHÉE'); navigator.vibrate?.([200,100,200]); }
 }
 ['f_nom','f_prenom','f_dateNaissance'].forEach(id=>['input','change','blur'].forEach(ev=>$('#'+id).addEventListener(ev, ()=>setTimeout(diffAlertShow))));
 { const _of = openForm; openForm = function(f, d){ _of(f, d); diffSeen = ' '; diffAlertShow(); }; }
@@ -2115,8 +2116,8 @@ function diffAlertShow(){
     <label class="f" for="d_nom">Nom</label><input id="d_nom" autocomplete="off" autocorrect="off" spellcheck="false" autocapitalize="characters">
     <label class="f" for="d_prenom">Prénom</label><input id="d_prenom" autocomplete="off" spellcheck="false">
     <label class="f" for="d_dn">Date de naissance</label><input id="d_dn" inputmode="numeric" placeholder="JJ/MM/AAAA" autocomplete="off">
-    <div style="display:flex;align-items:center;gap:10px;margin-top:14px"><div id="d_prev" style="flex:0 0 64px;width:64px;height:64px;border-radius:10px;background:#000;overflow:hidden;display:flex;align-items:center;justify-content:center;font-size:24px">👤</div>
-      <button type="button" class="addveh" id="d_photo" style="margin:0;flex:1">📷 Photo</button></div>
+    <div style="display:flex;align-items:center;gap:10px;margin-top:14px"><div id="d_prev" style="flex:0 0 64px;width:64px;height:64px;border-radius:10px;background:#000;overflow:hidden;display:flex;align-items:center;justify-content:center;font-size:24px">'+PERSON_SVG+'</div>
+      <button type="button" class="addveh" id="d_photo" style="margin:0;flex:1">Photo</button></div>
     <input type="file" id="d_file" accept="image/*" hidden>
     <div style="display:flex;gap:8px;margin-top:14px"><button type="button" class="btn" id="d_save" style="flex:1">Ajouter</button><button type="button" class="btn" id="d_cancel" style="flex:0 0 110px;background:#333;color:#fff;display:none">Annuler</button></div>
     <div class="sect" id="diffCount">Répertoire</div>
@@ -2126,14 +2127,14 @@ function diffAlertShow(){
   const h = [...document.querySelectorAll('#settings h3')].find(x=>x.textContent==='Outils');
   h?.insertAdjacentHTML('afterend', `<button class="btn sec" id="t_diff" style="display:flex;align-items:center;justify-content:center;gap:10px;margin-bottom:8px"><span style="display:inline-block;width:12px;height:12px;border-radius:50%;background:#e01b1b"></span>Diffusion (personnes recherchées)</button>`);
   let editId = null, photo = null, photoNew = false;
-  const prev = async () => { $('#d_prev').innerHTML = photo ? `<img src="${await photoURL(photo)}" alt="" style="width:100%;height:100%;object-fit:cover">` : '👤'; };
+  const prev = async () => { $('#d_prev').innerHTML = photo ? `<img src="${await photoURL(photo)}" alt="" style="width:100%;height:100%;object-fit:cover">` : PERSON_SVG; };
   const dropNew = async () => { if (photo && photoNew) await removePhoto(photo).catch(()=>{}); };
   const reset = () => { editId = null; photo = null; photoNew = false; for (const id of ['d_nom','d_prenom','d_dn']) $('#'+id).value = ''; $('#d_save').textContent = 'Ajouter'; $('#d_cancel').style.display = 'none'; prev(); };
   function list(){
     const L = [...diffList()].sort((a,b)=>diffName(a).localeCompare(diffName(b), 'fr'));
     $('#diffCount').textContent = `Répertoire (${L.length})`;
     const com = (window.cifShared && window.cifShared().p) || [];
-    $('#diffList').innerHTML = L.length ? L.map(d=>`<div class="drow${d.shared?' com':''}" data-id="${d.id}">${d.photo ? `<img data-dph="${d.photo}" alt="">` : '<span class="noph">👤</span>'}<div class="dn"><b>${esc((d.nom||'').toUpperCase())}</b> ${esc(d.prenom||'')}<br><small>${d.dn ? 'né(e) le ' + esc(d.dn) : 'date de naissance inconnue'}</small>${d.shared ? `<br><small class="ctag">🌐 Liste commune · ${esc(d.by||'?')}${d.motif ? ' · ' + esc(d.motif) : ''}</small>` : com.some(x=>sameP(d, x)) ? '<br><small class="ctag">📱 Ma fiche · 🌐 aussi dans la liste commune</small>' : '<br><small class="ctag">📱 Seulement sur ce téléphone</small>'}</div>${d.shared ? '' : `<button type="button" data-da="share" aria-label="Partager la fiche complète">${ICON.share || '📤'}</button><button type="button" data-da="edit" aria-label="Modifier">${ICON.edit}</button><button type="button" data-da="del" aria-label="Supprimer">${ICON.trash}</button>`}</div>`).join('') : '<p class="hint" style="color:var(--muted);font-size:14px;margin:10px 0">Aucune personne en diffusion.</p>';
+    $('#diffList').innerHTML = L.length ? L.map(d=>`<div class="drow${d.shared?' com':''}" data-id="${d.id}">${d.photo ? `<img data-dph="${d.photo}" alt="">` : '<span class="noph"></span>'}<div class="dn"><b>${esc((d.nom||'').toUpperCase())}</b> ${esc(d.prenom||'')}<br><small>${d.dn ? 'né(e) le ' + esc(d.dn) : 'date de naissance inconnue'}</small>${d.shared ? `<br><small class="ctag">Liste commune · ${esc(d.by||'?')}${d.motif ? ' · ' + esc(d.motif) : ''}</small>` : com.some(x=>sameP(d, x)) ? '<br><small class="ctag">Ma fiche · aussi dans la liste commune</small>' : '<br><small class="ctag">Seulement sur ce téléphone</small>'}</div>${d.shared ? '' : `<button type="button" data-da="share" aria-label="Partager la fiche complète">${ICON.share || 'Partager'}</button><button type="button" data-da="edit" aria-label="Modifier">${ICON.edit}</button><button type="button" data-da="del" aria-label="Supprimer">${ICON.trash}</button>`}</div>`).join('') : '<p class="hint" style="color:var(--muted);font-size:14px;margin:10px 0">Aucune personne en diffusion.</p>';
     diffLoadImgs($('#diffList'));
   }
   (window.cifDiffLists ||= []).push(()=>{ if (!sh.classList.contains('hidden')) list(); });

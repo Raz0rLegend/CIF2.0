@@ -658,8 +658,8 @@ try {
             if (R.prenom && !R.sexe) $('#f_prenom').dispatchEvent(new Event('change', {bubbles:true}));
             draftSoon();
             const ei = window.expForm?.();
-            status(`Recto de la carte d'identité lu · à vérifier, en orange : ${got.join(', ')} · scanne le verso (lignes « <<< ») pour confirmer nom et numéro` + (ei && ei.days < 0 ? ` · ⚠ ${ei.text}` : ''));
-            if (ei && ei.days < 0) { toast('⚠ PIÈCE EXPIRÉE'); navigator.vibrate?.([200,100,200]); } else toast('Recto lu : vérifie les champs en orange');
+            status(`Recto de la carte d'identité lu · à vérifier, en orange : ${got.join(', ')} · scanne le verso (lignes « <<< ») pour confirmer nom et numéro` + (ei && ei.days < 0 ? ` · ${ei.text}` : ''));
+            if (ei && ei.days < 0) { toast('PIÈCE EXPIRÉE'); navigator.vibrate?.([200,100,200]); } else toast('Recto lu : vérifie les champs en orange');
             return;
           }
         }
@@ -672,8 +672,8 @@ try {
           if (V.rue || V.cp || V.del || V.exp) {
             const got = await fillVerso(V);
             const ei = window.expForm?.();
-            status(`Verso lu · à vérifier, en orange : ${got.join(', ')}` + (ei ? ` · ${ei.days < 0 ? '⚠ ' : ''}${ei.text}` : ''));
-            if (ei && ei.days < 0) { toast('⚠ PIÈCE EXPIRÉE'); navigator.vibrate?.([200,100,200]); } else toast('Verso lu : vérifie les champs en orange');
+            status(`Verso lu · à vérifier, en orange : ${got.join(', ')}` + (ei ? ` · ${ei.days < 0 ? '' : ''}${ei.text}` : ''));
+            if (ei && ei.days < 0) { toast('PIÈCE EXPIRÉE'); navigator.vibrate?.([200,100,200]); } else toast('Verso lu : vérifie les champs en orange');
             return;
           }
           /* carte étrangère à intitulés bilingues (Italie…) : fond guilloché → 2e lecture en noir et blanc strict */
@@ -694,8 +694,8 @@ try {
             if (B.prenom && !B.sexe) $('#f_prenom').dispatchEvent(new Event('change', {bubbles:true}));
             draftSoon();
             const ei = window.expForm?.();
-            status(`Carte d'identité étrangère lue${p2 ? ' (' + p2 + ')' : ''} · à vérifier, en orange : ${got.join(', ')}` + (ei && ei.days < 0 ? ` · ⚠ ${ei.text}` : ''));
-            if (ei && ei.days < 0) { toast('⚠ PIÈCE EXPIRÉE'); navigator.vibrate?.([200,100,200]); } else toast('Pièce lue : vérifie les champs en orange');
+            status(`Carte d'identité étrangère lue${p2 ? ' (' + p2 + ')' : ''} · à vérifier, en orange : ${got.join(', ')}` + (ei && ei.days < 0 ? ` · ${ei.text}` : ''));
+            if (ei && ei.days < 0) { toast('PIÈCE EXPIRÉE'); navigator.vibrate?.([200,100,200]); } else toast('Pièce lue : vérifie les champs en orange');
             return;
           }
           /* carte d'identité étrangère (recto sans bande) */
@@ -713,8 +713,8 @@ try {
             if (G.prenom && !G.sexe) $('#f_prenom').dispatchEvent(new Event('change', {bubbles:true}));
             draftSoon();
             const ei = window.expForm?.();
-            status(`Pièce étrangère lue (${G.nat}) · à vérifier, en orange : ${got.join(', ')} · s'il y a des lignes « <<< » au verso, scanne-le pour confirmer` + (ei && ei.days < 0 ? ` · ⚠ ${ei.text}` : ''));
-            if (ei && ei.days < 0) { toast('⚠ PIÈCE EXPIRÉE'); navigator.vibrate?.([200,100,200]); } else toast('Pièce lue : vérifie les champs en orange');
+            status(`Pièce étrangère lue (${G.nat}) · à vérifier, en orange : ${got.join(', ')} · s'il y a des lignes « <<< » au verso, scanne-le pour confirmer` + (ei && ei.days < 0 ? ` · ${ei.text}` : ''));
+            if (ei && ei.days < 0) { toast('PIÈCE EXPIRÉE'); navigator.vibrate?.([200,100,200]); } else toast('Pièce lue : vérifie les champs en orange');
             return;
           }
           const lieu = await findLieu(texts);
@@ -724,7 +724,7 @@ try {
         if (r) fill(r);
         try { await permisNames(F, texts, r); } catch (e) { console.warn('[CIF] permis', e); }
         const got = fillPermis(r || {}, F);
-        status(`${r && r.ok ? '✓ Permis lu (nom et numéro sûrs)' : '⚠ Permis lu sans bande : tout vérifier'}` + (got.length ? ` · à vérifier, en orange : ${got.join(', ')}` : ' · champs du permis illisibles : prénom et date de naissance à saisir'));
+        status(`${r && r.ok ? '✓ Permis lu (nom et numéro sûrs)' : 'Permis lu sans bande : tout vérifier'}` + (got.length ? ` · à vérifier, en orange : ${got.join(', ')}` : ' · champs du permis illisibles : prénom et date de naissance à saisir'));
         toast('Permis lu : vérifie les champs en orange');
         return;
       }
@@ -745,9 +745,9 @@ try {
         }
       } catch {}
       if (lieu && $('#f_naisVille')) { $('#f_naisVille').value = lieu; if (window.naisJoin) naisJoin(); mark('f_naisVille'); draftSoon(); }
-      status(`${r.ok ? '✓ Lu' : '⚠ Lecture incertaine, vérifie les champs'} : ${KIND[r.type] || 'document'} ${r.pays.replace(/</g,'')} — ${r.nom} ${r.prenom}` + (vgot.length ? ` · à vérifier, en orange : ${vgot.join(', ')}` : '') + (lieu ? ` · lieu de naissance « ${lieu} » à vérifier (orange)` : ' · lieu de naissance absent de cette face : scanne aussi l\'autre face'));
+      status(`${r.ok ? '✓ Lu' : 'Lecture incertaine, vérifie les champs'} : ${KIND[r.type] || 'document'} ${r.pays.replace(/</g,'')} — ${r.nom} ${r.prenom}` + (vgot.length ? ` · à vérifier, en orange : ${vgot.join(', ')}` : '') + (lieu ? ` · lieu de naissance « ${lieu} » à vérifier (orange)` : ' · lieu de naissance absent de cette face : scanne aussi l\'autre face'));
       const ei = r.exp ? window.expForm?.() : null;
-      if (ei && ei.days < 0) { toast('⚠ PIÈCE EXPIRÉE'); navigator.vibrate?.([200,100,200]); } else toast(r.ok ? 'Pièce d\'identité lue' : 'Lecture incertaine : vérifie les champs');
+      if (ei && ei.days < 0) { toast('PIÈCE EXPIRÉE'); navigator.vibrate?.([200,100,200]); } else toast(r.ok ? 'Pièce d\'identité lue' : 'Lecture incertaine : vérifie les champs');
     } catch (e) {
       status(e && e.message === 'offline' ? 'Il faut du réseau la première fois pour télécharger le module de lecture.' : 'Lecture impossible sur cet appareil.');
     } finally { btn.disabled = false; btn.style.opacity = ''; }
@@ -837,7 +837,7 @@ try {
   function syncExp(){
     const el = $('#expHint'), i = expInfo(formF());
     if (!i) { el.textContent = ''; el.style.cssText = 'font-size:14px;margin-top:6px'; return; }
-    el.textContent = (i.days <= 30 ? '⚠ ' : '✓ ') + i.text;
+    el.textContent = (i.days <= 30 ? '' : '✓ ') + i.text;
     el.style.cssText = i.days < 0 ? 'margin-top:8px;font-size:15px;font-weight:700;padding:9px 12px;border-radius:10px;background:#b3261e;color:#fff'
       : i.days <= 30 ? 'margin-top:6px;font-size:14px;color:#f39c34;font-weight:600' : 'margin-top:6px;font-size:14px;color:#3ccf4e';
   }
@@ -913,7 +913,7 @@ try {
     if (veh) { f.passager = true; f.vehRef = veh; f.conducteur = drv ? ficheName(drv) : (src.conducteur || ''); f.qualite = 'Passager'; f.vehicules = []; }
     else f.vehicules = [];
     renderVehicles(); passBox();
-    $('#geoHint').textContent = `🔗 Même contrôle que ${ficheName(src)} (heure, lieu et motif repris)`;
+    $('#geoHint').textContent = `Même contrôle que ${ficheName(src)} (heure, lieu et motif repris)`;
     $('#formTitle').textContent = veh ? 'Passager du véhicule' : 'Personne du même contrôle';
     syncAge(); window.syncExp?.(); draftSoon();
   }
@@ -949,7 +949,7 @@ try {
     const pas = FICHES.filter(x=>x.passager && x.avec === f.id);
     if (pas.length) $('#detBody .hero .hl')?.insertAdjacentHTML('beforeend', `<div class="mates">${SEAT.replace('<svg ','<svg width="16" height="16" ')}<span>Passager${pas.length>1?'s':''} : ${pas.map(m=>`<button type="button" data-mate="${m.id}">${esc(ficheName(m))}</button>`).join(', ')}</span></div>`);
     if (f.status === 'pending') {
-      $('#detBody .hero')?.insertAdjacentHTML('afterend', `<button type="button" class="addveh" id="detPass" style="margin:10px 0 0">👥 Ajouter ${f.passager || (f.vehicules||[]).length ? 'un passager' : 'une personne au même contrôle'}</button>`);
+      $('#detBody .hero')?.insertAdjacentHTML('afterend', `<button type="button" class="addveh" id="detPass" style="margin:10px 0 0">Ajouter ${f.passager || (f.vehicules||[]).length ? 'un passager' : 'une personne au même contrôle'}</button>`);
       $('#detPass').onclick = ()=>openPassenger(f);
     }
   }; }
