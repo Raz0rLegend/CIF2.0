@@ -29,9 +29,9 @@ try {
 #diffTabs{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin:12px 0 4px}
 #diffTabs button{border:1px solid #444;background:#202020;color:var(--muted);border-radius:10px;padding:10px 4px;font-size:15px}
 #diffTabs button.on{background:#e01b1b;color:#fff;border-color:#e01b1b;font-weight:700}
-#diffV .vtyp{display:flex;gap:8px;margin-top:6px}
-#diffV .vtyp button{flex:1;border:1px solid #444;background:#202020;color:var(--muted);border-radius:10px;padding:9px 4px;font-size:14px}
-#diffV .vtyp button.on{background:#f2f2f2;color:#111;border-color:#f2f2f2;font-weight:700}
+#diffusion .vtyp{display:flex;gap:8px;margin-top:6px}
+#diffusion .vtyp button{flex:1;border:1px solid #444;background:#202020;color:var(--muted);border-radius:10px;padding:9px 4px;font-size:14px}
+#diffusion .vtyp button.on{background:#f2f2f2;color:#111;border-color:#f2f2f2;font-weight:700}
 #diffV .prow{display:flex;gap:8px}
 #diffV .prow select{flex:0 0 118px}
 #vdList .drow{display:flex;align-items:center;gap:10px;padding:10px 0;border-bottom:1px solid var(--line)}
@@ -43,13 +43,13 @@ try {
 html.jour #vdList .drow .noph{background:#ffffff}
 html.jour #diffTabs button{background:#fff;color:#333;border-color:#8f8f98}
 html.jour #diffTabs button.on{background:#e01b1b;color:#fff;border-color:#e01b1b}
-html.jour #diffV .vtyp button{background:#fff;color:#333;border-color:#8f8f98}
-html.jour #diffV .vtyp button.on{background:#222;color:#fff;border-color:#222}
+html.jour #diffusion .vtyp button{background:#fff;color:#333;border-color:#8f8f98}
+html.jour #diffusion .vtyp button.on{background:#222;color:#fff;border-color:#222}
 </style>`);
 
   /* ----- Personnes : « personne recherchée » au lieu de « nom diffusé » ----- */
   diffAlertHTML = function(list){
-    return list.map(({d, full})=>`<div class="dalert${full?'':' part'}">${d.photo ? `<img data-dph="${d.photo}" alt="">` : '<span class="noph"></span>'}<span>${full ? '<b>PERSONNE RECHERCHÉE</b>' : '<b>PERSONNE RECHERCHÉE ?</b> — même nom, vérifier l\'identité'}<br>${esc(diffName(d))}${d.dn ? ` · né(e) le ${esc(d.dn)}` : ''}</span></div>`).join('');
+    return list.map(({d, full})=>`<div class="dalert${full?'':' part'}">${d.photo ? `<img data-dph="${d.photo}" alt="">` : '<span class="noph">'+(window.PERSON_SVG||'')+'</span>'}<span>${full ? '<b>PERSONNE RECHERCHÉE</b>' : '<b>PERSONNE RECHERCHÉE ?</b> — même nom, vérifier l\'identité'}<br>${esc(diffName(d))}${d.dn ? ` · né(e) le ${esc(d.dn)}` : ''}</span></div>`).join('');
   };
   const reword = root => root?.querySelectorAll('.badge').forEach(b=>{ if (b.textContent === 'NOM DIFFUSÉ') b.textContent = 'RECHERCHÉ ?'; });
 
@@ -57,15 +57,16 @@ html.jour #diffV .vtyp button.on{background:#222;color:#fff;border-color:#222}
   sh.querySelector('.top h2').textContent = 'Diffusions de recherche';
   const tb = document.getElementById('t_diff'); if (tb) tb.lastChild.textContent = 'Diffusions de recherche (personnes, véhicules)';
   const body = sh.querySelector('.body');
-  const hintP = body.querySelector('.hint'); if (hintP) hintP.textContent = 'Personnes recherchées : une fiche à la même identité est signalée en rouge (« même nom » si seul le nom correspond). Répertoire chiffré, gardé sur le téléphone.';
+  const hintP = body.querySelector('.hint'); if (hintP) hintP.textContent = 'Personnes recherchées : une fiche à la même identité est signalée en rouge (« même nom » si seul le nom correspond). Liste commune (partagée avec SERVICE 2.0 et tous les CIF) ou liste de ce téléphone, au choix à l\'ajout.';
   const P = document.createElement('div'); P.id = 'diffP'; P.append(...body.childNodes);
   const V = document.createElement('div'); V.id = 'diffV'; V.className = 'hidden';
-  V.innerHTML = `<p class="hint" style="color:var(--muted);font-size:13px;margin:10px 0 0">Véhicules recherchés (volés…) : une plaque identique saisie ou scannée dans une fiche est signalée en rouge. Répertoire chiffré, gardé sur le téléphone.</p>
+  V.innerHTML = `<p class="hint" style="color:var(--muted);font-size:13px;margin:10px 0 0">Véhicules recherchés (volés…) : une plaque identique saisie ou scannée dans une fiche est signalée en rouge. Liste commune (partagée) ou liste de ce téléphone, au choix à l'ajout.</p>
     <div class="vtyp" id="v_type"><button type="button" data-t="VL" class="on">Voiture</button><button type="button" data-t="2RM">2 roues</button><button type="button" data-t="Autre">Autre</button></div>
     <label class="f" for="v_plaque">Plaque</label><div class="prow"><select id="v_pays" aria-label="Pays de la plaque">${paysOptions('F')}</select><input id="v_plaque" autocomplete="off" autocorrect="off" spellcheck="false" autocapitalize="characters" placeholder="AB-123-CD"></div>
     <label class="f" for="v_desc">Marque, modèle, couleur</label><input id="v_desc" autocomplete="off" spellcheck="false" placeholder="ex. Renault Clio grise">
     <label class="f" for="v_motif">Motif</label><input id="v_motif" autocomplete="off" spellcheck="false" value="Vol">
     <label class="f" for="v_le">Diffusion établie le</label><input id="v_le" inputmode="numeric" placeholder="JJ/MM/AAAA" autocomplete="off">
+    <div id="v_destBox" style="display:none;margin-top:14px"><label class="f" style="margin-top:0">Enregistrer dans</label><div class="vtyp" id="v_dest"><button type="button" data-dest="com" class="on">Liste commune</button><button type="button" data-dest="loc">Ce téléphone seulement</button></div></div>
     <div style="display:flex;gap:8px;margin-top:14px"><button type="button" class="btn" id="v_save" style="flex:1">Ajouter</button><button type="button" class="btn" id="v_cancel" style="flex:0 0 110px;background:#333;color:#fff;display:none">Annuler</button></div>
     <div class="sect" id="vdCount">Répertoire</div><div id="vdList"></div>`;
   body.insertAdjacentHTML('afterbegin', '<div id="diffTabs"><button type="button" data-tab="P" class="on">Personnes</button><button type="button" data-tab="V">Véhicules</button></div>');
@@ -78,22 +79,32 @@ html.jour #diffV .vtyp button.on{background:#222;color:#fff;border-color:#222}
   const $v = id => document.getElementById(id);
   const setType = t => { vType = t; $v('v_type').querySelectorAll('button').forEach(b=>b.classList.toggle('on', b.dataset.t === t)); $v('v_plaque').placeholder = t === '2RM' ? 'AB-123-CD (2 roues)' : 'AB-123-CD'; };
   $v('v_type').addEventListener('click', e=>{ const b = e.target.closest('[data-t]'); if (b) setType(b.dataset.t); });
-  function vReset(){ vEdit = null; setType('VL'); $v('v_pays').value = 'F'; $v('v_plaque').value = ''; $v('v_desc').value = ''; $v('v_motif').value = 'Vol'; $v('v_le').value = todayFR(); $v('v_save').textContent = 'Ajouter'; $v('v_cancel').style.display = 'none'; }
+  let vDest = 'com';   // v3.2.0 : liste commune ou ce téléphone
+  const vDestUi = () => { $v('v_destBox').style.display = !vEdit && window.cifComCanWrite?.() ? '' : 'none'; $v('v_dest').querySelectorAll('button').forEach(b=>b.classList.toggle('on', b.dataset.dest === vDest)); };
+  function vReset(){ vEdit = null; setTimeout(vDestUi); setType('VL'); $v('v_pays').value = 'F'; $v('v_plaque').value = ''; $v('v_desc').value = ''; $v('v_motif').value = 'Vol'; $v('v_le').value = todayFR(); $v('v_save').textContent = 'Ajouter'; $v('v_cancel').style.display = 'none'; }
   (window.cifDiffLists ||= []).push(()=>{ if (!sh.classList.contains('hidden')) vList_(); });
   function vList_(){
     const L = [...vList()].sort((a,b)=>key(a.plaque).localeCompare(key(b.plaque)));
     $v('vdCount').textContent = `Répertoire (${L.length})`;
-    $v('vdList').innerHTML = L.length ? L.map(d=>`<div class="drow" data-id="${d.id}"><span class="noph">${ICO(d.type)}</span><div class="dn"><b>${esc(plateTxt(d))}</b>${d.desc ? ' ' + esc(d.desc) : ''}<br><small>${esc(d.motif || 'Diffusion')}${d.le ? ' · établie le ' + esc(d.le) : ''}</small><br><small class="ctag">${d.shared ? 'Liste commune · ' + esc(d.by || '?') : ((window.cifShared && window.cifShared().v) || []).some(x => key(x.plaque) === key(d.plaque)) ? 'Ma fiche · aussi dans la liste commune' : 'Seulement sur ce téléphone'}</small></div>${d.shared ? '' : `<button type="button" data-va="edit" aria-label="Modifier">${ICON.edit}</button><button type="button" data-va="del" aria-label="Supprimer">${ICON.trash}</button>`}</div>`).join('') : '<p class="hint" style="color:var(--muted);font-size:14px;margin:10px 0">Aucun véhicule en diffusion.</p>';
+    $v('vdList').innerHTML = L.length ? L.map(d=>`<div class="drow" data-id="${d.id}"><span class="noph">${ICO(d.type)}</span><div class="dn"><b>${esc(plateTxt(d))}</b>${d.desc ? ' ' + esc(d.desc) : ''}<br><small>${esc(d.motif || 'Diffusion')}${d.le ? ' · établie le ' + esc(d.le) : ''}</small><br><small class="ctag">${d.shared ? 'Liste commune · ' + esc(d.by || '?') : ((window.cifShared && window.cifShared().v) || []).some(x => key(x.plaque) === key(d.plaque)) ? 'Ma fiche · aussi dans la liste commune' : 'Seulement sur ce téléphone'}</small></div>${d.shared ? (window.cifComCanWrite?.() ? `<button type="button" data-va="del" aria-label="Retirer de la liste commune">${ICON.trash}</button>` : '') : `<button type="button" data-va="edit" aria-label="Modifier">${ICON.edit}</button><button type="button" data-va="del" aria-label="Supprimer">${ICON.trash}</button>`}</div>`).join('') : '<p class="hint" style="color:var(--muted);font-size:14px;margin:10px 0">Aucun véhicule en diffusion.</p>';
   }
   $v('v_plaque').addEventListener('input', e=>{ const p = e.target.selectionStart; e.target.value = e.target.value.toUpperCase(); e.target.setSelectionRange(p, p); });
   $v('v_plaque').addEventListener('blur', e=>{ if (e.target.value.trim()) e.target.value = formatPlate(e.target.value, $v('v_pays').value); });
   $v('v_le').addEventListener('input', dateMask);
   $v('v_le').addEventListener('blur', e=>{ const m = /^(\d{2})\/(\d{2})\/(\d{2})$/.exec(e.target.value.trim()); if (m) e.target.value = `${m[1]}/${m[2]}/${fullYear(m[3])}`; });
   $v('v_cancel').onclick = vReset;
+  $v('v_dest').addEventListener('click', e=>{ const b = e.target.closest('[data-dest]'); if (b) { vDest = b.dataset.dest; vDestUi(); } });
   $v('v_save').onclick = async ()=>{
     const pays = $v('v_pays').value, plaque = formatPlate($v('v_plaque').value.trim(), pays);
     if (key(plaque).length < 3) return toast('La plaque est obligatoire');
     const rec = {plaque, pays, type:vType, desc:$v('v_desc').value.trim(), motif:$v('v_motif').value.trim(), le:$v('v_le').value.trim()};
+    if (!vEdit && vDest === 'com' && window.cifComCanWrite?.()) {
+      const btn = $v('v_save'); if (btn.disabled) return; btn.disabled = true; toast('Envoi dans la liste commune…');
+      try { const r = await window.cifComAddV(rec); toast(r?.dup ? 'Cette plaque est déjà dans la liste commune' : 'Véhicule ajouté à la liste commune'); vReset(); window.cifDiffChanged?.(); vList_(); }
+      catch (e) { toast('Envoi impossible : ' + e.message); }
+      finally { btn.disabled = false; }
+      return;
+    }
     const L = LEARN.diffVeh ||= [], old = vEdit && L.find(x=>x.id === vEdit);
     if (!old && L.some(x=>key(x.plaque) === key(plaque))) return toast('Cette plaque est déjà en diffusion');
     if (old) Object.assign(old, rec); else L.push({id:uid(), ...rec, at:Date.now()});
@@ -103,7 +114,12 @@ html.jour #diffV .vtyp button.on{background:#222;color:#fff;border-color:#222}
   $v('vdList').addEventListener('click', async e=>{
     const row = e.target.closest('.drow'); if (!row) return; const d = vList().find(x=>x.id === row.dataset.id); if (!d) return;
     const a = e.target.closest('[data-va]')?.dataset.va;
-    if (d.shared) return;   // liste commune : se gère dans SERVICE 2.0
+    if (d.shared && a === 'del') {   // v3.2.0 : retrait de la liste commune, pour tout le monde
+      if (!await ask(`Retirer ${plateTxt(d)} de la liste commune ? Le véhicule disparaîtra pour tout le monde (SERVICE 2.0 et tous les CIF).`, 'Retirer')) return;
+      try { toast('Retrait…'); await window.cifComDel('v', d.id.slice(2)); toast('Retiré de la liste commune'); window.cifDiffChanged?.(); vList_(); } catch (er) { toast('Retrait impossible : ' + er.message); }
+      return;
+    }
+    if (d.shared) return;
     if (a === 'del') { if (!await ask(`Retirer ${plateTxt(d)} de ta liste sur ce téléphone ?`, 'Retirer')) return; LEARN.diffVeh = vLocal().filter(x=>x.id !== d.id); await saveLearn().catch(()=>{}); if (vEdit === d.id) vReset(); return vList_(); }
     if (a === 'edit') { vEdit = d.id; setType(d.type || 'VL'); $v('v_pays').value = d.pays || 'F'; $v('v_plaque').value = d.plaque; $v('v_desc').value = d.desc || ''; $v('v_motif').value = d.motif || ''; $v('v_le').value = d.le || ''; $v('v_save').textContent = 'Enregistrer'; $v('v_cancel').style.display = ''; sh.querySelector('.body').scrollTop = 0; }
   });

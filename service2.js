@@ -29,6 +29,89 @@ try {
     try { return new TextDecoder().decode(await crypto.subtle.decrypt({name:'AES-GCM', iv:all.slice(0,12)}, key2, all.slice(12))); }
     catch { throw new Error('code service incorrect'); }
   }
+  /* v3.2.0 : CIF écrit directement dans la liste commune (dépôt privé) : ajout et retrait de personnes et de véhicules, photos
+     réduites et chiffrées. Lecture du planning, modification de la seule liste de diffusion, réécriture avec contrôle de version
+     (si SERVICE 2.0 a enregistré entre-temps, on relit et on recommence ; SERVICE fusionne de son côté). */
+  const u8b = u => { let b = ''; for (let i = 0; i < u.length; i += 0x8000) b += String.fromCharCode.apply(null, u.subarray(i, i + 0x8000)); return btoa(b); };
+  const comId = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 8);
+  async function ghReq(path, tk, opt = {}){
+    const r = await fetch(API + path, Object.assign({}, opt, {cache:'no-store', headers:Object.assign({Accept:'application/vnd.github+json', Authorization:'Bearer ' + tk, 'X-GitHub-Api-Version':'2022-11-28'}, opt.headers || {})}));
+    if (r.status === 401) { const e = new Error('jeton d\'accès refusé : scanne le QR code d\'accès à jour'); e.code = 'NOTOKEN'; throw e; }
+    return r;
+  }
+  async function decDoc(doc){
+    if (!doc.enc) return doc;
+    const key = keyFor(doc.v === 2 ? 2 : 1); if (!key) throw new Error('code service à ressaisir (menu › SERVICE 2.0)');
+    return JSON.parse(new TextDecoder().decode(await crypto.subtle.decrypt({name:'AES-GCM', iv:b2u(doc.iv)}, key, b2u([].concat(doc.ct).join('')))));
+  }
+  async function encBytes(u8){ const iv = crypto.getRandomValues(new Uint8Array(12)); return {iv:u8b(iv), ct:u8b(new Uint8Array(await crypto.subtle.encrypt({name:'AES-GCM', iv}, LINK.key2, u8)))}; }
+  const canWrite = () => !!(LINK?.key2 && LINK?.tk);
+  window.cifComCanWrite = canWrite;
+  async function comEdit(fn){
+    if (!canWrite()) throw new Error('liaison SERVICE 2.0 à activer (menu › SERVICE 2.0)');
+    const tk = await tkOpen(); if (!tk) throw new Error('jeton d\'accès illisible : rescanne le QR code d\'accès');
+    for (let i = 0; i < 4; i++) {
+      const r = await ghReq('planning.json?ref=main', tk); if (!r.ok) throw new Error('planning introuvable (HTTP ' + r.status + ')');
+      const j = await r.json();
+      const txt = j.content ? new TextDecoder().decode(b2u(j.content.replace(/\s/g, ''))) : await (await gh('planning.json', tk)).text();
+      const st = await decDoc(JSON.parse(txt));
+      st.diffP = Array.isArray(st.diffP) ? st.diffP : []; st.diffV = Array.isArray(st.diffV) ? st.diffV : [];
+      const msg = fn(st); if (!msg) return st;
+      if (Array.isArray(st.log)) { st.log.push({at:new Date().toISOString(), by:LINK.id, action:'Diffusion', detail:msg + ' (depuis CIF 2.0)'}); if (st.log.length > 2000) st.log.splice(0, st.log.length - 2000); }
+      const e = await encBytes(new TextEncoder().encode(JSON.stringify(st)));
+      const doc = {enc:'AES-GCM', v:2, iv:e.iv, ct:e.ct};
+      const put = await ghReq('planning.json', tk, {method:'PUT', body:JSON.stringify({message:`Diffusions de recherche : ${msg} — ${LINK.id} (CIF)`, content:u8b(new TextEncoder().encode(JSON.stringify(doc))), sha:j.sha, branch:'main'})});
+      if (put.ok) { LINK.shared = {p:st.diffP, v:st.diffV, ts:Date.now()}; await save(); return st; }
+      if (put.status !== 409 && put.status !== 422) throw new Error('enregistrement refusé (HTTP ' + put.status + ')');
+    }
+    throw new Error('liste modifiée en même temps ailleurs : réessaie');
+  }
+  async function comPhotoPut(b64){
+    const tk = await tkOpen(), id = comId(), e = await encBytes(b2u(b64));
+    const r = await ghReq(`diff/${id}.json`, tk, {method:'PUT', body:JSON.stringify({message:`Diffusions : photo ajoutée — ${LINK.id} (CIF)`, content:u8b(new TextEncoder().encode(JSON.stringify({enc:'AES-GCM', bin:1, v:2, iv:e.iv, ct:e.ct}))), branch:'main'})});
+    if (!r.ok) throw new Error('photo non envoyée (HTTP ' + r.status + ')');
+    return id;
+  }
+  async function comPhotoDel(id){
+    try { const tk = await tkOpen(), r = await ghReq(`diff/${id}.json?ref=main`, tk); if (!r.ok) return;
+      await ghReq(`diff/${id}.json`, tk, {method:'DELETE', body:JSON.stringify({message:`Diffusions : photo retirée — ${LINK.id} (CIF)`, sha:(await r.json()).sha, branch:'main'})}); } catch {}
+  }
+  const nk = s => String(s || '').normalize('NFD').replace(/[̀-ͯ]/g, '').toUpperCase().replace(/[^A-Z0-9]/g, '');
+  const today = () => { const d = new Date(); return `${String(d.getDate()).padStart(2,'0')}/${String(d.getMonth()+1).padStart(2,'0')}/${d.getFullYear()}`; };
+  /* personne : { nom, prenom, dn, motif } ; photo : JPEG 240 × 300 en base64, ou rien. Renvoie { id, ph, added } */
+  window.cifComAddP = async (x, photoB64) => {
+    const ph = photoB64 ? await comPhotoPut(photoB64) : '';
+    let out = null;
+    try {
+      await comEdit(st => {
+        const d = st.diffP.find(y => nk(y.nom) === nk(x.nom) && nk(y.prenom) === nk(x.prenom));
+        if (d) { if (ph && !d.ph) { d.ph = ph; d.mod = LINK.id; d.modAt = new Date().toISOString(); out = {id:d.id, ph, added:false}; return `photo ajoutée à ${d.nom} ${d.prenom}`; } out = {id:d.id, ph:'', added:false, dup:true}; return ''; }
+        const id = comId(); st.diffP.push({id, nom:x.nom, prenom:x.prenom, dn:x.dn || '', le:x.le || today(), motif:x.motif || '', ph, by:LINK.id, at:new Date().toISOString(), from:'CIF'});
+        out = {id, ph, added:true}; return `${x.nom} ${x.prenom} ajouté(e)`;
+      });
+    } catch (e) { if (ph) comPhotoDel(ph); throw e; }
+    if (ph && out && !out.ph) comPhotoDel(ph);
+    return out;
+  };
+  window.cifComAddV = async x => {
+    let out = null;
+    await comEdit(st => {
+      if (st.diffV.some(y => nk(y.plaque) === nk(x.plaque))) { out = {dup:true}; return ''; }
+      const id = comId(); st.diffV.push({id, type:x.type === '2RM' ? '2RM' : 'VL', plaque:x.plaque, pays:x.pays || 'F', desc:x.desc || '', motif:x.motif || 'Vol', le:x.le || today(), by:LINK.id, at:new Date().toISOString(), from:'CIF'});
+      out = {id, added:true}; return `${x.plaque} ajouté`;
+    });
+    return out;
+  };
+  /* retrait pour tout le monde (personne 'p' ou véhicule 'v', identifiant de la liste commune) */
+  window.cifComDel = async (kind, id) => {
+    let ph = '';
+    await comEdit(st => {
+      const L = kind === 'v' ? st.diffV : st.diffP, d = L.find(y => y.id === id); if (!d) return '';
+      ph = d.ph || ''; if (kind === 'v') st.diffV = L.filter(y => y !== d); else st.diffP = L.filter(y => y !== d);
+      return `${kind === 'v' ? d.plaque : d.nom + ' ' + d.prenom} retiré${kind === 'v' ? '' : '(e)'}`;
+    });
+    if (ph) comPhotoDel(ph);
+  };
   window.cifS2Get = async path => { const tk = await tkOpen(); if (!tk) return null; const r = await gh(path, tk); return r.ok ? r.text() : null; };
   const META = 's2link';   // { id, key: CryptoKey, last: { at, today, tomorrow, date } }
   let LINK = null, busy = false;
