@@ -78,6 +78,32 @@ try {
   }
   const nk = s => String(s || '').normalize('NFD').replace(/[̀-ͯ]/g, '').toUpperCase().replace(/[^A-Z0-9]/g, '');
   const today = () => { const d = new Date(); return `${String(d.getDate()).padStart(2,'0')}/${String(d.getMonth()+1).padStart(2,'0')}/${d.getFullYear()}`; };
+  /* v3.3.0 : fichiers chiffrés à part dans le dépôt privé (ex. stationnements abusifs), même clé que le planning (code service).
+     cifRepoRead(path) → contenu, ou null s'il n'existe pas ; cifRepoEdit(path, fn, msg) → lecture, fn(contenu) modifie, réécriture
+     avec contrôle de version (si un collègue a écrit entre-temps : on relit et on recommence). */
+  window.cifRepoRead = async path => {
+    if (!canWrite()) throw new Error('accès aux données à activer (menu › SERVICE 2.0)');
+    const tk = await tkOpen(), r = await ghReq(path + '?ref=main', tk);
+    if (r.status === 404) return null; if (!r.ok) throw new Error('HTTP ' + r.status);
+    const j = await r.json(); return decDoc(JSON.parse(new TextDecoder().decode(b2u(j.content.replace(/\s/g, '')))));
+  };
+  window.cifRepoEdit = async (path, fn, msg) => {
+    if (!canWrite()) throw new Error('accès aux données à activer (menu › SERVICE 2.0)');
+    const tk = await tkOpen();
+    for (let i = 0; i < 4; i++) {
+      const r = await ghReq(path + '?ref=main', tk); let sha, data;
+      if (r.status === 404) data = null; else if (!r.ok) throw new Error('HTTP ' + r.status);
+      else { const j = await r.json(); sha = j.sha; data = await decDoc(JSON.parse(new TextDecoder().decode(b2u(j.content.replace(/\s/g, ''))))); }
+      const out = fn(data); if (!out) return data;
+      const e = await encBytes(new TextEncoder().encode(JSON.stringify(out)));
+      const put = await ghReq(path, tk, {method:'PUT', body:JSON.stringify(Object.assign({message:`${msg || path} — ${LINK.id} (CIF)`, content:u8b(new TextEncoder().encode(JSON.stringify({enc:'AES-GCM', v:2, iv:e.iv, ct:e.ct}))), branch:'main'}, sha ? {sha} : {}))});
+      if (put.ok) return out;
+      if (put.status !== 409 && put.status !== 422) throw new Error('enregistrement refusé (HTTP ' + put.status + ')');
+    }
+    throw new Error('modifié en même temps ailleurs : réessaie');
+  };
+  window.cifS2Me = () => LINK?.id || '';
+
   /* personne : { nom, prenom, dn, motif } ; photo : JPEG 240 × 300 en base64, ou rien. Renvoie { id, ph, added } */
   window.cifComAddP = async (x, photoB64) => {
     const ph = photoB64 ? await comPhotoPut(photoB64) : '';

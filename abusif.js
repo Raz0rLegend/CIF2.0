@@ -1,0 +1,194 @@
+'use strict';
+/* CIF 2.0 — Stationnements abusifs (v3.3.0)
+   Un agent signale un véhicule en stationnement abusif (jour et heure du constat). La liste est commune : rangée chiffrée
+   (code service) dans le dépôt privé de SERVICE 2.0 (abusifs.json), comme le planning et les diffusions.
+   48 h après le constat, l'appli de chaque agent le signale « à vérifier » ; un agent clôture : verbalisé et enlevé (fourrière),
+   ou véhicule parti. Les constats passés (main courante) se saisissent avec leur date et leur heure réelles.
+   Sur le téléphone : copie gardée chiffrée avec la clé des fiches, effacée de la mémoire au verrouillage. */
+(function(){
+const PATH = 'abusifs.json', DELAY = 48 * 3600e3, META_AB = 'abus', SEEN = 'cif.abSeen';
+let DATA = null, lastSync = 0, busy = false;
+const items = () => (DATA && Array.isArray(DATA.items)) ? DATA.items : [];
+const nk = p => String(p || '').toUpperCase().replace(/[^A-Z0-9]/g, '');
+const isOpen = x => !x.closed;
+const dueAt = x => Date.parse(x.at) + DELAY;
+const isDue = x => isOpen(x) && Date.now() >= dueAt(x);
+const PAYS = [['F','France'],['MC','Monaco'],['I','Italie'],['D','Allemagne'],['CH','Suisse'],['B','Belgique'],['NL','Pays-Bas'],['E','Espagne'],['GB','Royaume-Uni'],['PL','Pologne'],['RO','Roumanie'],['?','Autre']];
+const fmt = iso => { const d = new Date(iso); return d.toLocaleDateString('fr-FR', {weekday:'short', day:'2-digit', month:'2-digit'}) + ' à ' + d.toLocaleTimeString('fr-FR', {hour:'2-digit', minute:'2-digit'}).replace(':', 'h'); };
+const dur = ms => { ms = Math.max(0, ms); const h = Math.floor(ms / 3600e3), m = Math.floor(ms % 3600e3 / 60e3); return h >= 24 ? `${Math.floor(h / 24)} j ${h % 24} h` : h ? `${h} h ${String(m).padStart(2, '0')}` : `${m} min`; };
+const localNow = () => { const d = new Date(Date.now() - new Date().getTimezoneOffset() * 60e3); return d.toISOString().slice(0, 16); };
+const plateTxt = x => `${esc(x.plaque)}${x.pays && x.pays !== 'F' ? ` (${esc(x.pays)})` : ''}`;
+const CLOSE_TXT = { enleve:'Verbalisé et enlevé (fourrière)', parti:'Véhicule parti', annule:'Supprimé (erreur de saisie)' };
+
+/* ---------- copie locale, chiffrée avec la clé des fiches ---------- */
+async function loadLocal(){ if (typeof KEY === 'undefined' || !KEY) return; try { const r = await dbGet('meta', META_AB); if (r && !DATA) { const d = await decJSON(KEY, r); DATA = d.data; lastSync = d.ts || 0; } } catch {} }
+async function saveLocal(){ if (typeof KEY === 'undefined' || !KEY || !DATA) return; try { await dbPut('meta', await encJSON(KEY, {data:DATA, ts:lastSync}), META_AB); } catch {} }
+
+/* ---------- liste commune ---------- */
+async function refresh(quiet){
+  if (!window.cifComCanWrite?.()) { paint(); return; }
+  try { const d = await window.cifRepoRead(PATH); DATA = d || {items:[]}; lastSync = Date.now(); await saveLocal(); }
+  catch (e) { if (!quiet) toast('Liste des abusifs non lue : ' + e.message); }
+  paint(); notify();
+}
+async function edit(fn, msg){
+  if (busy) return false; busy = true;
+  try {
+    const out = await window.cifRepoEdit(PATH, d => { d = d && Array.isArray(d.items) ? d : {items:[]}; return fn(d) === false ? null : d; }, msg);
+    if (out) DATA = out; lastSync = Date.now(); await saveLocal(); paint(); return true;
+  } catch (e) { toast('Enregistrement impossible : ' + e.message); return false; }
+  finally { busy = false; }
+}
+
+/* ---------- alertes : 48 h écoulées ---------- */
+const seen = () => { try { return new Set(JSON.parse(localStorage.getItem(SEEN) || '[]')); } catch { return new Set(); } };
+function notify(){
+  const due = items().filter(isDue); if (!due.length) return;
+  const s = seen(), fresh = due.filter(x => !s.has(x.id)); if (!fresh.length) return;
+  fresh.forEach(x => s.add(x.id)); localStorage.setItem(SEEN, JSON.stringify([...s].slice(-500)));
+  const x = fresh[0];
+  showAlert(fresh.length > 1 ? `${fresh.length} stationnements abusifs à vérifier (48 h écoulées)` : `Stationnement abusif à vérifier : ${x.plaque}${x.lieu ? ' — ' + x.lieu : ''} (48 h écoulées)`);
+}
+function showAlert(txt){
+  let b = document.getElementById('abAlert');
+  if (!b) { b = document.createElement('button'); b.id = 'abAlert'; b.type = 'button'; document.body.appendChild(b); b.onclick = ()=>{ b.remove(); openAbus(); }; }
+  b.textContent = txt + ' — toucher pour ouvrir';
+  clearTimeout(b._t); b._t = setTimeout(()=>b.remove(), 15000);
+}
+window.cifAbusDue = () => { const n = items().filter(isDue).length; return n ? String(n) : ''; };
+
+/* ---------- écran ---------- */
+const sheet = document.createElement('div');
+sheet.id = 'abus'; sheet.className = 'sheet hidden';
+sheet.innerHTML = `<div class="top">
+    <button class="ib" id="abBack" aria-label="Retour"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M19 12H5M11 6l-6 6 6 6"/></svg></button>
+    <h2>Stationnements abusifs</h2>
+    <button class="ib" id="abSync" aria-label="Relire la liste"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 12a8 8 0 1 1-2.3-5.7"/><path d="M20 4v5h-5"/></svg></button></div>
+  <div class="body">
+    <p class="abSt" id="abSt"></p>
+    <button class="btn" id="abNew" type="button">+ Nouveau stationnement abusif</button>
+    <div id="abForm" class="abCard" hidden>
+      <div class="abRow"><div style="flex:0 0 108px"><label class="f">Pays</label><select id="abPays">${PAYS.map(([c, n]) => `<option value="${c}">${c === '?' ? 'Autre' : c + ' — ' + n}</option>`).join('')}</select></div>
+        <div style="flex:1"><label class="f">Plaque</label><input id="abPlaque" autocapitalize="characters" autocomplete="off" spellcheck="false" placeholder="AB-123-CD"></div></div>
+      <label class="f">Marque, modèle, couleur</label><input id="abDesc" autocomplete="off" placeholder="ex. Renault Clio grise">
+      <label class="f">Lieu</label><input id="abLieu" autocomplete="off" placeholder="Rue, numéro, repère">
+      <label class="f">Constaté le</label><input id="abAt" type="datetime-local">
+      <p class="abHint">Pour un constat déjà fait (main courante), mets la date et l'heure réelles du premier passage : le délai de 48 h part de là.</p>
+      <label class="f">Observations (facultatif)</label><textarea id="abObs" rows="2" placeholder="Pneus marqués, avis apposé…"></textarea>
+      <div class="abRow" style="margin-top:12px"><button class="btn sec" id="abCancel" type="button">Annuler</button><button class="btn" id="abSave" type="button">Enregistrer</button></div>
+    </div>
+    <div id="abList"></div>
+  </div>`;
+document.body.appendChild(sheet);
+const $a = s => sheet.querySelector(s);
+const css = document.createElement('style');
+css.textContent = `#abus .body{padding:12px 14px calc(30px + env(safe-area-inset-bottom));overflow:auto}
+#abus .abSt{color:var(--muted);font-size:13px;margin:4px 0 12px}
+#abus .abCard{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:12px 14px;margin:12px 0}
+#abus .abRow{display:flex;gap:10px}
+#abus .abRow .btn{flex:1}
+#abus .abHint{color:var(--muted);font-size:12.5px;margin:6px 0 0}
+#abus h3{font-size:13px;letter-spacing:.06em;text-transform:uppercase;color:var(--muted);margin:22px 0 8px;font-weight:600}
+#abus .abIt{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:12px 14px;margin:0 0 10px}
+#abus .abIt.due{border-color:var(--danger);box-shadow:0 0 0 1px var(--danger) inset}
+#abus .abIt b.pl{font-family:ui-monospace,Menlo,monospace;font-size:18px;letter-spacing:.04em}
+#abus .abIt .meta{color:var(--muted);font-size:13.5px;margin-top:4px}
+#abus .abIt .when{font-size:14px;margin-top:6px;font-weight:600}
+#abus .abIt.due .when{color:var(--danger)}
+#abus .abIt .acts{display:flex;gap:8px;margin-top:10px;flex-wrap:wrap}
+#abus .abIt .acts button{flex:1 1 0;min-width:0;height:42px;border:0;border-radius:10px;font-weight:600;font-size:14.5px}
+#abus .abIt .acts .enl{background:var(--danger);color:#fff}
+#abus .abIt .acts .par{background:#2d4a7a;color:#fff}
+#abus .abIt:not(.due) .acts .enl{background:#3a2a2a;color:#ffb3ae}
+#abus .abIt .acts .del{flex:0 0 46px;background:#2b2b2b;color:var(--muted)}
+#abus .abIt .acts .del svg{width:20px;height:20px;margin:auto}
+#abus .abIt .done{margin-top:6px;font-size:13.5px}
+#abus details summary{cursor:pointer;color:var(--muted);font-size:14px;margin:18px 0 8px}
+#abus .abEmpty{color:var(--muted);font-size:14px;margin:6px 0}
+#abAlert{position:fixed;left:12px;right:12px;bottom:calc(14px + env(safe-area-inset-bottom));z-index:70;border:0;border-radius:12px;background:var(--danger);color:#fff;font-weight:600;padding:13px 14px;box-shadow:0 8px 24px rgba(0,0,0,.5)}
+html.jour #abus .abIt .acts .del{background:#e9e9e9}`;
+document.head.appendChild(css);
+
+function card(x){
+  const due = isDue(x), open = isOpen(x);
+  const when = !open ? '' : due ? `Délai de 48 h écoulé depuis ${dur(Date.now() - dueAt(x))} : à vérifier`
+    : `Vérification possible le ${fmt(new Date(dueAt(x)).toISOString())} (dans ${dur(dueAt(x) - Date.now())})`;
+  const c = x.closed;
+  return `<div class="abIt${due ? ' due' : ''}" data-id="${esc(x.id)}">
+    <b class="pl">${plateTxt(x)}</b>${x.desc ? ` · ${esc(x.desc)}` : ''}
+    ${x.lieu ? `<div>${esc(x.lieu)}</div>` : ''}
+    <div class="meta">Constaté le ${fmt(x.at)} par ${esc(x.by || '?')}${x.obs ? ` · ${esc(x.obs)}` : ''}</div>
+    ${open ? `<div class="when">${when}</div>
+      <div class="acts"><button type="button" class="enl" data-ab="enleve">Verbalisé et enlevé</button><button type="button" class="par" data-ab="parti">Véhicule parti</button><button type="button" class="del" data-ab="annule" aria-label="Supprimer (erreur de saisie)">${ICON.trash}</button></div>`
+      : `<div class="done">${esc(CLOSE_TXT[c.type] || c.type)} — ${fmt(c.at)} par ${esc(c.by || '?')}</div>`}
+  </div>`;
+}
+function paint(){
+  if (sheet.classList.contains('hidden')) return;
+  const can = !!window.cifComCanWrite?.();
+  $a('#abSt').textContent = !can ? 'Liste commune : active l\'accès aux données (menu › SERVICE 2.0, QR code d\'accès) pour la voir et y ajouter des constats.'
+    : lastSync ? `Liste commune · à jour à ${new Date(lastSync).toLocaleTimeString('fr-FR', {hour:'2-digit', minute:'2-digit'}).replace(':', 'h')}` : 'Liste commune · lecture…';
+  $a('#abNew').disabled = !can;
+  const L = items(), due = L.filter(isDue).sort((a, b) => dueAt(a) - dueAt(b)), cur = L.filter(x => isOpen(x) && !isDue(x)).sort((a, b) => dueAt(a) - dueAt(b));
+  const done = L.filter(x => !isOpen(x) && x.closed.type !== 'annule').sort((a, b) => Date.parse(b.closed.at) - Date.parse(a.closed.at));
+  $a('#abList').innerHTML = `<h3>À vérifier (${due.length})</h3>${due.length ? due.map(card).join('') : '<p class="abEmpty">Aucun stationnement à vérifier.</p>'}
+    <h3>En cours (${cur.length})</h3>${cur.length ? cur.map(card).join('') : '<p class="abEmpty">Aucun constat en cours.</p>'}
+    <details><summary>Clôturés (${done.length})</summary><input id="abQ" placeholder="Rechercher une plaque, un lieu…" autocomplete="off" style="margin-bottom:10px"><div id="abDone">${done.slice(0, 100).map(card).join('')}</div></details>`;
+  const q = $a('#abQ'); if (q) q.oninput = () => { const t = nk(q.value), t2 = q.value.trim().toLowerCase();
+    $a('#abDone').innerHTML = done.filter(x => !t2 || nk(x.plaque).includes(t) || String(x.lieu || '').toLowerCase().includes(t2) || String(x.desc || '').toLowerCase().includes(t2)).slice(0, 100).map(card).join(''); };
+}
+function formReset(){ for (const id of ['#abPlaque', '#abDesc', '#abLieu', '#abObs']) $a(id).value = ''; $a('#abPays').value = 'F'; $a('#abAt').value = localNow(); }
+$a('#abNew').onclick = () => { formReset(); $a('#abForm').hidden = false; $a('#abNew').hidden = true; $a('#abPlaque').focus(); };
+$a('#abCancel').onclick = () => { $a('#abForm').hidden = true; $a('#abNew').hidden = false; };
+$a('#abPlaque').addEventListener('input', e => { const p = e.target.selectionStart; e.target.value = e.target.value.toUpperCase(); try { e.target.setSelectionRange(p, p); } catch {} });
+$a('#abSave').onclick = async () => {
+  const plaque = $a('#abPlaque').value.trim().toUpperCase().replace(/\s+/g, ' '), atV = $a('#abAt').value;
+  if (!nk(plaque)) return toast('Plaque obligatoire');
+  const at = atV ? new Date(atV) : new Date();
+  if (isNaN(at)) return toast('Date du constat invalide');
+  if (at.getTime() > Date.now() + 5 * 60e3) return toast('Le constat ne peut pas être dans le futur');
+  const dup = items().find(x => isOpen(x) && nk(x.plaque) === nk(plaque));
+  if (dup && !await ask(`${dup.plaque} est déjà en cours (constaté le ${fmt(dup.at)} par ${dup.by}). Enregistrer quand même un second constat ?`, 'Enregistrer', false)) return;
+  const rec = { id: Date.now().toString(36) + Math.random().toString(36).slice(2, 7), pays: $a('#abPays').value, plaque, desc: $a('#abDesc').value.trim(), lieu: $a('#abLieu').value.trim(),
+    at: at.toISOString(), obs: $a('#abObs').value.trim(), by: window.cifS2Me?.() || '?', saisi: new Date().toISOString() };
+  $a('#abSave').disabled = true; toast('Enregistrement…');
+  const ok = await edit(d => { d.items.push(rec); }, `Stationnement abusif : ${plaque} constaté`);
+  $a('#abSave').disabled = false;
+  if (ok) { toast(Date.now() >= dueAt(rec) ? 'Enregistré — 48 h déjà écoulées : à vérifier' : `Enregistré — à vérifier à partir du ${fmt(new Date(dueAt(rec)).toISOString())}`); $a('#abForm').hidden = true; $a('#abNew').hidden = false; }
+};
+$a('#abList').addEventListener('click', async e => {
+  const b = e.target.closest('[data-ab]'); if (!b) return;
+  const id = b.closest('[data-id]').dataset.id, x = items().find(y => y.id === id); if (!x || !isOpen(x)) return;
+  const t = b.dataset.ab;
+  const msg = t === 'enleve' ? (isDue(x) ? `${x.plaque} : verbalisé et enlevé par la fourrière ?` : `Les 48 h ne sont pas encore écoulées (vérification possible le ${fmt(new Date(dueAt(x)).toISOString())}). Noter quand même ${x.plaque} verbalisé et enlevé ?`)
+    : t === 'parti' ? `${x.plaque} : le véhicule n'est plus là ? Le constat sera clôturé.` : `Supprimer le constat de ${x.plaque} (erreur de saisie) ? Il disparaîtra pour tout le monde.`;
+  if (!await ask(msg, t === 'annule' ? 'Supprimer' : 'Confirmer', t !== 'parti')) return;
+  const me = window.cifS2Me?.() || '?', at = new Date().toISOString();
+  const ok = await edit(d => { const y = d.items.find(z => z.id === id); if (!y || y.closed) return false;
+    if (t === 'annule') d.items = d.items.filter(z => z.id !== id); else y.closed = { type: t, at, by: me }; }, `Stationnement abusif : ${x.plaque} ${t === 'enleve' ? 'verbalisé et enlevé' : t === 'parti' ? 'parti' : 'supprimé'}`);
+  if (ok) toast(t === 'enleve' ? 'Noté : verbalisé et enlevé' : t === 'parti' ? 'Noté : véhicule parti' : 'Constat supprimé');
+});
+$a('#abBack').onclick = () => sheet.classList.add('hidden');
+$a('#abSync').onclick = () => { toast('Lecture de la liste…'); refresh(); };
+
+async function openAbus(){
+  sheet.classList.remove('hidden'); sheet.querySelector('.body').scrollTop = 0;
+  $a('#abForm').hidden = true; $a('#abNew').hidden = false;
+  await loadLocal(); paint(); refresh(true);
+}
+window.cifAbusOpen = openAbus;
+
+/* Bouton dans Réglages › Outils (repris dans le menu) */
+const h = [...document.querySelectorAll('#settings h3')].find(x => x.textContent === 'Outils');
+if (h) { h.insertAdjacentHTML('afterend', '<button class="btn sec" id="t_abus" style="margin-bottom:8px">Stationnements abusifs</button>');
+  $('#t_abus').onclick = () => { document.getElementById('settings').classList.add('hidden'); openAbus(); }; }
+
+/* appli déverrouillée : lecture au démarrage puis toutes les 10 minutes (alerte quand un délai de 48 h vient de s'écouler) */
+const tick = async () => { if (typeof KEY === 'undefined' || !KEY || document.hidden) return; await loadLocal(); if (Date.now() - lastSync > 9 * 60e3) await refresh(true); else notify(); };
+{ const _oa = openApp; openApp = async function(...a){ const r = await _oa.apply(this, a); setTimeout(tick, 1500); return r; }; }
+window.cifAbusCheck = tick;
+setInterval(tick, 10 * 60e3); document.addEventListener('visibilitychange', () => { if (!document.hidden) tick(); });
+setTimeout(tick, 2000);
+/* verrouillage : écran fermé, rien en mémoire */
+new MutationObserver(() => { if (!$('#lock').classList.contains('hidden')) { sheet.classList.add('hidden'); document.getElementById('abAlert')?.remove(); DATA = null; lastSync = 0; } }).observe($('#lock'), {attributes:true, attributeFilter:['class']});
+})();
