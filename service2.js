@@ -137,6 +137,8 @@ try {
     const morning = ((wi % 2) + 2) % 2 === 0 ? 'A' : 'B';
     return groupOf(st, id) === morning ? 'M' : 'A';
   }
+  // v3.2.1 : indicatif suivi du nom du fonctionnaire quand SERVICE 2.0 le connaît (« A1 - NOM »)
+  const idNom = (st, id) => { const n = st.info?.[id]?.nom; return n ? `${id} - ${n}` : id; };
   // texte d'un jour : « PS1 05h00–13h00 · avec A31 » / « Repos »
   function dayText(st, id, date){
     const W = monday(date), wk = st.weeks?.[W]; if (!wk?.cells?.[id]) return null;
@@ -148,7 +150,7 @@ try {
     if (!h && /^DISPO2?$/.test(c)) h = shiftOf(st, id, W) === 'M' ? {s:'05:00', e:'13:00'} : {s:'13:00', e:'20:00'};
     const name = (h && h.n) || (c === 'DISPO' ? 'Dispo' : c === 'DISPO2' ? 'Dispo 2' : c);
     const mates = PS.test(c) ? Object.keys(wk.cells).filter(x=>x !== id && wk.cells[x][d] === c) : [];
-    return `${name}${h ? ' ' + hh(h.s) + '–' + hh(h.e) : ''}${mates.length ? ' · avec ' + mates.join(', ') : ''}`;
+    return `${name}${h ? ' ' + hh(h.s) + '–' + hh(h.e) : ''}${mates.length ? ' · avec ' + mates.map(x => idNom(st, x)).join(', ') : ''}`;
   }
 
   /* ----- feuille de service du jour, comme la feuille imprimée : « (05h00 - 13h00) PS1 / Equipage matin 1 : [A27] » ----- */
@@ -172,7 +174,7 @@ try {
       if (/^DISPO2?$/.test(c)) { const sh = shiftOf(st, id, W); h = sh === 'M' ? {s:'05:00', e:'13:00'} : {s:'13:00', e:'20:00'}; lbl = `${c === 'DISPO2' ? 'Dispo 2' : 'Dispo'} ${sh === 'M' ? 'Matin' : 'après-midi'}`; }
       if (c === 'CS') lbl = 'Chef de section';
       if (VAC[c]?.n) lbl = VAC[c].n;
-      out.push({ s: h?.s || '99:99', e: h?.e || '', c, lbl: lbl || c, who: `[${id}]` });
+      out.push({ s: h?.s || '99:99', e: h?.e || '', c, lbl: lbl || c, who: `[${idNom(st, id)}]` });
     }
     // postes permanents restés vides
     BL.forEach(([s, e, sh, vs]) => vs.forEach(v => {
@@ -185,7 +187,7 @@ try {
   let sheetUrl = '', sheetKey = '';
   async function sheetImage(sh){
     const key = JSON.stringify(sh); if (key === sheetKey && sheetUrl) return sheetUrl;
-    const W = 1400, LH = 30, top = 70, cv = document.createElement('canvas');
+    const W = 1600, LH = 30, top = 70, cv = document.createElement('canvas');
     cv.width = W; cv.height = top + LH * sh.lines.length + 50;
     const g = cv.getContext('2d');
     g.fillStyle = '#fff'; g.fillRect(0, 0, cv.width, cv.height);
