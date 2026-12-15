@@ -2,11 +2,10 @@
 /* CIF 2.0 — v2.1.18 : infractions.js, outil « Rechercher une infraction » (menu › Outils).
    Répertoire commun à CIF 2.0 et SERVICE 2.0 (campagnes), tiré du memento EPSP : libellé, commentaire, texte qui prévoit,
    texte qui réprime, montant de la transaction. Un seul fichier, chiffré avec le code service, rangé à côté du planning de
-   SERVICE 2.0 (branche data) : une correction ou un ajout se répercute dans les deux applis.
+   SERVICE 2.0 (dépôt privé SERVICE2.0-data depuis la v3.1.6) : une correction ou un ajout se répercute dans les deux applis.
    Lecture seule ; CIF le déchiffre avec la clé de sa liaison SERVICE 2.0 et en garde une copie (toujours chiffrée) pour le hors-ligne. */
 try {
 (()=>{
-  const SRC = 'https://raw.githubusercontent.com/Raz0rLegend/SERVICE2.0/data/infractions.json';
   const META = 'infrDoc';
   const $ = s => document.querySelector(s);
   let DATA = null, OPEN = null, busy = false;
@@ -26,7 +25,7 @@ try {
   async function load(net){
     let doc = await dbGet('meta', META).catch(()=>null);
     if (net) {
-      try { const r = await fetch(SRC + '?t=' + Date.now(), {cache:'no-store'}); if (r.ok) { const d = await r.json(); if (d && (d.enc || d.items)) { doc = d; await dbPut('meta', d, META).catch(()=>{}); } } } catch {}
+      try { const t = await window.cifS2Get?.('infractions.json'); if (t) { const d = JSON.parse(t); if (d && (d.enc || d.items)) { doc = d; await dbPut('meta', d, META).catch(()=>{}); } } } catch {}   /* v3.1.6 : dépôt privé, lu avec le jeton de la liaison */
     }
     return decrypt(doc);
   }

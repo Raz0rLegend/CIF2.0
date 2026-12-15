@@ -186,5 +186,31 @@ new MutationObserver(()=>{ if (!$('#lock').classList.contains('hidden')) { stopC
 /* Installe le module QR en arrière-plan dès qu'il y a du réseau (aucune donnée envoyée) */
 setTimeout(()=>{ if (navigator.onLine) ensureLibs().catch(()=>{}); }, 8000);
 
-window.QRS = {show:showFiches, scan:openScan, encode, decode};
+/* v3.1.6 : lecture d'un QR quelconque (jeton d'accès SERVICE 2.0) → texte, ou null si annulé */
+function scanText(hint){
+  return new Promise(async resolve=>{
+    try { await ensureLibs(); } catch { libErr(); return resolve(null); }
+    const ov = document.createElement('div');
+    ov.style.cssText = 'position:fixed;inset:0;z-index:2147483001;background:#000;display:flex;flex-direction:column;justify-content:center;gap:14px;padding:20px';
+    ov.innerHTML = `<div style="position:relative;width:100%;aspect-ratio:1;max-width:420px;margin:0 auto;border-radius:16px;overflow:hidden;background:#111"><video playsinline muted autoplay style="width:100%;height:100%;object-fit:cover;display:block"></video><div style="position:absolute;inset:14%;border:3px solid rgba(255,255,255,.8);border-radius:16px"></div></div>
+      <p style="color:#ddd;text-align:center;margin:0">Ouverture de la caméra…</p><button class="btn sec" type="button">Annuler</button>`;
+    document.body.appendChild(ov);
+    const v = ov.querySelector('video'), st = ov.querySelector('p'), c = document.createElement('canvas'), x = c.getContext('2d', {willReadFrequently:true});
+    let s = null, t = null, done = false;
+    const end = r => { if (done) return; done = true; clearTimeout(t); if (s) s.getTracks().forEach(k=>k.stop()); ov.remove(); resolve(r); };
+    ov.querySelector('button').onclick = ()=>end(null);
+    try { s = await navigator.mediaDevices.getUserMedia({video:{facingMode:'environment', width:{ideal:1280}, height:{ideal:720}}, audio:false}); v.srcObject = s; await v.play().catch(()=>{}); st.textContent = hint || 'Vise le QR code'; }
+    catch (e) { st.textContent = e.name === 'NotAllowedError' ? 'Accès à la caméra refusé. Autorise-le dans Réglages iPhone › Safari › Caméra.' : 'Caméra indisponible.'; return; }
+    const loop = ()=>{ t = setTimeout(()=>{
+      if (done) return;
+      if (v.readyState >= 2 && v.videoWidth) {
+        const k = Math.min(1, 800 / Math.max(v.videoWidth, v.videoHeight)); c.width = Math.round(v.videoWidth*k); c.height = Math.round(v.videoHeight*k);
+        x.drawImage(v, 0, 0, c.width, c.height); const r = jsQR(x.getImageData(0,0,c.width,c.height).data, c.width, c.height, {inversionAttempts:'dontInvert'});
+        if (r && r.data) { if (navigator.vibrate) navigator.vibrate(60); return end(r.data); }
+      }
+      loop(); }, 140); };
+    loop();
+  });
+}
+window.QRS = {show:showFiches, scan:openScan, scanText, encode, decode};
 })();
