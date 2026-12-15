@@ -159,6 +159,32 @@ async function purge(){
   for (const f of FICHES.filter(f=>f.status==='archived' && f.archivedAt < lim)) await removeFiche(f.id);
 }
 
+/* ---------- v3.1.4 : protection contre les essais de code ----------
+   4 erreurs permises ; à la 5e, blocage 1 min, puis 5 min, 15 min, 1 h et 3 h à chaque nouvelle erreur.
+   Le compteur est rangé avec les données de l'appli (fermer l'appli ou redémarrer le téléphone ne le remet pas à zéro ;
+   effacer les données du site efface aussi les fiches). Il revient à zéro au premier bon code ou par Face ID.
+   Un compteur par code : « pin » (code de l'appli), « svc » (code service de la liaison SERVICE 2.0). */
+const GUARD_STEPS = [60, 300, 900, 3600, 10800], GUARD_FREE = 4;
+const fmtWait = s => s >= 3600 ? `${Math.round(s / 3600)} h` : s >= 60 ? `${Math.ceil(s / 60)} min` : `${s} s`;
+async function guardGet(k){ const all = await dbGet('meta','guard').catch(()=>null) || {}; return {all, g: all[k] || {n:0, until:0}}; }
+async function guardWait(k){ const {g} = await guardGet(k); return g.until > Date.now() ? Math.ceil((g.until - Date.now()) / 1000) : 0; }
+async function guardFail(k){
+  const {all, g} = await guardGet(k); g.n++;
+  g.until = g.n > GUARD_FREE ? Date.now() + 1000 * GUARD_STEPS[Math.min(g.n - GUARD_FREE - 1, GUARD_STEPS.length - 1)] : 0;
+  all[k] = g; await dbPut('meta', all, 'guard').catch(()=>{});
+  return g.until ? `Code incorrect. Trop d'essais : bloqué ${fmtWait(Math.ceil((g.until - Date.now()) / 1000))}.`
+    : `Code incorrect. Encore ${GUARD_FREE + 1 - g.n} essai${GUARD_FREE + 1 - g.n > 1 ? 's' : ''} avant blocage.`;
+}
+async function guardOk(k){ const {all} = await guardGet(k); if (all[k]) { delete all[k]; await dbPut('meta', all, 'guard').catch(()=>{}); } }
+window.cifGuard = { wait: guardWait, fail: guardFail, ok: guardOk, fmt: fmtWait };
+let guardT = null;
+async function guardTick(){   // compte à rebours sur l'écran du code pendant le blocage
+  clearTimeout(guardT); const w = await guardWait('pin');
+  if (!w) { if (/bloqué/.test($('#lockErr').textContent)) $('#lockErr').textContent = ''; return; }
+  $('#lockErr').textContent = `Trop d'essais : code bloqué encore ${w >= 60 ? fmtWait(w) : w + ' s'}.`;
+  guardT = setTimeout(guardTick, 1000);
+}
+
 /* ---------- Verrouillage ---------- */
 function showLock(setup){
   lockMode = setup ? 'setup' : 'unlock';
@@ -167,6 +193,7 @@ function showLock(setup){
   $('#lockHint').textContent = setup ? "Ce code chiffre toutes les fiches et photos. Sans lui, elles sont irrécupérables." : '';
   $('#pin2').classList.toggle('hidden', !setup); $('#forgot').classList.toggle('hidden', setup);
   $('#pin').value = $('#pin2').value = ''; $('#lockErr').textContent = '';
+  if (!setup) guardTick();
   $('#bioBtn').classList.add('hidden');
   if (!setup) dbGet('meta','bio').then(b=>{ if (b && lockMode==='unlock') { $('#bioLbl').textContent = IS_IOS ? 'Face ID' : 'Biométrie'; $('#bioBtn').classList.remove('hidden'); bioUnlock(true); } else setTimeout(()=>$('#pin').focus(), 150); }).catch(()=>{});
   else setTimeout(()=>$('#pin').focus(), 150);
@@ -196,7 +223,8 @@ $('#lockForm').addEventListener('submit', async e=>{
       PIN = pin; await openApp();
       if (await bioAvailable()) setTimeout(async ()=>{ if (KEY && await ask(`Activer ${bioName()} pour ouvrir l'appli sans taper le code ?`, 'Activer', false)) enableBio(); }, 600);
     } else {
-      if (!await unlockWith(pin)) return err('Code incorrect');
+      const w = await guardWait('pin'); if (w) { guardTick(); return err(`Trop d'essais : code bloqué encore ${fmtWait(w)}.`); }
+      if (!await unlockWith(pin)) { const m = await guardFail('pin'); err(m); if (/bloqué/.test(m)) setTimeout(guardTick, 1500); return; }
     }
   } catch (ex) { err('Erreur : ' + ex.message); }
   finally { btn.disabled = false; btn.textContent = 'Valider'; }
@@ -205,6 +233,7 @@ async function unlockWith(pin){
   const auth = await dbGet('meta','auth');
   const k = await deriveKey(pin, auth.salt);
   try { await decJSON(k, auth.verifier); } catch { return false; }
+  await guardOk('pin');
   KEY = k; PIN = pin; await openApp(); return true;
 }
 async function openApp(){
@@ -899,7 +928,9 @@ $('#s_lock').onchange = async e=>{ SETTINGS.lockMinutes = +e.target.value; await
 $('#c_btn').onclick = async ()=>{
   const o=$('#c_old').value, n=$('#c_new').value, n2=$('#c_new2').value;
   const auth = await dbGet('meta','auth');
-  try { await decJSON(await deriveKey(o, auth.salt), auth.verifier); } catch { return toast('Code actuel incorrect'); }
+  { const w = await guardWait('pin'); if (w) return toast(`Trop d'essais : réessaie dans ${fmtWait(w)}`); }
+  try { await decJSON(await deriveKey(o, auth.salt), auth.verifier); } catch { return toast((await guardFail('pin')).replace('Code incorrect', 'Code actuel incorrect')); }
+  await guardOk('pin');
   if (n.length < 4) return toast('Nouveau code : 4 caractères minimum');
   if (n !== n2) return toast('Les nouveaux codes ne correspondent pas');
   toast('Rechiffrement en cours…');
