@@ -44,8 +44,9 @@ html.jour #comBox{background:rgba(0,0,0,.03)} html.jour #comBox .cb button{backg
     const st = !linked() ? '<b>Liste commune</b> : relie CIF à SERVICE 2.0 (menu › SERVICE 2.0) pour la recevoir.'
       : S.ts ? `<b>Liste commune</b> : ${S.p.length} personne${S.p.length > 1 ? 's' : ''} · ${S.v.length} véhicule${S.v.length > 1 ? 's' : ''} · à jour ${dayFR(S.ts)}`
       : '<b>Liste commune</b> : en cours de téléchargement…';
-    box.innerHTML = `<div class="st">${st}<br>Ajouts et retraits de la liste commune : dans SERVICE 2.0. Tes fiches restent sur ce téléphone, photos comprises ; les photos de la liste commune sont gardées chiffrées ici.</div>
-      <div class="cb"><button type="button" data-cm="open">Gérer la liste commune</button><button type="button" data-cm="imp">Importer une fiche reçue</button>
+    const w = !!window.cifComCanWrite?.();
+    box.innerHTML = `<div class="st">${st}<br>${w ? 'Ajoute directement dans la liste commune (choix « Liste commune » sous le formulaire) ; la corbeille d\'une fiche commune la retire pour tout le monde. Tes fiches « Ce téléphone seulement » ne quittent pas le téléphone.' : 'Pour ajouter et retirer dans la liste commune, active l\'accès aux données (menu › SERVICE 2.0, QR code d\'accès). Tes fiches restent sur ce téléphone, photos comprises.'}</div>
+      <div class="cb">${w ? '' : '<button type="button" data-cm="open">Gérer la liste commune</button>'}<button type="button" data-cm="imp"${w ? ' class="wide"' : ''}>Importer une fiche reçue</button>
       <button type="button" data-cm="pour" class="wide">Verser ma liste dans la liste commune</button></div>`;
   }
   /* v3.1.1 : photos de la liste commune, téléchargées une seule fois puis gardées chiffrées avec les autres photos du téléphone
@@ -107,6 +108,14 @@ html.jour #comBox{background:rgba(0,0,0,.03)} html.jour #comBox .cb button{backg
     await shareFile(doc, 'Fiche diffusion CIF.json', 'Fiche diffusion (chiffrée)');
   };
 
+  /* v3.2.0 : une personne vers la liste commune, photo réduite (240 × 300) ; la photo locale sert de copie de la photo commune */
+  async function comSaveP(d, localPh, own){   // own : la photo locale n'appartient à aucune fiche locale → elle devient la copie de la photo commune
+    let b64 = null; if (localPh) { try { const b = await photoBuf(localPh); if (b) b64 = await shrink(b); } catch {} }
+    const r = await window.cifComAddP({nom:d.nom, prenom:d.prenom, dn:d.dn || '', motif:d.motif || ''}, b64);
+    if (r && r.ph && localPh && own) { (LEARN.comPh ||= {})[r.ph] = localPh; await saveLearn().catch(()=>{}); }
+    return r;
+  }
+  window.cifComSaveP = comSaveP;
   box.addEventListener('click', async e => {
     const a = e.target.closest('[data-cm]')?.dataset.cm; if (!a) return;
     if (a === 'open') { window.open(SVC_URL, '_blank'); return; }
@@ -118,6 +127,14 @@ html.jour #comBox{background:rgba(0,0,0,.03)} html.jour #comBox .cb button{backg
       const v = (LEARN.diffVeh || []).filter(d => pk(d.plaque).length >= 3 && !S.v.some(x => pk(x.plaque) === pk(d.plaque))).map(d => ({type:d.type||'VL', plaque:d.plaque, pays:d.pays||'F', desc:d.desc||'', motif:d.motif||'', le:d.le||''}));
       if (!P0.length && !v.length) return toast('Tout ta liste figure déjà dans la liste commune');
       const nph = P0.filter(d => d.photo).length;
+      /* v3.2.0 : liaison active avec le jeton d'accès → envoi direct dans la liste commune, sans fichier */
+      if (window.cifComCanWrite?.()) {
+        if (!await ask(`Envoyer ${P0.length} personne${P0.length > 1 ? 's' : ''}${nph ? ` (dont ${nph} avec photo réduite)` : ''} et ${v.length} véhicule${v.length > 1 ? 's' : ''} dans la liste commune ?`, 'Envoyer', false)) return;
+        let n = 0, err = 0;
+        for (const d of P0) { try { toast(`Envoi… ${++n}/${P0.length + v.length}`); await comSaveP(d, d.photo); } catch { err++; } }
+        for (const x of v) { try { toast(`Envoi… ${++n}/${P0.length + v.length}`); await window.cifComAddV(x); } catch { err++; } }
+        window.cifDiffChanged?.(); toast(err ? `${err} envoi${err > 1 ? 's' : ''} en échec (réseau ?) : réessaie` : 'Liste commune mise à jour'); return;
+      }
       if (!await ask(`Créer le fichier chiffré (${P0.length} personne${P0.length > 1 ? 's' : ''}${nph ? ` dont ${nph} avec photo réduite` : ''}, ${v.length} véhicule${v.length > 1 ? 's' : ''}) à importer dans SERVICE 2.0 › Diffusions de recherche ?`, 'Créer', false)) return;
       if (!await ensureEnc()) return;
       const p = [];

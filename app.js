@@ -75,7 +75,7 @@ const paysOptions = sel => `<optgroup label="Fréquents">${PAYS_TOP.map(([c,n])=
 const plateHTML = v => `<span class="plate"><i>${esc(v.pays||'F')}</i>${esc(v.plaque)}</span>`;
 const VEH_TYPES = ['VL','2RM','Camion','Vélo','Autre'];
 const VEH_FIELDS = [['plaque','Plaque'],['marque','Marque'],['modele','Type / modèle'],['couleur','Couleur'],['proprio','Propriétaire']];
-const PERSON_SVG = '<svg viewBox="0 0 24 24" width="60%" height="60%" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" opacity=".55"><circle cx="12" cy="8" r="4"/><path d="M4 21c0-4.4 3.6-7 8-7s8 2.6 8 7"/></svg>';
+const PERSON_SVG = window.PERSON_SVG = '<svg viewBox="0 0 24 24" width="60%" height="60%" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" opacity=".55"><circle cx="12" cy="8" r="4"/><path d="M4 21c0-4.4 3.6-7 8-7s8 2.6 8 7"/></svg>';
 const ICON = {
   trash:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13M10 11v6M14 11v6"/></svg>',
   edit:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 20h4L19 9l-4-4L4 16z"/><path d="m13.5 6.5 4 4"/></svg>',
@@ -2116,9 +2116,10 @@ function diffAlertShow(){
     <label class="f" for="d_nom">Nom</label><input id="d_nom" autocomplete="off" autocorrect="off" spellcheck="false" autocapitalize="characters">
     <label class="f" for="d_prenom">Prénom</label><input id="d_prenom" autocomplete="off" spellcheck="false">
     <label class="f" for="d_dn">Date de naissance</label><input id="d_dn" inputmode="numeric" placeholder="JJ/MM/AAAA" autocomplete="off">
-    <div style="display:flex;align-items:center;gap:10px;margin-top:14px"><div id="d_prev" style="flex:0 0 64px;width:64px;height:64px;border-radius:10px;background:#000;overflow:hidden;display:flex;align-items:center;justify-content:center;font-size:24px">'+PERSON_SVG+'</div>
+    <div style="display:flex;align-items:center;gap:10px;margin-top:14px"><div id="d_prev" style="flex:0 0 64px;width:64px;height:64px;border-radius:10px;background:#000;overflow:hidden;display:flex;align-items:center;justify-content:center;font-size:24px">${PERSON_SVG}</div>
       <button type="button" class="addveh" id="d_photo" style="margin:0;flex:1">Photo</button></div>
     <input type="file" id="d_file" accept="image/*" hidden>
+    <div id="d_destBox" style="display:none;margin-top:14px"><label class="f" style="margin-top:0">Enregistrer dans</label><div class="vtyp" id="d_dest"><button type="button" data-dest="com" class="on">Liste commune</button><button type="button" data-dest="loc">Ce téléphone seulement</button></div></div>
     <div style="display:flex;gap:8px;margin-top:14px"><button type="button" class="btn" id="d_save" style="flex:1">Ajouter</button><button type="button" class="btn" id="d_cancel" style="flex:0 0 110px;background:#333;color:#fff;display:none">Annuler</button></div>
     <div class="sect" id="diffCount">Répertoire</div>
     <div id="diffList"></div>
@@ -2129,12 +2130,16 @@ function diffAlertShow(){
   let editId = null, photo = null, photoNew = false;
   const prev = async () => { $('#d_prev').innerHTML = photo ? `<img src="${await photoURL(photo)}" alt="" style="width:100%;height:100%;object-fit:cover">` : PERSON_SVG; };
   const dropNew = async () => { if (photo && photoNew) await removePhoto(photo).catch(()=>{}); };
-  const reset = () => { editId = null; photo = null; photoNew = false; for (const id of ['d_nom','d_prenom','d_dn']) $('#'+id).value = ''; $('#d_save').textContent = 'Ajouter'; $('#d_cancel').style.display = 'none'; prev(); };
+  /* v3.2.0 : destination de l'ajout — liste commune (partagée avec SERVICE 2.0 et tous les CIF) ou ce téléphone seulement */
+  let dest = 'com';
+  const destCom = () => !editId && dest === 'com' && !!window.cifComCanWrite?.();
+  const destUi = () => { $('#d_destBox').style.display = !editId && window.cifComCanWrite?.() ? '' : 'none'; $('#d_dest').querySelectorAll('button').forEach(b=>b.classList.toggle('on', b.dataset.dest === dest)); };
+  const reset = () => { editId = null; photo = null; photoNew = false; for (const id of ['d_nom','d_prenom','d_dn']) $('#'+id).value = ''; $('#d_save').textContent = 'Ajouter'; $('#d_cancel').style.display = 'none'; prev(); destUi(); };
   function list(){
     const L = [...diffList()].sort((a,b)=>diffName(a).localeCompare(diffName(b), 'fr'));
     $('#diffCount').textContent = `Répertoire (${L.length})`;
     const com = (window.cifShared && window.cifShared().p) || [];
-    $('#diffList').innerHTML = L.length ? L.map(d=>`<div class="drow${d.shared?' com':''}" data-id="${d.id}">${d.photo ? `<img data-dph="${d.photo}" alt="">` : '<span class="noph"></span>'}<div class="dn"><b>${esc((d.nom||'').toUpperCase())}</b> ${esc(d.prenom||'')}<br><small>${d.dn ? 'né(e) le ' + esc(d.dn) : 'date de naissance inconnue'}</small>${d.shared ? `<br><small class="ctag">Liste commune · ${esc(d.by||'?')}${d.motif ? ' · ' + esc(d.motif) : ''}</small>` : com.some(x=>sameP(d, x)) ? '<br><small class="ctag">Ma fiche · aussi dans la liste commune</small>' : '<br><small class="ctag">Seulement sur ce téléphone</small>'}</div>${d.shared ? '' : `<button type="button" data-da="share" aria-label="Partager la fiche complète">${ICON.share || 'Partager'}</button><button type="button" data-da="edit" aria-label="Modifier">${ICON.edit}</button><button type="button" data-da="del" aria-label="Supprimer">${ICON.trash}</button>`}</div>`).join('') : '<p class="hint" style="color:var(--muted);font-size:14px;margin:10px 0">Aucune personne en diffusion.</p>';
+    $('#diffList').innerHTML = L.length ? L.map(d=>`<div class="drow${d.shared?' com':''}" data-id="${d.id}">${d.photo ? `<img data-dph="${d.photo}" alt="">` : '<span class="noph">'+(window.PERSON_SVG||'')+'</span>'}<div class="dn"><b>${esc((d.nom||'').toUpperCase())}</b> ${esc(d.prenom||'')}<br><small>${d.dn ? 'né(e) le ' + esc(d.dn) : 'date de naissance inconnue'}</small>${d.shared ? `<br><small class="ctag">Liste commune · ${esc(d.by||'?')}${d.motif ? ' · ' + esc(d.motif) : ''}</small>` : com.some(x=>sameP(d, x)) ? '<br><small class="ctag">Ma fiche · aussi dans la liste commune</small>' : '<br><small class="ctag">Seulement sur ce téléphone</small>'}</div>${d.shared ? (window.cifComCanWrite?.() ? `<button type="button" data-da="del" aria-label="Retirer de la liste commune">${ICON.trash}</button>` : '') : `<button type="button" data-da="share" aria-label="Partager la fiche complète">${ICON.share || 'Partager'}</button><button type="button" data-da="edit" aria-label="Modifier">${ICON.edit}</button><button type="button" data-da="del" aria-label="Supprimer">${ICON.trash}</button>`}</div>`).join('') : '<p class="hint" style="color:var(--muted);font-size:14px;margin:10px 0">Aucune personne en diffusion.</p>';
     diffLoadImgs($('#diffList'));
   }
   (window.cifDiffLists ||= []).push(()=>{ if (!sh.classList.contains('hidden')) list(); });
@@ -2143,6 +2148,7 @@ function diffAlertShow(){
   $('#d_nom').addEventListener('input', e=>{ const p = e.target.selectionStart; e.target.value = e.target.value.toUpperCase(); e.target.setSelectionRange(p, p); });
   $('#d_dn').addEventListener('input', dateMask);
   $('#d_dn').addEventListener('blur', e=>{ const m = /^(\d{2})\/(\d{2})\/(\d{2})$/.exec(e.target.value.trim()); if (m) e.target.value = `${m[1]}/${m[2]}/${fullYear(m[3])}`; });
+  $('#d_dest').addEventListener('click', e=>{ const b = e.target.closest('[data-dest]'); if (b) { dest = b.dataset.dest; destUi(); } });
   $('#d_photo').onclick = ()=>$('#d_file').click();
   $('#d_file').onchange = async e=>{
     const file = e.target.files[0]; e.target.value = ''; if (!file || !KEY) return;
@@ -2152,6 +2158,19 @@ function diffAlertShow(){
   $('#d_save').onclick = async ()=>{
     const nom = $('#d_nom').value.trim().toUpperCase(), prenom = $('#d_prenom').value.trim(), dn = $('#d_dn').value.trim();
     if (!nom) return toast('Le nom est obligatoire');
+    if (destCom()) {
+      if (!prenom) return toast('Nom et prénom obligatoires pour la liste commune');
+      const btn = $('#d_save'); if (btn.disabled) return; btn.disabled = true; toast('Envoi dans la liste commune…');
+      try {
+        const r = await window.cifComSaveP({nom, prenom, dn}, photo, true);
+        if (photo && photoNew && !(r && r.ph)) await removePhoto(photo).catch(()=>{});
+        photoNew = false;
+        toast(r?.dup ? 'Déjà dans la liste commune' : r?.added ? 'Ajouté à la liste commune' : 'Photo ajoutée à la fiche commune');
+        reset(); window.cifDiffChanged?.(); list();
+      } catch (e) { toast('Envoi impossible : ' + e.message); }
+      finally { btn.disabled = false; }
+      return;
+    }
     const L = LEARN.diff ||= [], old = editId && L.find(x=>x.id===editId);
     if (old) { if (old.photo && old.photo !== photo) await removePhoto(old.photo).catch(()=>{}); Object.assign(old, {nom, prenom, dn, photo}); }
     else L.push({id:uid(), nom, prenom, dn, photo, at:Date.now()});
@@ -2162,7 +2181,12 @@ function diffAlertShow(){
   $('#diffList').addEventListener('click', async e=>{
     const row = e.target.closest('.drow'); if (!row) return; const d = diffList().find(x=>x.id===row.dataset.id); if (!d) return;
     const a = e.target.closest('[data-da]')?.dataset.da;
-    if (d.shared && (a === 'del' || a === 'edit')) return;   // fiche de la liste commune : se gère dans SERVICE 2.0
+    if (d.shared && a === 'del') {   // v3.2.0 : retrait de la liste commune, pour tout le monde
+      if (!await ask(`Retirer ${diffName(d)} de la liste commune ? La fiche disparaîtra pour tout le monde (SERVICE 2.0 et tous les CIF).`, 'Retirer')) return;
+      try { toast('Retrait…'); await window.cifComDel('p', d.id.slice(2)); toast('Retiré de la liste commune'); window.cifDiffChanged?.(); list(); } catch (er) { toast('Retrait impossible : ' + er.message); }
+      return;
+    }
+    if (d.shared && a === 'edit') return;
     if (a === 'share') return window.cifDiffShare?.([d]);
     if (a === 'del') { if (!await ask(`Retirer ${diffName(d)} de ta liste sur ce téléphone ?`, 'Retirer')) return; if (d.photo) await removePhoto(d.photo).catch(()=>{}); LEARN.diff = diffLocal().filter(x=>x.id!==d.id); await saveLearn().catch(()=>{}); if (editId === d.id) reset(); return list(); }
     if (a === 'edit') { await dropNew(); editId = d.id; photo = d.photo || null; photoNew = false; $('#d_nom').value = d.nom||''; $('#d_prenom').value = d.prenom||''; $('#d_dn').value = d.dn||''; $('#d_save').textContent = 'Enregistrer'; $('#d_cancel').style.display = ''; prev(); sh.querySelector('.body').scrollTop = 0; return; }
