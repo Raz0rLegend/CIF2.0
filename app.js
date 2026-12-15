@@ -1720,6 +1720,16 @@ document.head.insertAdjacentHTML('beforeend', `<style>
 #lsvc .mi{font-size:13px;line-height:1.25;padding:4px 6px;border-radius:7px;background:#262626}
 #lsvc .mi span{overflow:hidden;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical}
 #lsvc .mi.now{background:#f2f2f2;color:#111;font-weight:600}
+/* v3.1.2 : la prochaine mission est « sous surveillance » : liseré rouge qui pulse, plus vif à 30 min du début */
+#lsvc .mi.next{position:relative;background:#2a1416;box-shadow:inset 0 0 0 2px #e01b1b;animation:nxPulse 2s ease-in-out infinite}
+#lsvc .mi.next.soon{animation:nxBlink 1s ease-in-out infinite}
+#lsvc .mi.next .nx{display:block;margin-top:2px;font-size:11px;font-weight:700;letter-spacing:.04em;color:#ff6b6b;text-transform:uppercase}
+@keyframes nxPulse{0%,100%{box-shadow:inset 0 0 0 2px rgba(224,27,27,.45)}50%{box-shadow:inset 0 0 0 2px #e01b1b,0 0 12px rgba(224,27,27,.55)}}
+@keyframes nxBlink{0%,100%{background:#2a1416;box-shadow:inset 0 0 0 2px #e01b1b}50%{background:#e01b1b;color:#fff;box-shadow:inset 0 0 0 2px #ff8a8a,0 0 16px rgba(224,27,27,.8)}}
+#lsvc .mi.next.soon .nx{animation:nxTxt 1s ease-in-out infinite}
+@keyframes nxTxt{50%{color:#fff}}
+html.jour #lsvc .mi.next{background:#fdecec}
+@media (prefers-reduced-motion:reduce){#lsvc .mi.next,#lsvc .mi.next.soon,#lsvc .mi.next.soon .nx{animation:none}}
 #lsvc .none{font-size:12px;color:var(--muted);margin:auto 0}
 #svcEd,#svcView{position:fixed;inset:0;z-index:60;background:var(--bg)}
 #svcView{background:#000;display:flex;align-items:center;justify-content:center}
@@ -1750,6 +1760,14 @@ const hm = t => String(t||'').replace(':','h');
 const nowHM = () => new Date().toTimeString().slice(0,5);
 const isNow = (it, n) => it.d && (!it.f ? n >= it.d : it.f > it.d ? n >= it.d && n < it.f : n >= it.d || n < it.f);
 const svcSorted = () => [...SVC.items].sort((a,b)=>(a.d||'').localeCompare(b.d||''));
+/* v3.1.2 : prochaine mission = celle qui commence le plus tôt dans les 12 h à venir (passe minuit pour le service de nuit) */
+const hmMin = t => { const [h, m] = String(t||'').split(':').map(Number); return h * 60 + (m || 0); };
+function svcNext(items, cur, n){
+  let best = null, bd = 1e9;
+  for (const it of items) { if (it === cur || !it.d) continue; const d = (hmMin(it.d) - hmMin(n) + 1440) % 1440; if (d > 0 && d <= 720 && d < bd) { best = it; bd = d; } }
+  return best ? {it: best, min: bd} : null;
+}
+const inTxt = m => m < 60 ? `dans ${m} min` : `dans ${Math.floor(m / 60)} h${m % 60 ? ' ' + String(m % 60).padStart(2, '0') : ''}`;
 const svcLine = it => `${esc(hm(it.d))}${it.f ? ' – ' + esc(hm(it.f)) : ''} : ${esc(it.t)}`;
 async function svcLoad(){ SVC = await dbGet('meta','svc').catch(()=>null) || {items:[]}; SVC.items ||= []; svcSetUrl(); }
 function svcSetUrl(){ if (svcUrl) URL.revokeObjectURL(svcUrl); svcUrl = SVC.photo ? URL.createObjectURL(new Blob([SVC.photo], {type:'image/jpeg'})) : ''; }
@@ -1766,12 +1784,14 @@ async function renderLockSvc(){
   if (svcExpired()) await svcReset();
   const el = $('#lsvc'), n = nowHM(), items = svcSorted(), cur = items.find(it=>isNow(it, n));
   /* Au plus 3 missions affichées : la mission en cours et les suivantes en priorité */
-  const ci = cur ? items.indexOf(cur) : items.findIndex(it=>(it.d||'') > n), start = Math.max(0, Math.min(ci < 0 ? items.length - 3 : ci, items.length - 3));
-  const shown = items.slice(start, start + 3);
+  const nx = svcNext(items, cur, n);
+  const ci = cur ? items.indexOf(cur) : nx ? items.indexOf(nx.it) : items.findIndex(it=>(it.d||'') > n), start = Math.max(0, Math.min(ci < 0 ? items.length - 3 : ci, items.length - 3));
+  let shown = items.slice(start, start + 3);
+  if (nx && !shown.includes(nx.it)) shown = (cur ? [cur] : []).concat(nx.it, items.filter(x => x !== cur && x !== nx.it && (hmMin(x.d) - hmMin(nx.it.d) + 1440) % 1440 < 720)).slice(0, 3);
   const lbl = SVC.type === 'SN' ? 'DPU / SN' : SVC.type === 'SPG' ? 'DPU / SPG' : 'Missions du jour';
   el.innerHTML = `<button type="button" class="sq" data-ls="photo">${svcUrl ? `<img src="${svcUrl}" alt="Service du jour">` : '📷<br>Service<br>du jour'}</button>
     <div class="ms"><div class="mh"><span>${lbl}</span><button type="button" data-ls="edit">✎ Modifier</button></div>
-    ${shown.length ? shown.map(it=>`<div class="mi${it===cur?' now':''}"><span>${svcLine(it)}</span></div>`).join('') : '<div class="none">Aucune mission. Touche « Modifier » pour les ajouter.</div>'}</div>`;
+    ${shown.length ? shown.map(it=>`<div class="mi${it===cur?' now':''}${nx && it===nx.it?' next' + (nx.min <= 30 ? ' soon' : ''):''}"><span>${svcLine(it)}</span>${nx && it===nx.it ? `<small class="nx">⏰ Prochaine · ${inTxt(nx.min)}</small>` : ''}</div>`).join('') : '<div class="none">Aucune mission. Touche « Modifier » pour les ajouter.</div>'}</div>`;
   $('#lock').classList.add('svcOn');
 }
 function renderSvcEd(){

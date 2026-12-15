@@ -152,6 +152,7 @@ try {
     document.querySelector('#lsvc .mi.s2')?.remove();   // plus de ligne dans « Missions du jour » : la liaison ne se montre que dans le carré
     const sq = document.querySelector('#lsvc .sq'); if (!sq) return;
     if (!LINK?.key) return;
+    if (svcUrl) { sq.dataset.s2 = ''; return; }   // v3.1.2 : une photo du service prise sur le téléphone passe avant la feuille générée
     const L = LINK.last, sh = L?.sheet;
     // carré de gauche : la feuille de service générée à la place de la photo
     if (sh?.lines?.length) { sheetImage(sh).then(url => { if (document.querySelector('#lsvc .sq') === sq) { sq.innerHTML = `<img src="${url}" alt="Feuille de service SERVICE 2.0">`; sq.dataset.s2 = '1'; } }).catch(()=>{}); return; }
