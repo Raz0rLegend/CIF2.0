@@ -86,7 +86,7 @@ html.jour .btn.sec{color:#141414}
   /* Entrées du menu. page : rubrique des réglages (titre h3) ou liste d'éléments ; act : bouton existant à toucher. */
   const SECTIONS = [
     ['Outils', [
-      {act:'#t_scan', icon:'scan'}, {act:'#t_adr', icon:'adr'}, {act:'#t_diff', icon:'search', label:'Diffusions de recherche'}, {act:'#t_infr', icon:'book', label:'Rechercher une infraction'}
+      {act:'#t_scan', icon:'scan'}, {act:'#t_adr', icon:'adr'}, {act:'#t_diff', icon:'search', label:'Diffusions de recherche'}, {act:'#t_s2sheet', icon:'cal', label:'Feuille du jour'}, {act:'#t_infr', icon:'book', label:'Rechercher une infraction'}
     ]],
     ['Transfert vers le PC', [
       {act:'#exportOutlook', icon:'mail', label:'Fiches en cours par Outlook'},

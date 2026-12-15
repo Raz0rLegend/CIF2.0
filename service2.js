@@ -137,8 +137,6 @@ try {
     const morning = ((wi % 2) + 2) % 2 === 0 ? 'A' : 'B';
     return groupOf(st, id) === morning ? 'M' : 'A';
   }
-  // v3.2.1 : indicatif suivi du nom du fonctionnaire quand SERVICE 2.0 le connaît (« A1 - NOM »)
-  const idNom = (st, id) => { const n = st.info?.[id]?.nom; return n ? `${id} - ${n}` : id; };
   // texte d'un jour : « PS1 05h00–13h00 · avec A31 » / « Repos »
   function dayText(st, id, date){
     const W = monday(date), wk = st.weeks?.[W]; if (!wk?.cells?.[id]) return null;
@@ -150,7 +148,7 @@ try {
     if (!h && /^DISPO2?$/.test(c)) h = shiftOf(st, id, W) === 'M' ? {s:'05:00', e:'13:00'} : {s:'13:00', e:'20:00'};
     const name = (h && h.n) || (c === 'DISPO' ? 'Dispo' : c === 'DISPO2' ? 'Dispo 2' : c);
     const mates = PS.test(c) ? Object.keys(wk.cells).filter(x=>x !== id && wk.cells[x][d] === c) : [];
-    return `${name}${h ? ' ' + hh(h.s) + '–' + hh(h.e) : ''}${mates.length ? ' · avec ' + mates.map(x => idNom(st, x)).join(', ') : ''}`;
+    return `${name}${h ? ' ' + hh(h.s) + '–' + hh(h.e) : ''}${mates.length ? ' · avec ' + mates.join(', ') : ''}`;
   }
 
   /* ----- feuille de service du jour, comme la feuille imprimée : « (05h00 - 13h00) PS1 / Equipage matin 1 : [A27] » ----- */
@@ -174,7 +172,7 @@ try {
       if (/^DISPO2?$/.test(c)) { const sh = shiftOf(st, id, W); h = sh === 'M' ? {s:'05:00', e:'13:00'} : {s:'13:00', e:'20:00'}; lbl = `${c === 'DISPO2' ? 'Dispo 2' : 'Dispo'} ${sh === 'M' ? 'Matin' : 'après-midi'}`; }
       if (c === 'CS') lbl = 'Chef de section';
       if (VAC[c]?.n) lbl = VAC[c].n;
-      out.push({ s: h?.s || '99:99', e: h?.e || '', c, lbl: lbl || c, who: `[${idNom(st, id)}]` });
+      out.push({ s: h?.s || '99:99', e: h?.e || '', c, lbl: lbl || c, who: `[${id}]`, id });
     }
     // postes permanents restés vides
     BL.forEach(([s, e, sh, vs]) => vs.forEach(v => {
@@ -185,8 +183,8 @@ try {
   }
   // image de la feuille (fond blanc, lignes grises, comme la feuille imprimée) pour le carré « Service du jour »
   let sheetUrl = '', sheetKey = '';
-  async function sheetImage(sh){
-    const key = JSON.stringify(sh); if (key === sheetKey && sheetUrl) return sheetUrl;
+  async function sheetImage(sh, names){
+    const key = JSON.stringify([sh, names || null]); if (key === sheetKey && sheetUrl) return sheetUrl;
     const W = 1600, LH = 30, top = 70, cv = document.createElement('canvas');
     cv.width = W; cv.height = top + LH * sh.lines.length + 50;
     const g = cv.getContext('2d');
@@ -199,7 +197,7 @@ try {
       const yy = top + LH * i;
       g.strokeStyle = '#c8c8c8'; g.lineWidth = 1; g.strokeRect(6, yy, W - 12, LH);
       g.fillStyle = '#444'; g.fillText(`- (${hh(l.s)} - ${hh(l.e)}) ${l.c} / ${l.lbl} :`, 14, yy + 22);
-      g.fillStyle = l.miss ? '#c62828' : '#111'; g.font = 'bold 21px Arial, Helvetica, sans-serif'; g.fillText(l.who, 900, yy + 22); g.font = '21px Arial, Helvetica, sans-serif';
+      g.fillStyle = l.miss ? '#c62828' : '#111'; g.font = 'bold 21px Arial, Helvetica, sans-serif'; g.fillText(names && l.id && names[l.id] ? `[${l.id} - ${names[l.id]}]` : l.who, 900, yy + 22); g.font = '21px Arial, Helvetica, sans-serif';
     });
     const blob = await new Promise(res => cv.toBlob(res, 'image/png'));
     if (sheetUrl) URL.revokeObjectURL(sheetUrl);
@@ -230,8 +228,25 @@ try {
     catch { throw new Error('code service incorrect'); }
   }
   const bothKeys = async code => ({1: await derive(code, 1), 2: await derive(code, 2)});
+  /* v3.2.2 : la liste commune des diffusions et les noms des fonctionnaires ne sont gardés sur le téléphone que chiffrés avec la
+     clé des fiches (code de l'appli). Appli verrouillée : ils ne restent qu'en mémoire, et sont rangés chiffrés au déverrouillage. */
   async function load(){ LINK = await dbGet('meta', META).catch(()=>null) || null; }
-  async function save(){ if (LINK) await dbPut('meta', LINK, META).catch(()=>{}); else await dbDel('meta', META).catch(()=>{}); }
+  async function save(){
+    if (!LINK) { await dbDel('meta', META).catch(()=>{}); return; }
+    const o = Object.assign({}, LINK); delete o.shared; delete o.names;
+    if (typeof KEY !== 'undefined' && KEY && (LINK.shared || LINK.names)) { try { o.sec = await encJSON(KEY, { shared: LINK.shared || null, names: LINK.names || null }); LINK.sec = o.sec; } catch {} }
+    await dbPut('meta', o, META).catch(()=>{});
+  }
+  async function unseal(){   // au déverrouillage : relecture de la partie chiffrée, et chiffrement de ce qui serait encore en clair
+    if (!LINK || typeof KEY === 'undefined' || !KEY) return;
+    if (LINK.sec) { try { const d = await decJSON(KEY, LINK.sec);
+      if (d.shared && (!LINK.shared || (d.shared.ts || 0) > (LINK.shared.ts || 0))) LINK.shared = d.shared;
+      if (d.names && (!LINK.names || (d.names.ts || 0) > (LINK.names.ts || 0))) LINK.names = d.names; } catch {} }
+    await save(); try { window.cifDiffChanged?.(); } catch {}
+  }
+  { const _oa = openApp; openApp = async function(...a){ const r = await _oa.apply(this, a); try { await unseal(); } catch {} return r; }; }
+  { const _lk = lock; lock = function(...a){ if (LINK) { delete LINK.shared; delete LINK.names; } return _lk.apply(this, a); }; }
+  window.cifS2Names = () => (LINK?.names?.map) || {};
 
   async function refresh(force){
     if (!LINK?.key || busy) return;
@@ -248,10 +263,24 @@ try {
       // semaines publiées où figure l'indicatif : pour dire précisément ce qui manque
       const pub = Object.keys(st.weeks || {}).filter(W => st.weeks[W]?.cells?.[LINK.id]).sort(), cur = monday(today);
       const wks = { cur, n: pub.length, prev: pub.filter(W => W < cur).pop() || '', next: pub.find(W => W > cur) || '' };
+      /* v3.2.2 : noms des fonctionnaires gardés à part, chiffrés avec la clé des fiches (jamais sur l'écran du code) */
+      const nm = {}; (lines || []).forEach(l => { const n = l.id && st.info?.[l.id]?.nom; if (n) nm[l.id] = n; });
+      LINK.names = { map: nm, ts: Date.now() };
       LINK.last = { date: today, ts: Date.now(), today: dayText(st, LINK.id, today), tomorrow: dayText(st, LINK.id, addD(today, 1)), err: '', sheet: lines ? { date: sd, lines } : null, wks };
     } catch (e) { LINK.last = Object.assign({}, LINK.last, { err: e.message, ts: Date.now() }); }
     busy = false; await save(); paint(); paintSec();
   }
+
+  /* v3.2.2 : « Feuille du jour » (menu › Outils), avec les noms, seulement appli déverrouillée */
+  window.cifS2Sheet = async () => {
+    if (!LINK?.key) return toast('Relie d\'abord CIF à SERVICE 2.0 (menu › SERVICE 2.0)');
+    if (!LINK.last?.sheet?.lines?.length) { await refresh(true); }
+    const sh = LINK.last?.sheet; if (!sh?.lines?.length) return toast(LINK.last?.err ? LINK.last.err : 'Feuille du jour pas encore publiée');
+    $('#viewer img').src = await sheetImage(sh, LINK.names?.map || {}); $('#viewer').classList.remove('hidden');
+  };
+  { const h = [...document.querySelectorAll('#settings h3')].find(x=>x.textContent==='Outils');
+    h?.insertAdjacentHTML('afterend', '<button class="btn sec" id="t_s2sheet" style="margin-bottom:8px">Feuille du jour (SERVICE 2.0)</button>');
+    document.getElementById('t_s2sheet')?.addEventListener('click', ()=>{ document.getElementById('settings').classList.add('hidden'); window.cifS2Sheet(); }); }
 
   /* ----- écran du code : ligne en tête des missions du jour ----- */
   document.head.insertAdjacentHTML('beforeend', `<style>
@@ -402,7 +431,7 @@ html.jour #svcEd .mty button.on{background:#0d0d0d;color:#eee;border-color:#0d0d
       };
     };
   }
-  load().then(()=>{ paint(); paintSec(); refresh(); }).catch(()=>{});
+  load().then(async ()=>{ if (typeof KEY !== 'undefined' && KEY) await unseal(); paint(); paintSec(); refresh(); }).catch(()=>{});
   setInterval(()=>{ if (!document.getElementById('lock')?.classList.contains('hidden')) refresh(); }, 10*60e3);
 })();
 } catch (e) { console.error('[CIF] service2.js', e); setTimeout(()=>{ throw e; }); }
