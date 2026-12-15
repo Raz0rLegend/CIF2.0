@@ -135,7 +135,7 @@ try {
       return t + '\n\n' + phrase(s); }; }
 
   /* Icônes dans le titre : gyrophare bleu (pompiers), croix verte (SMUR) */
-  const GYRO = '<span class="secI gyro" title="Pompiers">🚨</span>';
+  const GYRO = '<span class="secI gyro" title="Pompiers"><svg viewBox="0 0 24 24"><path fill="#1e6fff" d="M7 11a5 5 0 0 1 10 0v6H7z"/><rect x="5" y="17" width="14" height="3" rx="1" fill="#1e6fff"/><path stroke="#1e6fff" stroke-width="1.8" stroke-linecap="round" d="M12 2v2.5M4.5 5l1.8 1.8M19.5 5l-1.8 1.8M2 11h2.5M19.5 11H22"/></svg></span>';
   const CROSS = '<span class="secI" title="SMUR"><svg viewBox="0 0 24 24"><path fill="#1fae4b" d="M9 2h6v7h7v6h-7v7H9v-7H2V9h7z"/></svg></span>';
   const icons = f => (f.secours?.sp ? GYRO : '') + (f.secours?.smur ? CROSS : '');
   { const _r = render; render = function(){ _r();

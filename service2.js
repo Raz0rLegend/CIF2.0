@@ -188,7 +188,7 @@ try {
     if (sh?.lines?.length) { sheetImage(sh).then(url => { if (document.querySelector('#lsvc .sq') === sq) { sq.innerHTML = `<img src="${url}" alt="Feuille de service SERVICE 2.0">`; sq.dataset.s2 = '1'; } }).catch(()=>{}); return; }
     if (!L || sq.querySelector('img')) return;   // une photo est en place : on la laisse
     const j = new Date(P(sheetDate())).toLocaleDateString('fr-FR', {weekday:'short', day:'2-digit', month:'2-digit', timeZone:'UTC'});
-    const why = L.err ? '⚠ ' + L.err : 'pas encore publiée';
+    const why = L.err ? '' + L.err : 'pas encore publiée';
     sq.innerHTML = `<div style="font-size:12px;line-height:1.35;padding:8px;text-align:center;opacity:.8"><b>SERVICE 2.0</b><br>Feuille du ${esc(j)}<br>${esc(why)}</div>`; sq.dataset.s2 = '0';
   }
   // toucher le carré : la feuille générée en plein écran (le zoom fonctionne comme pour la photo)
@@ -256,14 +256,14 @@ try {
     }
     const L = LINK?.last;
     el.innerHTML = `<p class="hint">La feuille de service du jour, tirée du planning publié dans SERVICE 2.0, s'affiche dans le carré « Service du jour » de l'écran du code (toucher pour l'agrandir). À partir de 22 h, c'est celle du lendemain. Lecture seule ; aucune donnée de CIF n'est envoyée. Le code service n'est pas gardé, seulement une clé de lecture sur ce téléphone.</p>
-      ${LINK?.key ? `<p class="hint">Relié : <b>${esc(LINK.id)}</b>${L ? ` · ${L.err ? '⚠ ' + esc(L.err) : (L.today ? 'Auj. : ' + esc(L.today) : esc(missTxt(L)))}` : ''}</p>
+      ${LINK?.key ? `<p class="hint">Relié : <b>${esc(LINK.id)}</b>${L ? ` · ${L.err ? '' + esc(L.err) : (L.today ? 'Auj. : ' + esc(L.today) : esc(missTxt(L)))}` : ''}</p>
         ${LINK.key2 && LINK.tk ? '' : `<p class="hint" style="color:#ff9f43">Les données de SERVICE 2.0 sont maintenant dans un espace privé. Saisis le code service, puis scanne le <b>QR code d'accès</b> qu'un gradé affiche sur son téléphone (SERVICE 2.0 › Réglages › Accès aux données).</p>
-        <label class="f">Code service</label><input id="s2Re" type="password" inputmode="numeric" autocomplete="off"><div class="row2"><button class="btn" id="s2ReOk">📷 Scanner le QR code d'accès</button><span></span></div>`}
+        <label class="f">Code service</label><input id="s2Re" type="password" inputmode="numeric" autocomplete="off"><div class="row2"><button class="btn" id="s2ReOk">Scanner le QR code d'accès</button><span></span></div>`}
         <div class="row2"><button class="btn sec" id="s2Now">Relire maintenant</button><button class="btn sec" id="s2Off">Retirer la liaison</button></div>`
       : `<label class="f">Indicatif SERVICE 2.0</label><input id="s2Id" placeholder="ex. A29" autocapitalize="characters" autocomplete="off">
         <label class="f">Code service</label><input id="s2Code" type="password" inputmode="numeric" autocomplete="off">
         <p class="hint">Un gradé doit ensuite te montrer le QR code d'accès (SERVICE 2.0 › Réglages › Accès aux données).</p>
-        <div class="row2"><button class="btn" id="s2Ok">📷 Relier (scanner le QR)</button><span></span></div>`}`;
+        <div class="row2"><button class="btn" id="s2Ok">Relier (scanner le QR)</button><span></span></div>`}`;
     el.querySelector('#s2Ok')?.addEventListener('click', async ()=>{
       const id = (el.querySelector('#s2Id').value || '').trim().toUpperCase().replace(/[\s-]+/g,'').replace(/^([A-Z]+)0+(\d)/,'$1$2'), code = el.querySelector('#s2Code').value;
       if (!id || !code) return toast('Indicatif et code service nécessaires');
@@ -274,7 +274,7 @@ try {
       const code = el.querySelector('#s2Re').value; if (!code) return toast('Code service nécessaire');
       try { await window.cifS2Upgrade(code); await refresh(true); paintSec(); toast('Accès SERVICE 2.0 activé'); } catch (e) { toast(e.message); }
     });
-    el.querySelector('#s2Now')?.addEventListener('click', async ()=>{ await refresh(true); toast(LINK?.last?.err ? '⚠ ' + LINK.last.err : 'Planning relu'); });
+    el.querySelector('#s2Now')?.addEventListener('click', async ()=>{ await refresh(true); toast(LINK?.last?.err ? '' + LINK.last.err : 'Planning relu'); });
     el.querySelector('#s2Off')?.addEventListener('click', async ()=>{ LINK = null; await save(); paintSec(); paint(); toast('Liaison retirée'); });
   }
   document.getElementById('btnSettings')?.addEventListener('click', ()=>setTimeout(paintSec, 20));

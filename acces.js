@@ -8,7 +8,7 @@ try {
    Toucher le champ du code ouvre le clavier ; seul le bouton « Face ID » lance la biométrie.
    À l'ouverture, l'appli lançait Face ID avant le chargement de ce module : la clé biométrique
    est donc rangée sous un autre nom (« bioX »), que le démarrage ne voit pas. Ce module traduit
-   « bio » ↔ « bioX » pour le reste de l'appli (activation, désactivation, déverrouillage). */
+   « bio » ↔︎ « bioX » pour le reste de l'appli (activation, désactivation, déverrouillage). */
 (()=>{
   const _bio = bioUnlock;
   bioUnlock = function(auto){ if (auto) return Promise.resolve(); return _bio(auto); };
@@ -75,14 +75,14 @@ try {
   /* Doublon sur la liste des fiches, en bas à gauche face au bouton + */
   $('#fab').insertAdjacentHTML('afterend', `<button id="interFab" type="button" aria-label="Intervention : appel du PC"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M7 18v-6a5 5 0 0 1 10 0v6"/><path d="M5 18h14v3H5z"/><path d="M12 2v2M4.2 5.2l1.4 1.4M19.8 5.2l-1.4 1.4M2 12h2M20 12h2"/></svg>INTER</button>`);
   /* Écran du code : bouton visible au déverrouillage (pas à la création du code), rappel des appels figés */
-  const lockInfo = () => { const el = $('#ivLock'); el.textContent = INTERV.length ? `🚨 Appel${INTERV.length>1?'s':''} PC : ${INTERV.map(x=>hm(x.at) + (x.nature ? ` (${x.nature})` : '')).join(', ')}` : ''; el.classList.toggle('hidden', !INTERV.length || lockMode !== 'unlock'); };
+  const lockInfo = () => { const el = $('#ivLock'); el.textContent = INTERV.length ? `Appel${INTERV.length>1?'s':''} PC : ${INTERV.map(x=>hm(x.at) + (x.nature ? ` (${x.nature})` : '')).join(', ')}` : ''; el.classList.toggle('hidden', !INTERV.length || lockMode !== 'unlock'); };
   $('#interBtn').classList.toggle('hidden', lockMode === 'setup');
   { const _sl = showLock; showLock = function(setup){ const r = _sl(setup); $('#interBtn').classList.toggle('hidden', !!setup); lockInfo(); return r; }; }
 
   const banner = () => INTERV.map(s=>{
     const mins = Math.max(0, Math.round((Date.now() - s.ts)/6e4));
     const ago = mins < 1 ? 'à l\'instant' : mins < 60 ? `il y a ${mins} min` : mins < 1440 ? `il y a ${Math.round(mins/60)} h` : `le ${fmtD(s.ts)}`;
-    return `<div class="ivBan" data-iv="${s.id}"><span style="font-size:20px">🚨</span>
+    return `<div class="ivBan" data-iv="${s.id}">
       <button type="button" class="ivOpen"><b>${s.nature ? esc(s.nature) : 'Intervention'} — appel PC à ${hm(s.at)}</b><br><small>${esc(fmtDT(s.at))} · ${ago} · ouvrir la fiche</small></button>
       ${s.nature ? '' : '<button type="button" class="ivNatB">＋ Nature</button>'}<button type="button" class="ivDrop">Annuler</button></div>`;
   }).join('');
@@ -109,7 +109,7 @@ try {
     <div class="natb"><button type="button" class="no">Plus tard</button><button type="button" class="ok">Enregistrer</button></div></div></div>`);
   let natFor = null;
   function askNature(s){
-    natFor = s; $('#ivNat h3').textContent = `🚨 Appel PC : ${hm(s.at)}`;
+    natFor = s; $('#ivNat h3').textContent = `Appel PC : ${hm(s.at)}`;
     const i = $('#ivNatIn'); i.value = s.nature || ''; $('#ivNat').classList.remove('hidden'); i.focus();
   }
   async function natDone(ok){
@@ -150,7 +150,7 @@ try {
 
   /* Formulaire : heure de l'appel du PC (verrouillée) au-dessus de la date et l'heure d'ouverture de la fiche */
   const dhLabel = $('label[for=f_dateHeure]');
-  dhLabel.insertAdjacentHTML('beforebegin', `<div id="ivAppel" class="hidden"><label class="f" for="f_appelPC" style="color:#ff8a80">🚨 Appel du PC</label><div style="display:flex;gap:8px;align-items:center"><input id="f_appelPC" type="datetime-local" readonly style="flex:1;border-color:#8a1f1f"><button type="button" id="intUnlock" style="border:0;background:none;color:#7fb3ff;font-size:14px;text-decoration:underline;padding:6px 0">Modifier</button></div></div>`);
+  dhLabel.insertAdjacentHTML('beforebegin', `<div id="ivAppel" class="hidden"><label class="f" for="f_appelPC" style="color:#ff8a80">Appel du PC</label><div style="display:flex;gap:8px;align-items:center"><input id="f_appelPC" type="datetime-local" readonly style="flex:1;border-color:#8a1f1f"><button type="button" id="intUnlock" style="border:0;background:none;color:#7fb3ff;font-size:14px;text-decoration:underline;padding:6px 0">Modifier</button></div></div>`);
   $('#f_dateHeure').insertAdjacentHTML('afterend', '<div id="intHint" class="hidden"></div>');
   $('#f_appelPC').addEventListener('input', e=>{ if (EDIT?.f && e.target.value) { EDIT.f.appelPC = e.target.value; draftSoon(); } });
   $('#intUnlock').addEventListener('click', ()=>{ const i = $('#f_appelPC'); i.readOnly = false; $('#intUnlock').classList.add('hidden'); i.focus(); });
@@ -188,11 +188,11 @@ try {
   /* Fiche ouverte et liste : heure de l'appel du PC en plus de l'heure de la fiche */
   { const _od = openDetail; openDetail = async function(f){ await _od(f); if (DETAIL !== f.id || !f.appelPC) return;
     const clock = [...$('#detBody').querySelectorAll('.hero .chip')].find(c=>c.querySelector('svg') && c.textContent.trim() === fmtDT(f.dateHeure));
-    const html = `<span class="chip" style="color:#ff8a80;border:1px solid #8a1f1f">🚨 Appel PC ${esc(fmtDT(f.appelPC))}</span>`;
+    const html = `<span class="chip" style="color:#ff8a80;border:1px solid #8a1f1f">Appel PC ${esc(fmtDT(f.appelPC))}</span>`;
     clock ? clock.insertAdjacentHTML('beforebegin', html) : $('#detBody .hero .chips2')?.insertAdjacentHTML('afterbegin', html);
   }; }
   { const _r2 = render; render = function(){ _r2();
-    document.querySelectorAll('#list .card[data-id]').forEach(c=>{ const f = FICHES.find(x=>x.id === c.dataset.id); if (f?.appelPC && f.appelPC !== f.dateHeure) (c.querySelector('.sub') || c.querySelector('.r1'))?.insertAdjacentHTML('afterend', `<div class="note" style="color:#ff8a80">🚨 Appel PC à ${esc(hm(f.appelPC))} · fiche ouverte à ${esc(hm(f.dateHeure||''))}</div>`); });
+    document.querySelectorAll('#list .card[data-id]').forEach(c=>{ const f = FICHES.find(x=>x.id === c.dataset.id); if (f?.appelPC && f.appelPC !== f.dateHeure) (c.querySelector('.sub') || c.querySelector('.r1'))?.insertAdjacentHTML('afterend', `<div class="note" style="color:#ff8a80">Appel PC à ${esc(hm(f.appelPC))} · fiche ouverte à ${esc(hm(f.dateHeure||''))}</div>`); });
   }; }
 
   load().then(()=>{ lockInfo(); if (KEY && !EDIT) render(); });
@@ -374,7 +374,7 @@ try {
   $('#accGrid').insertAdjacentHTML('beforeend', `<label class="switch vif"><input type="checkbox" id="f_vif"><span class="sw"></span><span class="swl">VIF</span></label>`);
   const grp = ([k, l, opts, one, dep]) => `<div class="ig" data-ig="${k}"${dep ? ` data-dep="${dep}"` : ''}><b>${esc(l)}${one ? '' : ' <small style="font-weight:400">(plusieurs choix possibles)</small>'}</b><div class="ich" data-g="${k}">${opts.map(o=>`<button type="button" data-o="${esc(o)}">${esc(o)}</button>`).join('')}</div></div>`;
   const txt = ([k, l, , ph]) => `<div class="vt" data-vt="${k}"><label class="f" for="vif_${k}">${esc(l)}</label><input id="vif_${k}" data-vk="${k}" autocomplete="off" autocorrect="off" placeholder="${esc(ph)}"></div>`;
-  const body = G.map(g=>grp(g) + T.filter(t=>t[2] === g[0]).map(txt).join('') + (g[0] === 'sei' ? '<div id="vifNote" class="hidden">⚠ Mémento : pas de dépistage d\'alcool lors de violences sans instruction de l\'OPJ.</div>' : '')).join('');
+  const body = G.map(g=>grp(g) + T.filter(t=>t[2] === g[0]).map(txt).join('') + (g[0] === 'sei' ? '<div id="vifNote" class="hidden">Mémento : pas de dépistage d\'alcool lors de violences sans instruction de l\'OPJ.</div>' : '')).join('');
   const anchor = $('#ipmBlock') || $('#atBlock');
   anchor.insertAdjacentHTML('afterend', `<div id="vifBlock" class="accblock hidden">
     <div class="sect" style="margin-top:6px">Violences intrafamiliales</div>

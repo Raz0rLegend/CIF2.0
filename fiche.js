@@ -71,8 +71,8 @@ try {
   if (antSw) { antSw.style.margin = '0'; antSw.style.minHeight = '40px'; const t = antSw.querySelector('.swl'); if (t) t.textContent = 'Antécédents'; }
   row([{n:[lab('f_resultat'), resBox], w:1.15}, {n:[antSw], w:1}]);
   const sexLbl = [...document.querySelectorAll('#form label.f')].find(l=>/^Sexe/.test(l.textContent.trim()));
-  /* Nom | Sexe (♂ M / ♀ F), puis Prénom | Date de naissance : deux colonnes alignées */
-  /* symboles ♂ / ♀ dessinés (alignés sur la lettre, quelle que soit la police de l'iPhone) */
+  /* Nom | Sexe (♂︎ M / ♀︎ F), puis Prénom | Date de naissance : deux colonnes alignées */
+  /* symboles ♂︎ / ♀︎ dessinés (alignés sur la lettre, quelle que soit la police de l'iPhone) */
   const SX_M = '<svg class="sxi" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><circle cx="10" cy="14" r="6"/><path d="M14.5 9.5 20 4M15 4h5v5"/></svg>';
   const SX_F = '<svg class="sxi" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><circle cx="12" cy="9" r="6"/><path d="M12 15v7M8.5 19h7"/></svg>';
   document.querySelectorAll('#sexeSeg [data-sx]').forEach(b=>{ b.innerHTML = b.dataset.sx === 'H' ? `${SX_M}<span>M</span>` : `${SX_F}<span>F</span>`; b.title = b.dataset.sx === 'H' ? 'Masculin' : 'Féminin'; });
