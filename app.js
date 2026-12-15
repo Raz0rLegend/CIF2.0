@@ -2084,7 +2084,7 @@ document.head.insertAdjacentHTML('beforeend', `<style>
 #diffList .drow button svg{width:22px;height:22px}
 </style>`);
 function diffAlertHTML(list){
-  return list.map(({d, full})=>`<div class="dalert${full?'':' part'}">${d.photo ? `<img data-dph="${d.photo}" alt="">` : '<span class="noph">'+PERSON_SVG+'</span>'}<span>${full ? '<b>PERSONNE RECHERCHÉE</b>' : '<b>NOM DIFFUSÉ</b> — vérifier l\'identité'}<br>${esc(diffName(d))}${d.dn ? ` · né(e) le ${esc(d.dn)}` : ''}</span></div>`).join('');
+  return list.map(({d, full})=>`<div class="dalert${full?'':' part'}">${d.photo ? `<img data-dph="${d.photo}" alt="">` : ''}<span>${full ? '<b>PERSONNE RECHERCHÉE</b>' : '<b>NOM DIFFUSÉ</b> — vérifier l\'identité'}<br>${esc(diffName(d))}${d.dn ? ` · né(e) le ${esc(d.dn)}` : ''}</span></div>`).join('');
 }
 function diffLoadImgs(root){ root.querySelectorAll('img[data-dph]').forEach(async img=>{ img.src = await photoURL(img.dataset.dph); }); }
 /* Formulaire : alerte sous le nom */
@@ -2128,7 +2128,7 @@ function diffAlertShow(){
   const h = [...document.querySelectorAll('#settings h3')].find(x=>x.textContent==='Outils');
   h?.insertAdjacentHTML('afterend', `<button class="btn sec" id="t_diff" style="display:flex;align-items:center;justify-content:center;gap:10px;margin-bottom:8px"><span style="display:inline-block;width:12px;height:12px;border-radius:50%;background:#e01b1b"></span>Diffusion (personnes recherchées)</button>`);
   let editId = null, photo = null, photoNew = false;
-  const prev = async () => { $('#d_prev').innerHTML = photo ? `<img src="${await photoURL(photo)}" alt="" style="width:100%;height:100%;object-fit:cover">` : PERSON_SVG; };
+  const prev = async () => { $('#d_prev').style.display = photo ? '' : 'none'; $('#d_prev').innerHTML = photo ? `<img src="${await photoURL(photo)}" alt="" style="width:100%;height:100%;object-fit:cover">` : PERSON_SVG; };
   const dropNew = async () => { if (photo && photoNew) await removePhoto(photo).catch(()=>{}); };
   /* v3.2.0 : destination de l'ajout — liste commune (partagée avec SERVICE 2.0 et tous les CIF) ou ce téléphone seulement */
   let dest = 'com';
@@ -2139,7 +2139,7 @@ function diffAlertShow(){
     const L = [...diffList()].sort((a,b)=>diffName(a).localeCompare(diffName(b), 'fr'));
     $('#diffCount').textContent = `Répertoire (${L.length})`;
     const com = (window.cifShared && window.cifShared().p) || [];
-    $('#diffList').innerHTML = L.length ? L.map(d=>`<div class="drow${d.shared?' com':''}" data-id="${d.id}">${d.photo ? `<img data-dph="${d.photo}" alt="">` : '<span class="noph">'+(window.PERSON_SVG||'')+'</span>'}<div class="dn"><b>${esc((d.nom||'').toUpperCase())}</b> ${esc(d.prenom||'')}<br><small>${d.dn ? 'né(e) le ' + esc(d.dn) : 'date de naissance inconnue'}</small>${d.shared ? `<br><small class="ctag">Liste commune · ${esc(d.by||'?')}${d.motif ? ' · ' + esc(d.motif) : ''}</small>` : com.some(x=>sameP(d, x)) ? '<br><small class="ctag">Ma fiche · aussi dans la liste commune</small>' : '<br><small class="ctag">Seulement sur ce téléphone</small>'}</div>${d.shared ? (window.cifComCanWrite?.() ? `<button type="button" data-da="del" aria-label="Retirer de la liste commune">${ICON.trash}</button>` : '') : `<button type="button" data-da="share" aria-label="Partager la fiche complète">${ICON.share || 'Partager'}</button><button type="button" data-da="edit" aria-label="Modifier">${ICON.edit}</button><button type="button" data-da="del" aria-label="Supprimer">${ICON.trash}</button>`}</div>`).join('') : '<p class="hint" style="color:var(--muted);font-size:14px;margin:10px 0">Aucune personne en diffusion.</p>';
+    $('#diffList').innerHTML = L.length ? L.map(d=>`<div class="drow${d.shared?' com':''}" data-id="${d.id}">${d.photo ? `<img data-dph="${d.photo}" alt="">` : ''}<div class="dn"><b>${esc((d.nom||'').toUpperCase())}</b> ${esc(d.prenom||'')}<br><small>${d.dn ? 'né(e) le ' + esc(d.dn) : 'date de naissance inconnue'}</small>${d.shared ? `<br><small class="ctag">Liste commune · ${esc(d.by||'?')}${d.motif ? ' · ' + esc(d.motif) : ''}</small>` : com.some(x=>sameP(d, x)) ? '<br><small class="ctag">Ma fiche · aussi dans la liste commune</small>' : '<br><small class="ctag">Seulement sur ce téléphone</small>'}</div>${d.shared ? (window.cifComCanWrite?.() ? `<button type="button" data-da="del" aria-label="Retirer de la liste commune">${ICON.trash}</button>` : '') : `<button type="button" data-da="share" aria-label="Partager la fiche complète">${ICON.share || 'Partager'}</button><button type="button" data-da="edit" aria-label="Modifier">${ICON.edit}</button><button type="button" data-da="del" aria-label="Supprimer">${ICON.trash}</button>`}</div>`).join('') : '<p class="hint" style="color:var(--muted);font-size:14px;margin:10px 0">Aucune personne en diffusion.</p>';
     diffLoadImgs($('#diffList'));
   }
   (window.cifDiffLists ||= []).push(()=>{ if (!sh.classList.contains('hidden')) list(); });
