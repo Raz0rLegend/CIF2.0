@@ -8,7 +8,8 @@
    • « Partager la fiche complète » (📤 sur une fiche) : un fichier chiffré avec le code service, photo comprise, à envoyer
      par AirDrop, Teams, mail… Le collègue l'ouvre avec « Importer une fiche reçue » : la photo va d'un téléphone à l'autre
      sans passer par GitHub. Sans le code service, le fichier est illisible.
-   • « Verser ma liste » : le même fichier, sans les photos, pour l'importer dans SERVICE 2.0 (Diffusions › Importer). */
+   • « Verser ma liste » : le même fichier, photos réduites (240 × 300), pour l'importer dans SERVICE 2.0 (Diffusions › Importer).
+   • v3.1.1 : les photos de la liste commune (fichiers chiffrés à part dans SERVICE 2.0) sont téléchargées une fois et gardées chiffrées. */
 try {
 (()=>{
   const sh = document.getElementById('diffusion'); if (!sh) return;
@@ -43,11 +44,37 @@ html.jour #comBox{background:rgba(0,0,0,.03)} html.jour #comBox .cb button{backg
     const st = !linked() ? '🌐 <b>Liste commune</b> : relie CIF à SERVICE 2.0 (menu › SERVICE 2.0) pour la recevoir.'
       : S.ts ? `🌐 <b>Liste commune</b> : ${S.p.length} personne${S.p.length > 1 ? 's' : ''} · ${S.v.length} véhicule${S.v.length > 1 ? 's' : ''} · à jour ${dayFR(S.ts)}`
       : '🌐 <b>Liste commune</b> : en cours de téléchargement…';
-    box.innerHTML = `<div class="st">${st}<br>Ajouts et retraits de la liste commune : dans SERVICE 2.0. Tes fiches 📱 restent sur ce téléphone, photos comprises.</div>
+    box.innerHTML = `<div class="st">${st}<br>Ajouts et retraits de la liste commune : dans SERVICE 2.0. Tes fiches 📱 restent sur ce téléphone, photos comprises ; les photos 🌐 sont gardées chiffrées ici.</div>
       <div class="cb"><button type="button" data-cm="open">🌐 Gérer la liste commune</button><button type="button" data-cm="imp">📥 Importer une fiche reçue</button>
-      <button type="button" data-cm="pour" class="wide">📤 Verser ma liste dans la liste commune (sans photo)</button></div>`;
+      <button type="button" data-cm="pour" class="wide">📤 Verser ma liste dans la liste commune</button></div>`;
   }
-  window.cifDiffChanged = () => { paint(); (window.cifDiffLists || []).forEach(f => { try { f(); } catch {} }); try { if (typeof KEY !== 'undefined' && KEY) render(); } catch {} };
+  /* v3.1.1 : photos de la liste commune, téléchargées une seule fois puis gardées chiffrées avec les autres photos du téléphone
+     (LEARN.comPh : identifiant SERVICE → photo locale). Une photo retirée de la liste commune est effacée du téléphone. */
+  let phBusy = false;
+  async function syncPhotos(){
+    if (phBusy || typeof KEY === 'undefined' || !KEY || !window.cifS2Photo) return;
+    phBusy = true;
+    try {
+      const S = window.cifShared(), want = new Set(S.p.map(x => x.ph).filter(Boolean)), map = LEARN.comPh ||= {}; let ch = false;
+      for (const id of Object.keys(map)) if (!want.has(id) && S.ts) { await removePhoto(map[id]).catch(()=>{}); delete map[id]; ch = true; }
+      for (const id of want) {
+        if (map[id]) continue;
+        let b = null; try { b = await window.cifS2Photo(id); } catch {}
+        if (!b) continue;
+        map[id] = await savePhoto(new Blob([b], {type:'image/jpeg'})); ch = true;
+      }
+      if (ch) { await saveLearn().catch(()=>{}); (window.cifDiffLists || []).forEach(f => { try { f(); } catch {} }); }
+    } finally { phBusy = false; }
+  }
+  // photo réduite (240 × 300, JPEG) pour verser dans la liste commune
+  const shrink = buf => new Promise(res => {
+    const u = URL.createObjectURL(new Blob([buf], {type:'image/jpeg'})), im = new Image();
+    im.onload = () => { const W = 240, H = 300, r = Math.max(W / im.naturalWidth, H / im.naturalHeight), w = im.naturalWidth * r, h = im.naturalHeight * r;
+      const cv = document.createElement('canvas'); cv.width = W; cv.height = H; const g = cv.getContext('2d'); g.fillStyle = '#000'; g.fillRect(0, 0, W, H);
+      g.drawImage(im, (W - w) / 2, (H - h) / 2, w, h); URL.revokeObjectURL(u); res(cv.toDataURL('image/jpeg', 0.6).split(',')[1]); };
+    im.onerror = () => { URL.revokeObjectURL(u); res(null); }; im.src = u;
+  });
+  window.cifDiffChanged = () => { paint(); syncPhotos(); (window.cifDiffLists || []).forEach(f => { try { f(); } catch {} }); try { if (typeof KEY !== 'undefined' && KEY) render(); } catch {} };
 
   // clé capable de chiffrer : une liaison faite avant la v3.1.0 demande le code service une fois
   async function ensureEnc(){
@@ -86,11 +113,14 @@ html.jour #comBox{background:rgba(0,0,0,.03)} html.jour #comBox .cb button{backg
     if (a === 'imp') { if (!linked()) return toast('Relie d\'abord CIF à SERVICE 2.0 (menu › SERVICE 2.0)'); document.getElementById('comFile').click(); return; }
     if (a === 'pour') {
       const S = window.cifShared();
-      const p = (LEARN.diff || []).filter(d => d.nom && d.prenom && !S.p.some(x => sameP(d, x))).map(d => ({nom:d.nom, prenom:d.prenom, dn:d.dn||''}));
+      const P0 = (LEARN.diff || []).filter(d => d.nom && d.prenom && !S.p.some(x => sameP(d, x)));
       const v = (LEARN.diffVeh || []).filter(d => pk(d.plaque).length >= 3 && !S.v.some(x => pk(x.plaque) === pk(d.plaque))).map(d => ({type:d.type||'VL', plaque:d.plaque, pays:d.pays||'F', desc:d.desc||'', motif:d.motif||'', le:d.le||''}));
-      if (!p.length && !v.length) return toast('Tout ta liste figure déjà dans la liste commune');
-      if (!await ask(`Créer le fichier chiffré (${p.length} personne${p.length > 1 ? 's' : ''}, ${v.length} véhicule${v.length > 1 ? 's' : ''}, sans photo) à importer dans SERVICE 2.0 › Diffusions de recherche ?`, 'Créer', false)) return;
+      if (!P0.length && !v.length) return toast('Tout ta liste figure déjà dans la liste commune');
+      const nph = P0.filter(d => d.photo).length;
+      if (!await ask(`Créer le fichier chiffré (${P0.length} personne${P0.length > 1 ? 's' : ''}${nph ? ` dont ${nph} avec photo réduite` : ''}, ${v.length} véhicule${v.length > 1 ? 's' : ''}) à importer dans SERVICE 2.0 › Diffusions de recherche ?`, 'Créer', false)) return;
       if (!await ensureEnc()) return;
+      const p = [];
+      for (const d of P0) { const x = {nom:d.nom, prenom:d.prenom, dn:d.dn||''}; if (d.photo) { try { const b = await photoBuf(d.photo); if (b) x.photo = await shrink(b); } catch {} } if (!x.photo) delete x.photo; p.push(x); }
       const doc = await window.cifS2Enc({kind:'cif-diffusion', v:1, at:Date.now(), by:window.cifS2Id(), p, v});
       await shareFile(doc, 'Diffusions CIF vers SERVICE.json', 'Diffusions à verser (chiffré)');
       toast('Ouvre SERVICE 2.0 › Diffusions de recherche › Importer');
