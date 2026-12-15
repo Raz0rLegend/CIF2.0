@@ -476,7 +476,7 @@ html.jour #svcEd .mty button.on{background:#0d0d0d;color:#eee;border-color:#0d0d
       document.getElementById('cfAdd').onclick = async ()=>{
         const d = document.getElementById('cfD').value, f = document.getElementById('cfF').value;
         if (!d || !f) return toast('Heure de début et heure de fin de la mission Costa / Fairmont');
-        SVC.items.push({d, f, t:CF}); svcTouch(); await svcSave(); renderSvcEd(); toast(`${CF} ajoutée : ${hm(d)} – ${hm(f)}`);
+        { const it = {d, f, t:CF}; svcStamp(it, Date.now()); SVC.items.push(it); } svcTouch(); await svcSave(); renderSvcEd(); toast(`${CF} ajoutée : ${hm(d)} – ${hm(f)}`);
       };
     };
   }
