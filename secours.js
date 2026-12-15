@@ -47,6 +47,8 @@ try {
     const c1 = document.createElement('div'), c2 = document.createElement('div'); c1.className = c2.className = 'cc';
     c1.append(sw); c2.innerHTML = '<label class="switch" style="margin:0"><input type="checkbox" id="f_requerant"><span class="sw"></span><span class="swl">Requérant</span></label>';
     row.append(c1, c2);
+    /* v3.1.3 : bouton S.D.S au bout de la ligne Secours / Requérant */
+    const sd = $s('f_sds'); if (sd) { const c3 = document.createElement('div'); c3.style.cssText = 'flex:0 0 64px;display:flex'; c3.append(sd); row.append(c3); }
     $s('f_requerant').addEventListener('change', ()=>draftSoon()); }
   const REQ = f => f.sexe === 'F' ? 'Requérante' : 'Requérant';
   const REQ_B = f => `<span class="badge" style="background:#6b4ea8;color:#fff">${REQ(f).toUpperCase()}</span>`;

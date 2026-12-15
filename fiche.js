@@ -40,7 +40,7 @@ try {
 #form .cr .cc.sx>label.f{overflow:visible}
 #form .cr .seg{min-height:40px}
 #form #mrzBtn{flex:0 0 40px!important;height:40px!important;width:40px}
-#form #f_verif{height:40px;min-height:40px}
+#form #f_verif,#form #f_sds{height:40px;min-height:40px}
 #form #motifChips{gap:6px!important}
 #form #motifChips button{padding:5px 10px!important;font-size:13.5px!important}
 #form .veh .chips span{padding:5px 11px}
