@@ -15,7 +15,7 @@ try {
   async function decrypt(doc){
     if (!doc) return null;
     if (!doc.enc) return doc;
-    const key = window.cifS2Key?.(); if (!key) { const e = new Error('nokey'); e.code = 'NOKEY'; throw e; }
+    const key = window.cifS2Key?.(doc.v === 2 ? 2 : 1); if (!key) { const e = new Error('nokey'); e.code = 'NOKEY'; throw e; }
     let buf;
     try { buf = await crypto.subtle.decrypt({name:'AES-GCM', iv:b2u(doc.iv)}, key, b2u([].concat(doc.ct).join(''))); }
     catch { const e = new Error('badkey'); e.code = 'BADKEY'; throw e; }

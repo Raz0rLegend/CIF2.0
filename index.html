@@ -208,7 +208,9 @@
     <h3>Sécurité</h3>
     <label class="f" for="s_lock">Verrouillage automatique en arrière-plan</label>
     <select id="s_lock"><option value="0">Immédiat</option><option value="1">Après 1 minute</option><option value="5">Après 5 minutes</option><option value="15">Après 15 minutes</option></select>
-    <label class="f">Changer le code</label>
+    <label class="f" for="s_wipe">Après 10 codes faux</label>
+    <select id="s_wipe"><option value="10">Effacer toutes les fiches et photos</option><option value="0">Ne rien effacer (blocage seulement)</option></select>
+    <label class="f">Changer le code (6 chiffres minimum, tous les 2 mois)</label>
     <input id="c_old" type="password" inputmode="numeric" placeholder="Code actuel" autocomplete="off">
     <div style="height:8px"></div>
     <input id="c_new" type="password" inputmode="numeric" placeholder="Nouveau code" autocomplete="off">

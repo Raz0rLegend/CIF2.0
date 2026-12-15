@@ -131,7 +131,7 @@ const decJSON = async (key, r) => JSON.parse(td.decode(await decBytes(key, r)));
 
 /* ---------- État ---------- */
 let SEL = null, PIN = null, VFILTER = '';
-let FICHES = [], SETTINGS = {purgeDays:30, lockMinutes:1, groupMin:10, backupDays:5, lastBackup:0, geoMode:'addr'}, TAB='CIF', QUERY='', EDIT=null, lockMode='unlock', hiddenAt=0;
+let FICHES = [], SETTINGS = {purgeDays:30, lockMinutes:1, wipeAfter:10, groupMin:10, backupDays:5, lastBackup:0, geoMode:'addr'}, TAB='CIF', QUERY='', EDIT=null, lockMode='unlock', hiddenAt=0;
 const urlCache = new Map();
 
 async function saveFiche(f){
@@ -164,7 +164,7 @@ async function purge(){
    Le compteur est rangé avec les données de l'appli (fermer l'appli ou redémarrer le téléphone ne le remet pas à zéro ;
    effacer les données du site efface aussi les fiches). Il revient à zéro au premier bon code ou par Face ID.
    Un compteur par code : « pin » (code de l'appli), « svc » (code service de la liaison SERVICE 2.0). */
-const GUARD_STEPS = [60, 300, 900, 3600, 10800], GUARD_FREE = 4;
+const GUARD_STEPS = [60, 300, 900, 3600, 10800], GUARD_FREE = 4, PIN_RE = /^\d{6,}$/, PIN_DAYS = 60;
 const fmtWait = s => s >= 3600 ? `${Math.round(s / 3600)} h` : s >= 60 ? `${Math.ceil(s / 60)} min` : `${s} s`;
 async function guardGet(k){ const all = await dbGet('meta','guard').catch(()=>null) || {}; return {all, g: all[k] || {n:0, until:0}}; }
 async function guardWait(k){ const {g} = await guardGet(k); return g.until > Date.now() ? Math.ceil((g.until - Date.now()) / 1000) : 0; }
@@ -190,7 +190,7 @@ function showLock(setup){
   lockMode = setup ? 'setup' : 'unlock';
   $('#lock').classList.remove('hidden'); $('#app').classList.add('hidden');
   $('#lockTitle').textContent = setup ? 'Créer ton code' : 'Déverrouiller';
-  $('#lockHint').textContent = setup ? "Ce code chiffre toutes les fiches et photos. Sans lui, elles sont irrécupérables." : '';
+  $('#lockHint').textContent = setup ? "6 chiffres minimum, à changer tous les 2 mois. Ce code chiffre toutes les fiches et photos : sans lui, elles sont irrécupérables." : '';
   $('#pin2').classList.toggle('hidden', !setup); $('#forgot').classList.toggle('hidden', setup);
   $('#pin').value = $('#pin2').value = ''; $('#lockErr').textContent = '';
   if (!setup) guardTick();
@@ -214,17 +214,22 @@ $('#lockForm').addEventListener('submit', async e=>{
   const btn = $('#lockBtn'); btn.disabled = true; btn.textContent = '…';
   try {
     if (lockMode === 'setup') {
-      if (pin.length < 4) return err('4 caractères minimum');
+      if (!PIN_RE.test(pin)) return err('6 chiffres minimum');
       if (pin !== $('#pin2').value) return err('Les deux codes ne correspondent pas');
       const salt = crypto.getRandomValues(new Uint8Array(16));
       KEY = await deriveKey(pin, salt);
       const v = await encJSON(KEY, {ok:true});
-      await dbPut('meta', {salt, verifier:{iv:v.iv, data:v.data}}, 'auth');
+      await dbPut('meta', {salt, verifier:{iv:v.iv, data:v.data}, at:Date.now()}, 'auth');
       PIN = pin; await openApp();
       if (await bioAvailable()) setTimeout(async ()=>{ if (KEY && await ask(`Activer ${bioName()} pour ouvrir l'appli sans taper le code ?`, 'Activer', false)) enableBio(); }, 600);
     } else {
       const w = await guardWait('pin'); if (w) { guardTick(); return err(`Trop d'essais : code bloqué encore ${fmtWait(w)}.`); }
-      if (!await unlockWith(pin)) { const m = await guardFail('pin'); err(m); if (/bloqué/.test(m)) setTimeout(guardTick, 1500); return; }
+      if (!await unlockWith(pin)) {
+        let m = await guardFail('pin'); const n = (await guardGet('pin')).g.n, lim = +SETTINGS.wipeAfter || 0;
+        if (lim && n >= lim) { await wipeAll(); await guardOk('pin'); return err(`${lim} codes faux : toutes les fiches et photos de ce téléphone ont été effacées.`); }
+        if (lim && n >= lim - 4) m += ` Effacement des fiches dans ${lim - n} essai${lim - n > 1 ? 's' : ''}.`;
+        err(m); if (/bloqué/.test(m)) setTimeout(guardTick, 1500); return;
+      }
     }
   } catch (ex) { err('Erreur : ' + ex.message); }
   finally { btn.disabled = false; btn.textContent = 'Valider'; }
@@ -234,7 +239,9 @@ async function unlockWith(pin){
   const k = await deriveKey(pin, auth.salt);
   try { await decJSON(k, auth.verifier); } catch { return false; }
   await guardOk('pin');
-  KEY = k; PIN = pin; await openApp(); return true;
+  KEY = k; PIN = pin; await openApp();
+  if (!auth.at || Date.now() - auth.at > PIN_DAYS * 864e5 || !PIN_RE.test(pin)) setTimeout(forceRenew, 300);   // v3.1.5
+  return true;
 }
 async function openApp(){
   FICHES = await Promise.all((await dbAll('fiches')).map(r=>decJSON(KEY, r)));
@@ -889,7 +896,7 @@ $('#bioToggle').onclick = async ()=>{
     <label class="f" for="s_group">Relier les contrôles effectués à moins de</label>
     <select id="s_group"><option value="5">5 minutes d'écart</option><option value="10">10 minutes d'écart</option><option value="15">15 minutes d'écart</option><option value="20">20 minutes d'écart</option><option value="0">Ne pas relier</option></select>`); })();
 $('#btnSettings').onclick = async ()=>{
-  $('#s_purge').value = String(SETTINGS.purgeDays); $('#s_group').value = String(SETTINGS.groupMin); $('#s_backup').value = String(SETTINGS.backupDays); syncBackupInfo(); $('#s_lock').value = String(SETTINGS.lockMinutes);
+  $('#s_purge').value = String(SETTINGS.purgeDays); $('#s_group').value = String(SETTINGS.groupMin); $('#s_backup').value = String(SETTINGS.backupDays); syncBackupInfo(); $('#s_lock').value = String(SETTINGS.lockMinutes); $('#s_wipe').value = String(SETTINGS.wipeAfter ?? 10);
   ['#c_old','#c_new','#c_new2'].forEach(s=>$(s).value='');
   $('#storageInfo').textContent = ''; $('#verTag').textContent = `v${APP_VERSION}`; syncBioUI();
   $('#versionInfo').textContent = `Version installée : ${APP_VERSION}. Tes fiches sont conservées lors des mises à jour.` + ` (écran ${screen.height} · fenêtre ${window.innerHeight})`;
@@ -924,6 +931,7 @@ $('#setBack').onclick = ()=>$('#settings').classList.add('hidden');
 $('#s_purge').onchange = async e=>{ SETTINGS.purgeDays = +e.target.value; await dbPut('meta', SETTINGS, 'settings'); await purge(); render(); };
 $('#s_group').onchange = async e=>{ SETTINGS.groupMin = +e.target.value; await dbPut('meta', SETTINGS, 'settings'); render(); };
 $('#s_lock').onchange = async e=>{ SETTINGS.lockMinutes = +e.target.value; await dbPut('meta', SETTINGS, 'settings'); };
+$('#s_wipe').onchange = async e=>{ SETTINGS.wipeAfter = +e.target.value; await dbPut('meta', SETTINGS, 'settings'); };
 
 $('#c_btn').onclick = async ()=>{
   const o=$('#c_old').value, n=$('#c_new').value, n2=$('#c_new2').value;
@@ -931,8 +939,34 @@ $('#c_btn').onclick = async ()=>{
   { const w = await guardWait('pin'); if (w) return toast(`Trop d'essais : réessaie dans ${fmtWait(w)}`); }
   try { await decJSON(await deriveKey(o, auth.salt), auth.verifier); } catch { return toast((await guardFail('pin')).replace('Code incorrect', 'Code actuel incorrect')); }
   await guardOk('pin');
-  if (n.length < 4) return toast('Nouveau code : 4 caractères minimum');
+  if (!PIN_RE.test(n)) return toast('Nouveau code : 6 chiffres minimum');
   if (n !== n2) return toast('Les nouveaux codes ne correspondent pas');
+  if (n === o) return toast('Le nouveau code doit être différent de l\'ancien');
+  await changeCode(n); ['#c_old','#c_new','#c_new2'].forEach(s=>$(s).value='');
+};
+/* v3.1.5 : code de l'appli à 6 chiffres minimum, renouvelé tous les 2 mois, jamais deux fois le même d'affilée.
+   À l'échéance (ou avec un ancien code plus court), l'appli s'ouvre puis impose un nouveau code avant de continuer. */
+async function forceRenew(){
+  if (!KEY || $('#renewBox')) return;
+  document.body.insertAdjacentHTML('beforeend', `<div id="renewBox" style="position:fixed;inset:0;z-index:2147483000;background:rgba(0,0,0,.88);display:flex;align-items:center;justify-content:center;padding:20px">
+    <form id="renewForm" style="width:100%;max-width:360px;background:var(--card,#1c1c1e);color:inherit;border-radius:16px;padding:20px;border:1px solid #444">
+      <h3 style="margin:0 0 6px">Nouveau code obligatoire</h3>
+      <p style="margin:0 0 14px;font-size:14px;color:var(--muted,#aaa)">Ton code doit être changé tous les 2 mois et compter au moins 6 chiffres. Choisis-en un nouveau, différent de l'actuel.</p>
+      <input id="rn1" type="password" inputmode="numeric" pattern="[0-9]*" autocomplete="new-password" placeholder="Nouveau code (6 chiffres)" style="width:100%;box-sizing:border-box">
+      <div style="height:8px"></div>
+      <input id="rn2" type="password" inputmode="numeric" pattern="[0-9]*" autocomplete="new-password" placeholder="Confirmer" style="width:100%;box-sizing:border-box">
+      <p id="rnErr" style="color:#ff6b6b;min-height:18px;font-size:13px;margin:8px 0"></p>
+      <button type="submit" class="btn" style="width:100%">Changer mon code</button></form></div>`);
+  setTimeout(()=>$('#rn1')?.focus(), 100);
+  $('#renewForm').onsubmit = async e => {
+    e.preventDefault(); const n = $('#rn1').value.trim(), er = m => $('#rnErr').textContent = m;
+    if (!PIN_RE.test(n)) return er('6 chiffres minimum');
+    if (n !== $('#rn2').value.trim()) return er('Les deux codes ne correspondent pas');
+    if (n === PIN) return er('Le nouveau code doit être différent de l\'ancien');
+    er('Rechiffrement en cours…'); await changeCode(n); $('#renewBox')?.remove();
+  };
+}
+async function changeCode(n){
   toast('Rechiffrement en cours…');
   const salt = crypto.getRandomValues(new Uint8Array(16)), nk = await deriveKey(n, salt);
   const v = await encJSON(nk, {ok:true});
@@ -940,11 +974,11 @@ $('#c_btn').onclick = async ()=>{
   for (const f of FICHES) { const r = await encJSON(nk, f); fiches.push({id:f.id, iv:r.iv, data:r.data}); }
   for (const p of await dbAll('photos')) { const r = await encBytes(nk, await decBytes(KEY, p)); photos.push({id:p.id, iv:r.iv, data:r.data}); }
   await writeAll([
-    ['meta', s=>{ s.put({salt, verifier:{iv:v.iv, data:v.data}}, 'auth'); s.put({iv:lr.iv, data:lr.data}, 'learn'); }],
+    ['meta', s=>{ s.put({salt, verifier:{iv:v.iv, data:v.data}, at:Date.now()}, 'auth'); s.put({iv:lr.iv, data:lr.data}, 'learn'); }],
     ['fiches', s=>fiches.forEach(x=>s.put(x))],
     ['photos', s=>photos.forEach(x=>s.put(x))]
   ]);
-  KEY = nk; PIN = n; ['#c_old','#c_new','#c_new2'].forEach(s=>$(s).value='');
+  KEY = nk; PIN = n;
   if (DRAFT) await saveDraft(KEY, DRAFT);
   if (await dbGet('meta','bio')) { await dbDel('meta','bio'); toast('Code modifié — réactive le déverrouillage biométrique'); syncBioUI(); } else toast('Code modifié');
 };
