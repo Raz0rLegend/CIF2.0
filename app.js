@@ -1842,18 +1842,31 @@ document.body.insertAdjacentHTML('beforeend', '<input type="file" id="svcFile" a
 let SVC = {items:[]}, svcUrl = '', svcEditI = -1;   /* svcEditI : mission en cours de modification (-1 : aucune) */
 const hm = t => String(t||'').replace(':','h');
 const nowHM = () => new Date().toTimeString().slice(0,5);
-const isNow = (it, n) => it.d && (!it.f ? n >= it.d : it.f > it.d ? n >= it.d && n < it.f : n >= it.d || n < it.f);
-const svcSorted = () => [...SVC.items].sort((a,b)=>(a.d||'').localeCompare(b.d||''));
+/* v3.3.1 : une mission est UNIQUE (pas quotidienne) : elle est datée à l'ajout (ts = début, te = fin). Une heure déjà passée de plus
+   de 6 h est pour le lendemain (ex. à 23 h, une mission à 5 h). Sans heure de fin : 1 h. Une fois finie, elle disparaît de l'écran du code. */
+const tsAt = (hhmm, ref) => { const [h, m] = String(hhmm || '0:0').split(':').map(Number); const d = new Date(ref); d.setHours(h, m || 0, 0, 0); if (d.getTime() < ref - 6 * 3600e3) d.setDate(d.getDate() + 1); return d.getTime(); };
+function svcStamp(it, ref){
+  if (!it.d) return; it.ts = tsAt(it.d, ref);
+  if (it.f) { const e = new Date(it.ts); const [h, m] = it.f.split(':').map(Number); e.setHours(h, m || 0, 0, 0); if (e.getTime() <= it.ts) e.setDate(e.getDate() + 1); it.te = e.getTime(); }
+  else it.te = it.ts + 3600e3;
+}
+const isNow = it => !!it.ts && Date.now() >= it.ts && Date.now() < it.te;
+const svcDone = it => !!it.te && Date.now() >= it.te;
+const svcSorted = () => [...SVC.items].sort((a,b)=>(a.ts||0) - (b.ts||0) || (a.d||'').localeCompare(b.d||''));
 /* v3.1.2 : prochaine mission = celle qui commence le plus tôt dans les 12 h à venir (passe minuit pour le service de nuit) */
 const hmMin = t => { const [h, m] = String(t||'').split(':').map(Number); return h * 60 + (m || 0); };
-function svcNext(items, cur, n){
-  let best = null, bd = 1e9;
-  for (const it of items) { if (it === cur || !it.d) continue; const d = (hmMin(it.d) - hmMin(n) + 1440) % 1440; if (d > 0 && d <= 720 && d < bd) { best = it; bd = d; } }
+function svcNext(items, cur){
+  let best = null, bd = 1e9; const now = Date.now();
+  for (const it of items) { if (it === cur || !it.ts) continue; const d = Math.ceil((it.ts - now) / 60e3); if (d > 0 && d <= 720 && d < bd) { best = it; bd = d; } }
   return best ? {it: best, min: bd} : null;
 }
 const inTxt = m => m < 60 ? `dans ${m} min` : `dans ${Math.floor(m / 60)} h${m % 60 ? ' ' + String(m % 60).padStart(2, '0') : ''}`;
 const svcLine = it => `${esc(hm(it.d))}${it.f ? ' – ' + esc(hm(it.f)) : ''} : ${esc(it.t)}`;
-async function svcLoad(){ SVC = await dbGet('meta','svc').catch(()=>null) || {items:[]}; SVC.items ||= []; svcSetUrl(); }
+async function svcLoad(){ SVC = await dbGet('meta','svc').catch(()=>null) || {items:[]}; SVC.items ||= []; svcSetUrl();
+  /* anciennes missions sans date : datées par rapport au début du service ; finies depuis plus de 12 h : retirées */
+  let ch = false; SVC.items.forEach(it => { if (it.d && !it.ts) { svcStamp(it, SVC.start || Date.now()); ch = true; } });
+  const keep = SVC.items.filter(it => !it.te || Date.now() - it.te < 12 * 3600e3); if (keep.length !== SVC.items.length) { SVC.items = keep; ch = true; }
+  if (ch) await svcSave(); }
 function svcSetUrl(){ if (svcUrl) URL.revokeObjectURL(svcUrl); svcUrl = SVC.photo ? URL.createObjectURL(new Blob([SVC.photo], {type:'image/jpeg'})) : ''; }
 async function svcSave(){ await dbPut('meta', SVC, 'svc').catch(()=>{}); }
 const svcTouch = () => { if (!SVC.start) SVC.start = Date.now(); };
@@ -1866,12 +1879,10 @@ function svcExpired(){
 async function svcReset(){ SVC = {items:[], type:SVC.type}; svcSetUrl(); await svcSave(); }
 async function renderLockSvc(){
   if (svcExpired()) await svcReset();
-  const el = $('#lsvc'), n = nowHM(), items = svcSorted(), cur = items.find(it=>isNow(it, n));
-  /* Au plus 3 missions affichées : la mission en cours et les suivantes en priorité */
-  const nx = svcNext(items, cur, n);
-  const ci = cur ? items.indexOf(cur) : nx ? items.indexOf(nx.it) : items.findIndex(it=>(it.d||'') > n), start = Math.max(0, Math.min(ci < 0 ? items.length - 3 : ci, items.length - 3));
-  let shown = items.slice(start, start + 3);
-  if (nx && !shown.includes(nx.it)) shown = (cur ? [cur] : []).concat(nx.it, items.filter(x => x !== cur && x !== nx.it && (hmMin(x.d) - hmMin(nx.it.d) + 1440) % 1440 < 720)).slice(0, 3);
+  const el = $('#lsvc'), items = svcSorted().filter(it => !svcDone(it)), cur = items.find(it=>isNow(it));
+  /* Au plus 3 missions affichées : la mission en cours puis les suivantes (les missions finies ne s'affichent plus) */
+  const nx = svcNext(items, cur);
+  const shown = (cur ? [cur] : []).concat(items.filter(x => x !== cur)).slice(0, 3);
   const lbl = SVC.type === 'SN' ? 'DPU / SN' : SVC.type === 'SPG' ? 'DPU / SPG' : 'Missions du jour';
   el.innerHTML = `<button type="button" class="sq" data-ls="photo">${svcUrl ? `<img src="${svcUrl}" alt="Service du jour">` : 'Service<br>du jour'}</button>
     <div class="ms"><div class="mh"><span>${lbl}</span><button type="button" data-ls="edit">✎ Modifier</button></div>
@@ -1879,14 +1890,14 @@ async function renderLockSvc(){
   $('#lock').classList.add('svcOn');
 }
 function renderSvcEd(){
-  const n = nowHM(), items = svcSorted();
+  const items = svcSorted();
   $('#svcEd').innerHTML = `<div style="display:flex;align-items:center;justify-content:space-between"><h3>Service du jour</h3><button type="button" class="btn" data-se="close" style="width:auto;padding:8px 16px">Terminé</button></div>
     <div class="seg"><button type="button" data-se="type" data-t="SPG" class="${SVC.type==='SPG'?'on':''}">DPU / SPG<br><small>effacé à minuit</small></button><button type="button" data-se="type" data-t="SN" class="${SVC.type==='SN'?'on':''}">DPU / SN<br><small>effacé à midi</small></button></div>
     <div class="sect">Feuille de service</div>
     ${svcUrl ? `<img src="${svcUrl}" alt="" data-se="view" style="display:block;width:100%;max-height:260px;object-fit:contain;margin-top:8px;border-radius:10px;background:#000">` : ''}
     <div class="btns"><button type="button" data-se="photo">${svcUrl ? 'Changer la photo' : 'Prendre la feuille en photo'}</button>${svcUrl ? '<button type="button" data-se="rmphoto">Retirer</button>' : ''}</div>
     <div class="sect">Missions</div>
-    ${items.map(it=>{ const i = SVC.items.indexOf(it); return `<div class="row${i===svcEditI?' editing':''}"${isNow(it, n)&&i!==svcEditI?' style="background:#f2f2f2;color:#111"':''}><span data-se="edit" data-i="${i}"><b>${esc(hm(it.d))}${it.f ? ' – ' + esc(hm(it.f)) : ''}</b> : ${esc(it.t)}</span><button type="button" data-se="edit" data-i="${i}" aria-label="Modifier">✎</button><button type="button" data-se="del" data-i="${i}" aria-label="Supprimer">✕</button></div>`; }).join('')}
+    ${items.map(it=>{ const i = SVC.items.indexOf(it); return `<div class="row${i===svcEditI?' editing':''}"${isNow(it)&&i!==svcEditI?' style="background:#f2f2f2;color:#111"':svcDone(it)?' style="opacity:.45"':''}><span data-se="edit" data-i="${i}"><b>${esc(hm(it.d))}${it.f ? ' – ' + esc(hm(it.f)) : ''}</b> : ${esc(it.t)}</span><button type="button" data-se="edit" data-i="${i}" aria-label="Modifier">✎</button><button type="button" data-se="del" data-i="${i}" aria-label="Supprimer">✕</button></div>`; }).join('')}
     ${items.length ? '<div class="hint" style="margin-top:6px;font-size:12px;color:var(--muted)">Touche une mission (ou ✎) pour changer ses heures ou son texte.</div>' : ''}
     <div class="add"><input type="time" id="svcD" aria-label="Heure de début"><input type="time" id="svcF" aria-label="Heure de fin"><input id="svcT" placeholder="Mission (ex. ronde secteur X)" autocomplete="off"></div>
     <div class="btns">${svcEditI >= 0 ? '<button type="button" data-se="editno">Annuler</button><button type="button" data-se="add"><b>✓ Enregistrer la modification</b></button>' : '<button type="button" data-se="add"><b>+ Ajouter la mission</b></button>'}</div>
@@ -1920,8 +1931,8 @@ $('#svcEd').addEventListener('click', async e=>{
   if (a === 'add') {
     const d = $('#svcD').value, f = $('#svcF').value, t = $('#svcT').value.trim();
     if (!d || !t) return toast('Indique au moins l\'heure de début et la mission');
-    if (svcEditI >= 0 && SVC.items[svcEditI]) { SVC.items[svcEditI] = {...SVC.items[svcEditI], d, f, t}; svcEditI = -1; await svcSave(); renderSvcEd(); return toast(`Mission modifiée : ${hm(d)}${f ? ' – ' + hm(f) : ''}`); }
-    svcEditI = -1; SVC.items.push({d, f, t}); svcTouch(); await svcSave(); renderSvcEd(); return;
+    if (svcEditI >= 0 && SVC.items[svcEditI]) { const o = SVC.items[svcEditI], nw = {...o, d, f, t}; svcStamp(nw, o.ts || Date.now());   /* même jour que la mission d'origine */ SVC.items[svcEditI] = nw; svcEditI = -1; await svcSave(); renderSvcEd(); return toast(`Mission modifiée : ${hm(d)}${f ? ' – ' + hm(f) : ''}`); }
+    const it = {d, f, t}; svcStamp(it, Date.now()); svcEditI = -1; SVC.items.push(it); svcTouch(); await svcSave(); renderSvcEd(); return;
   }
   if (a === 'reset') { if (!await ask('Effacer la feuille et toutes les missions du service ?', 'Effacer')) return; svcEditI = -1; await svcReset(); renderSvcEd(); }
 });
