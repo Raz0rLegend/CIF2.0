@@ -53,6 +53,11 @@ const DOC_PAYS_TOP = [['FR','France'],['MC','Monaco'],['IT','Italie'],['DE','All
 const DOC_PAYS_ALL = [['ZA','Afrique du Sud'],['AL','Albanie'],['DZ','Algérie'],['AD','Andorre'],['SA','Arabie saoudite'],['AR','Argentine'],['AM','Arménie'],['AU','Australie'],['AT','Autriche'],['AZ','Azerbaïdjan'],['BY','Biélorussie'],['BA','Bosnie-Herzégovine'],['BR','Brésil'],['BG','Bulgarie'],['CM','Cameroun'],['CA','Canada'],['CN','Chine'],['CY','Chypre'],['CO','Colombie'],['CI','Côte d\'Ivoire'],['HR','Croatie'],['DK','Danemark'],['EG','Égypte'],['AE','Émirats arabes unis'],['EE','Estonie'],['US','États-Unis'],['FI','Finlande'],['GE','Géorgie'],['GR','Grèce'],['HU','Hongrie'],['IN','Inde'],['IE','Irlande'],['IS','Islande'],['IL','Israël'],['JP','Japon'],['XK','Kosovo'],['LV','Lettonie'],['LB','Liban'],['LI','Liechtenstein'],['LT','Lituanie'],['MK','Macédoine du Nord'],['ML','Mali'],['MT','Malte'],['MA','Maroc'],['MX','Mexique'],['MD','Moldavie'],['ME','Monténégro'],['NO','Norvège'],['PL','Pologne'],['QA','Qatar'],['RO','Roumanie'],['RU','Russie'],['SM','Saint-Marin'],['SN','Sénégal'],['RS','Serbie'],['SK','Slovaquie'],['SI','Slovénie'],['SE','Suède'],['CZ','Tchéquie'],['TN','Tunisie'],['TR','Turquie'],['UA','Ukraine'],['VA','Vatican'],['??','Autre / inconnu']];
 const NAT_ISO = [['franc','FR'],['moneg','MC'],['ital','IT'],['allem','DE'],['suisse','CH'],['belg','BE'],['neerland','NL'],['hollan','NL'],['luxemb','LU'],['britann','GB'],['anglais','GB'],['espagn','ES'],['portug','PT'],['maroc','MA'],['alger','DZ'],['tunis','TN'],['roum','RO'],['polon','PL'],['russe','RU'],['ukrain','UA'],['americ','US'],['senegal','SN'],['ivoir','CI'],['turc','TR'],['autrich','AT'],['grec','GR'],['suedois','SE'],['norveg','NO'],['danois','DK'],['chinois','CN'],['japon','JP'],['bresil','BR']];
 const docPaysOptions = sel => `<option value="" ${!sel?'selected':''}>Pays</option><optgroup label="Fréquents">${DOC_PAYS_TOP.map(([c,n])=>`<option value="${c}" ${c===sel?'selected':''}>${c} — ${n}</option>`).join('')}</optgroup><optgroup label="Tous les pays">${DOC_PAYS_ALL.map(([c,n])=>`<option value="${c}" ${c===sel?'selected':''}>${c} — ${n}</option>`).join('')}</optgroup>`;
+/* v3.1.3 : bouton S.D.S comme VERIF. f.sds = true (coché) / false (décoché) ; non réglé = automatique (sans adresse ni profession) */
+const sdsAuto = f => !!(f.nom || f.prenom) && !String(f.adresse||'').trim() && !String(f.profession||'').trim();
+const isSDS = f => f.sds === true || (f.sds !== false && sdsAuto(f));
+const SDS_COL = '#c77700';
+const SDS_BADGE = `<span class="badge" style="background:${SDS_COL};color:#fff;letter-spacing:.04em">S.D.S</span>`;
 const VERIF_BADGE = '<span class="badge" style="background:#b3261e;color:#fff;letter-spacing:.04em">VERIF</span>';
 /* Âge à la date du contrôle (date de naissance JJ/MM/AAAA ou JJ/MM/AA) */
 function ageOf(f){
@@ -273,7 +278,7 @@ function render(){
   let items = TAB==='archived' ? FICHES.filter(f=>f.status==='archived') : pend.filter(f=>(f.type||'CI')===TAB);
   syncVFilter(items);
   if (VFILTER) items = items.filter(f => vehTypes(f).includes(VFILTER));
-  if (q) items = items.filter(f => [...FIELDS.map(k=>f[k]||''), f.qualite, f.type, f.verif?'VERIF':'', signaLabel(f), ...(f.vehicules||[]).flatMap(v=>Object.values(v))].join(' ').toLowerCase().includes(q));
+  if (q) items = items.filter(f => [...FIELDS.map(k=>f[k]||''), f.qualite, f.type, f.verif?'VERIF':'', isSDS(f)?'SDS S.D.S':'', signaLabel(f), ...(f.vehicules||[]).flatMap(v=>Object.values(v))].join(' ').toLowerCase().includes(q));
   items.sort((a,b)=> TAB==='archived' ? b.archivedAt - a.archivedAt : (b.dateHeure||'').localeCompare(a.dateHeure||''));
   window.visibleIds = items.map(f=>f.id);
   if (!items.length) {
@@ -373,6 +378,7 @@ async function openDetail(f){
       <div class="chips2">
         ${!cif ? (src ? `<button type="button" class="chip" data-mate="${src.id}" style="background:${col}22;color:${col};border:1px solid ${col}66">${esc(src.resultat)} · hérité du CIF ›</button>` : '') : `<label class="chip" style="position:relative;${f.resultat ? `background:${col}22;color:${col};border:1px solid ${col}66` : 'border:1px dashed #666;color:#bdbdbd'}">${f.resultat ? esc(f.resultat) : 'Résultat'} ▾<select id="detRes" aria-label="Changer le résultat" style="position:absolute;inset:0;width:100%;height:100%;opacity:0;padding:0;border:0">${['','NDN','Oméga','CDPA','CDPU','CDPJ','Non contrôlé'].map(r=>`<option value="${r}" ${r===(f.resultat||'')?'selected':''}>${r||'—'}</option>`).join('')}</select></label>`}
         <button type="button" class="chip" id="detVerif" style="${f.verif ? 'background:#b3261e;color:#fff;border:1px solid #b3261e;font-weight:700' : 'border:1px dashed #666;color:#bdbdbd'}">VERIF</button>
+        <button type="button" class="chip" id="detSds" style="${isSDS(f) ? `background:${SDS_COL};color:#fff;border:1px solid ${SDS_COL};font-weight:700` : 'border:1px dashed #666;color:#bdbdbd'}">S.D.S</button>
         <span class="chip" style="color:${col}">${ICON_CLOCK}${esc(fmtDT(f.dateHeure))}</span>
         ${f.lieuControle ? (f.geo ? `<a class="chip" href="https://maps.apple.com/?ll=${f.geo.lat},${f.geo.lng}&q=${encodeURIComponent(f.lieuControle)}" style="text-decoration:none;color:inherit">${ICON_PIN}${esc(f.lieuControle)} ›</a>` : `<span class="chip">${ICON_PIN}${esc(f.lieuControle)}</span>`) : ''}
       </div>${mates.length ? `<div class="mates">${ICON_LINK}<span>Avec ${mates.map(m=>`<button type="button" data-mate="${m.id}">${esc(ficheName(m))}</button>`).join(', ')}</span></div>` : ''}</div><div class="vics">${vehIcons(f)}</div></div>`;
@@ -398,6 +404,7 @@ async function openDetail(f){
   $('#detBody').innerHTML = hero + (cif ? ident + acc + dep + atp + ipmp + doc + veh : veh + ident + acc + dep + atp + ipmp) + ctx + photos + recu + arch;
   $('#detArchive').innerHTML = f.status==='archived' ? ICON.restore + '<span>Remettre</span>' : ICON.archive + '<span>Archiver</span>';
   $('#detArchive').setAttribute('aria-label', f.status==='archived' ? 'Remettre en cours' : 'Archiver');
+  $('#detSds').onclick = async ()=>{ const sc = $('#detail .body').scrollTop; f.sds = !isSDS(f); await saveFiche(f); render(); await openDetail(f); $('#detail .body').scrollTop = sc; toast(f.sds ? 'Marquée S.D.S (sans domicile stable)' : 'S.D.S retiré'); };
   $('#detVerif').onclick = async ()=>{ const sc = $('#detail .body').scrollTop; f.verif = !f.verif; await saveFiche(f); render(); await openDetail(f); $('#detail .body').scrollTop = sc; toast(f.verif ? 'Marquée VERIF' : 'VERIF retiré'); };
   if ($('#detRes')) $('#detRes').onchange = async e=>{ const sc = $('#detail .body').scrollTop; f.resultat = e.target.value; await saveFiche(f); render(); await openDetail(f); $('#detail .body').scrollTop = sc; toast(f.resultat ? `Résultat : ${f.resultat}` : 'Résultat effacé'); };
   $('#detail').classList.remove('hidden'); $('#detail .body').scrollTop = 0;
@@ -1051,7 +1058,7 @@ $('#f_docType').addEventListener('blur', ()=>setTimeout(normDocType, 250));
   $('#f_resultat').insertAdjacentHTML('beforeend', '<option>Non contrôlé</option>');
   const sel = $('#f_resultat'), row = document.createElement('div'); row.style.cssText = 'display:flex;gap:8px;align-items:stretch';
   sel.replaceWith(row); row.appendChild(sel); sel.style.flex = '1'; sel.style.minWidth = '0';
-  row.insertAdjacentHTML('beforeend', `<button type="button" id="f_verif" aria-pressed="false" style="flex:0 0 96px;border-radius:10px;font-weight:800;letter-spacing:.05em;font-size:15px">VERIF</button>`);
+  row.insertAdjacentHTML('beforeend', `<button type="button" id="f_verif" aria-pressed="false" style="flex:0 0 96px;border-radius:10px;font-weight:800;letter-spacing:.05em;font-size:15px">VERIF</button><button type="button" id="f_sds" aria-pressed="false" style="flex:0 0 74px;border-radius:10px;font-weight:800;letter-spacing:.02em;font-size:14px">S.D.S</button>`);
   $('#f_observations').insertAdjacentHTML('afterend', `<div id="signaRow" style="display:flex;align-items:center;gap:12px;margin-top:18px">
     <label class="switch" style="flex:1;margin:0"><input type="checkbox" id="f_signa"><span class="sw"></span><span class="swl">SIGNA</span></label>
     <select id="f_signaAn" aria-label="Année de signalisation" style="flex:0 0 120px">${'<option value="">Année</option>' + Array.from({length:new Date().getFullYear()-1969}, (_,i)=>new Date().getFullYear()-i).map(y=>`<option>${y}</option>`).join('')}</select></div>`);
@@ -1060,10 +1067,20 @@ function syncExtra(){
   const on = !!EDIT?.f.verif, b = $('#f_verif');
   b.classList.toggle('on', on); b.setAttribute('aria-pressed', on);
   b.style.cssText = 'flex:0 0 96px;border-radius:10px;font-weight:800;letter-spacing:.05em;font-size:15px;' + (on ? 'background:#b3261e;color:#fff;border:1px solid #b3261e' : 'background:transparent;color:#9a9a9a;border:1px dashed #666');
+  syncSds();
   $('#f_signa').checked = !!EDIT?.f.signa; $('#f_signaAn').value = EDIT?.f.signaAn || ''; syncSigna(); syncMotif(); syncAge(); syncAT();
 }
 function syncSigna(){ const on = $('#f_signa').checked; $('#f_signaAn').disabled = !on; $('#f_signaAn').style.opacity = on ? '1' : '.4'; }
 $('#f_verif').onclick = ()=>{ if (!EDIT) return; EDIT.f.verif = !EDIT.f.verif; syncExtra(); };
+/* S.D.S dans le formulaire : suit la règle automatique (sans adresse ni profession) tant qu'on n'a pas touché le bouton */
+const sdsForm = () => !!EDIT && isSDS({sds:EDIT.f.sds, nom:$('#f_nom').value, prenom:$('#f_prenom').value, adresse:$('#f_adresse').value, profession:$('#f_profession').value});
+function syncSds(){
+  const on = sdsForm(), b = $('#f_sds'); if (!b) return;
+  b.classList.toggle('on', on); b.setAttribute('aria-pressed', on);
+  b.style.cssText = 'flex:1;width:100%;min-height:40px;padding:0 2px;border-radius:10px;font-weight:800;letter-spacing:0;font-size:13px;' + (on ? `background:${SDS_COL};color:#fff;border:1px solid ${SDS_COL}` : 'background:transparent;color:#9a9a9a;border:1px dashed #666');
+}
+$('#f_sds').onclick = ()=>{ if (!EDIT) return; EDIT.f.sds = !sdsForm(); syncSds(); };
+['f_nom','f_prenom','f_adresse','f_profession'].forEach(id => $('#'+id)?.addEventListener('input', syncSds));
 $('#f_signa').addEventListener('change', ()=>{ syncSigna(); if ($('#f_signa').checked && !$('#f_signaAn').value) $('#f_signaAn').value = String(new Date().getFullYear()); });
 
 /* ---------- Lieu du contrôle : géolocalisation ----------
@@ -1576,10 +1593,10 @@ function snapshot(){
   readVehicles(); f.vehicules = structuredClone(EDIT.f.vehicules);
   return {f, isNew:EDIT.isNew, added:[...EDIT.added], removed:[...EDIT.removed], at:Date.now()};
 }
-const draftKey = f => JSON.stringify([FIELDS.filter(k=>k!=='dateHeure').map(k=>f[k]||''), f.type, f.accident||false, MEMO.map(([k])=>!!f[k]), !!f.at, !!f.ceea, !!f.ipm, JSON.stringify(f.ipmSel||{}), AT_EPI.map(([k])=>f[k]||''), !!f.verif, !!f.signa, f.signaAn||'', (f.vehicules||[]).map(v=>[v.type||'',v.pays||'',...VEH_FIELDS.map(([k])=>v[k]||'')]), f.photos||[]]);
+const draftKey = f => JSON.stringify([FIELDS.filter(k=>k!=='dateHeure').map(k=>f[k]||''), f.type, f.accident||false, MEMO.map(([k])=>!!f[k]), !!f.at, !!f.ceea, !!f.ipm, JSON.stringify(f.ipmSel||{}), AT_EPI.map(([k])=>f[k]||''), !!f.verif, f.sds, !!f.signa, f.signaAn||'', (f.vehicules||[]).map(v=>[v.type||'',v.pays||'',...VEH_FIELDS.map(([k])=>v[k]||'')]), f.photos||[]]);
 function isDirty(snap){
   const f = snap.f;
-  if (snap.isNew) return FIELDS.some(k=>k!=='dateHeure' && k!=='lieuControle' && f[k]) || (f.photos||[]).length > 0 || (f.vehicules||[]).some(v=>VEH_FIELDS.some(([k])=>v[k])) || !!f.accident || !!f.at || !!f.ceea || !!f.ipm || !!f.verif || !!f.signa;
+  if (snap.isNew) return FIELDS.some(k=>k!=='dateHeure' && k!=='lieuControle' && f[k]) || (f.photos||[]).length > 0 || (f.vehicules||[]).some(v=>VEH_FIELDS.some(([k])=>v[k])) || !!f.accident || !!f.at || !!f.ceea || !!f.ipm || !!f.verif || f.sds === true || !!f.signa;
   const orig = FICHES.find(x=>x.id===f.id); return !orig || draftKey(orig) !== draftKey(f);
 }
 async function saveDraft(key, snap){
@@ -1673,6 +1690,7 @@ async function ficheJPG(f){
   box.innerHTML = `<div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;font-size:15px;font-weight:600;padding:2px 2px 8px;border-bottom:1px solid #333">${$('#detTitle').innerHTML}</div>` + $('#detBody').innerHTML;
   box.querySelectorAll('select').forEach(x=>x.remove());
   if (!f.verif) box.querySelector('#detVerif')?.remove();
+  if (!isSDS(f)) box.querySelector('#detSds')?.remove();
   box.querySelectorAll('.chip').forEach(x=>{ for (const n of x.childNodes) if (n.nodeType === 3) n.textContent = n.textContent.replace(/\s*[▾›]\s*$/,''); });
   document.body.appendChild(box);
   try {
@@ -1878,8 +1896,6 @@ input,select,textarea{min-width:0;max-width:100%}
 FIELDS.push('respLegal','tuteur','permCap'); ID_FIELDS.push('tuteur');
 const ANT_TYPES = [['GAV','Garde à vue','ayant donné lieu à un placement en garde à vue'],['INC','Incarcération','ayant donné lieu à une incarcération'],['CDN','Condamnation','ayant donné lieu à une condamnation'],['MEX','Mise en examen','ayant donné lieu à une mise en examen'],['AUT','Autre','']];
 SG_BASE.antMotif = ['vol','vol avec violences','violences volontaires','violences conjugales','usage de stupéfiants','trafic de stupéfiants','escroquerie','recel','cambriolage','dégradations','outrage','rébellion','menaces','harcèlement','port d\'arme prohibée','conduite sous l\'empire d\'un état alcoolique','conduite sans permis','agression sexuelle','viol','abus de confiance','faux et usage de faux'];
-const isSDS = f => !!(f.nom || f.prenom) && !String(f.adresse||'').trim() && !String(f.profession||'').trim();
-const SDS_BADGE = '<span class="badge" style="background:#5c5c5c;color:#fff">SDS</span>';
 const TUT_BADGE = '<span class="badge" style="background:#8a6d3b;color:#fff">TUTELLE</span>';
 const antOK = f => f.antec ? (f.antList||[]).filter(a=>a.y || a.m) : [];
 document.head.insertAdjacentHTML('beforeend', `<style>
