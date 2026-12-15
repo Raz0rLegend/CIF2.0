@@ -9,7 +9,27 @@ try {
    - Le code service n'est jamais gardé : seule une clé de déchiffrement non exportable est rangée sur ce téléphone.
    - Sans liaison réglée : rien ne s'affiche et rien n'est téléchargé. */
 (()=>{
-  const SRC = 'https://raw.githubusercontent.com/Raz0rLegend/SERVICE2.0/data/planning.json';
+  /* v3.1.6 : les données de SERVICE 2.0 sont dans un dépôt GitHub PRIVÉ. Il faut le jeton d'accès, remis par un gradé
+     en QR code (chiffré avec le code service) ; il est gardé ici chiffré avec la clé de la liaison. */
+  const API = 'https://api.github.com/repos/Raz0rLegend/SERVICE2.0-data/contents/';
+  const TKPRE = 'S2T1:';
+  async function gh(path, tk){
+    const r = await fetch(API + path + '?ref=main', {cache:'no-store', headers:{Accept:'application/vnd.github.raw', Authorization:'Bearer ' + tk, 'X-GitHub-Api-Version':'2022-11-28'}});
+    if (r.status === 401 || (r.status === 403 && r.headers.get('x-ratelimit-remaining') !== '0')) { const e = new Error('jeton d\'accès refusé : scanne le QR code d\'accès à jour (menu › SERVICE 2.0)'); e.code = 'NOTOKEN'; throw e; }
+    return r;
+  }
+  async function tkOpen(L){   // jeton de la liaison, en clair en mémoire seulement
+    L = L || LINK; if (!L?.tk || !L.key2) return '';
+    try { return new TextDecoder().decode(await crypto.subtle.decrypt({name:'AES-GCM', iv:L.tk.iv}, L.key2, L.tk.ct)); } catch { return ''; }
+  }
+  async function tkSeal(tk, key2){ const iv = crypto.getRandomValues(new Uint8Array(12)); return {iv, ct: await crypto.subtle.encrypt({name:'AES-GCM', iv}, key2, new TextEncoder().encode(tk))}; }
+  async function tkFromQr(txt, key2){   // texte du QR → jeton (le QR ne s'ouvre qu'avec le bon code service)
+    if (!String(txt || '').startsWith(TKPRE)) throw new Error('Ce QR code n\'est pas l\'accès SERVICE 2.0');
+    const all = b2u(txt.slice(TKPRE.length));
+    try { return new TextDecoder().decode(await crypto.subtle.decrypt({name:'AES-GCM', iv:all.slice(0,12)}, key2, all.slice(12))); }
+    catch { throw new Error('code service incorrect'); }
+  }
+  window.cifS2Get = async path => { const tk = await tkOpen(); if (!tk) return null; const r = await gh(path, tk); return r.ok ? r.text() : null; };
   const META = 's2link';   // { id, key: CryptoKey, last: { at, today, tomorrow, date } }
   let LINK = null, busy = false;
 
@@ -112,8 +132,10 @@ try {
     return crypto.subtle.deriveKey({name:'PBKDF2', salt:enc.encode(KDF[v].salt), iterations:KDF[v].it, hash:'SHA-256'}, base, {name:'AES-GCM', length:256}, false, ['encrypt', 'decrypt']);   /* v3.1.0 : chiffrer aussi, pour partager une fiche diffusion d'appli à appli */
   }
   const b2u = b => Uint8Array.from(atob(b), c=>c.charCodeAt(0));
-  async function fetchPlanning(keys){
-    const r = await fetch(SRC + '?t=' + Date.now(), {cache:'no-store'});
+  async function fetchPlanning(keys, tk){
+    tk = tk || await tkOpen();
+    if (!tk) { const e = new Error('accès aux données à activer : scanne le QR code d\'accès (menu › SERVICE 2.0)'); e.code = 'NOTOKEN'; throw e; }
+    const r = await gh('planning.json', tk);
     if (!r.ok) throw new Error('planning introuvable (HTTP ' + r.status + ')');
     const doc = await r.json();
     if (!doc.enc) return doc;
@@ -184,14 +206,29 @@ try {
   window.cifShared = () => LINK?.key && LINK.shared ? LINK.shared : { p: [], v: [], ts: 0 };
   window.cifS2Refresh = () => refresh(true);
   window.cifS2CanEnc = () => !!(LINK?.key2 || (LINK?.key && LINK.key.usages && LINK.key.usages.includes('encrypt')));
-  window.cifS2Upgrade = async code => {   // liaison faite avant la v3.1.0 : la clé ne savait que déchiffrer ; on la refait une fois
-    if (!LINK?.id) throw new Error('nolink');
+  /* v3.1.6 : (re)liaison complète. Code service → clés ; jeton d'accès : celui déjà gardé, sinon scan du QR montré par un gradé.
+     Le QR ne s'ouvre qu'avec le bon code service, puis le planning privé est lu pour tout vérifier. */
+  async function activate(id, code){
     const G = window.cifGuard, w = G ? await G.wait('svc') : 0;
     if (w) throw new Error(`Trop d'essais : réessaie dans ${G.fmt(w)}`);
     const k = await bothKeys(String(code || '').trim());
-    try { await fetchPlanning(k); } catch (e) { if (G && /incorrect/.test(e.message)) throw new Error(await G.fail('svc')); throw e; }   // vérifie le code sur le planning publié
+    let tk = LINK && LINK.id === id ? await tkOpen({tk: LINK.tk, key2: k[2]}) : '';
+    if (!tk) {
+      if (!window.QRS?.scanText) throw new Error('module QR indisponible');
+      const txt = await window.QRS.scanText('Vise le QR code d\'accès affiché par le gradé (SERVICE 2.0 › Réglages)');
+      if (!txt) throw new Error('scan annulé');
+      try { tk = await tkFromQr(txt, k[2]); } catch (e) { if (G && /incorrect/.test(e.message)) throw new Error(await G.fail('svc')); throw e; }
+    }
+    let st;
+    try { st = await fetchPlanning(k, tk); } catch (e) { if (G && /incorrect/.test(e.message)) throw new Error(await G.fail('svc')); throw e; }
     G && await G.ok('svc');
-    LINK.key = k[1]; LINK.key2 = k[2]; await save(); return true;
+    if (!(st.order?.A || []).concat(st.order?.B || []).includes(id)) throw new Error(`Indicatif ${id} absent du planning`);
+    LINK = Object.assign({}, LINK && LINK.id === id ? LINK : {}, { id, key: k[1], key2: k[2], tk: await tkSeal(tk, k[2]) });
+    await save(); return true;
+  }
+  window.cifS2Upgrade = async code => {   // liaison ancienne (clé de lecture seule, ou sans jeton d'accès) : on la refait une fois
+    if (!LINK?.id) throw new Error('nolink');
+    return activate(LINK.id, code);
   };
   window.cifS2Enc = async obj => {
     const iv = crypto.getRandomValues(new Uint8Array(12)), pt = new TextEncoder().encode(JSON.stringify(obj));
@@ -202,8 +239,8 @@ try {
   /* v3.1.1 : photo d'une diffusion commune (data/diff/<id>.json, octets JPEG chiffrés) → octets, ou null */
   window.cifS2Photo = async id => {
     if (!LINK?.key || !/^[a-z0-9]+$/.test(id || '')) return null;
-    const r = await fetch(`https://raw.githubusercontent.com/Raz0rLegend/SERVICE2.0/data/diff/${id}.json`); if (!r.ok) return null;
-    const doc = JSON.parse(await r.text());
+    const t = await window.cifS2Get(`diff/${id}.json`).catch(()=>null); if (!t) return null;
+    const doc = JSON.parse(t);
     const key = keyFor(doc.v === 2 ? 2 : 1); if (!key) return null;
     return new Uint8Array(await crypto.subtle.decrypt({name:'AES-GCM', iv:b2u(doc.iv)}, key, b2u(doc.ct)));
   };
@@ -220,29 +257,22 @@ try {
     const L = LINK?.last;
     el.innerHTML = `<p class="hint">La feuille de service du jour, tirée du planning publié dans SERVICE 2.0, s'affiche dans le carré « Service du jour » de l'écran du code (toucher pour l'agrandir). À partir de 22 h, c'est celle du lendemain. Lecture seule ; aucune donnée de CIF n'est envoyée. Le code service n'est pas gardé, seulement une clé de lecture sur ce téléphone.</p>
       ${LINK?.key ? `<p class="hint">Relié : <b>${esc(LINK.id)}</b>${L ? ` · ${L.err ? '⚠ ' + esc(L.err) : (L.today ? 'Auj. : ' + esc(L.today) : esc(missTxt(L)))}` : ''}</p>
-        ${LINK.key2 ? '' : `<p class="hint" style="color:#ff9f43">Sécurité renforcée dans SERVICE 2.0 : ressaisis une fois le code service pour continuer à recevoir le planning et les diffusions.</p>
-        <label class="f">Code service</label><input id="s2Re" type="password" inputmode="numeric" autocomplete="off"><div class="row2"><button class="btn" id="s2ReOk">Valider le code service</button><span></span></div>`}
+        ${LINK.key2 && LINK.tk ? '' : `<p class="hint" style="color:#ff9f43">Les données de SERVICE 2.0 sont maintenant dans un espace privé. Saisis le code service, puis scanne le <b>QR code d'accès</b> qu'un gradé affiche sur son téléphone (SERVICE 2.0 › Réglages › Accès aux données).</p>
+        <label class="f">Code service</label><input id="s2Re" type="password" inputmode="numeric" autocomplete="off"><div class="row2"><button class="btn" id="s2ReOk">📷 Scanner le QR code d'accès</button><span></span></div>`}
         <div class="row2"><button class="btn sec" id="s2Now">Relire maintenant</button><button class="btn sec" id="s2Off">Retirer la liaison</button></div>`
       : `<label class="f">Indicatif SERVICE 2.0</label><input id="s2Id" placeholder="ex. A29" autocapitalize="characters" autocomplete="off">
         <label class="f">Code service</label><input id="s2Code" type="password" inputmode="numeric" autocomplete="off">
-        <div class="row2"><button class="btn" id="s2Ok">Relier et tester</button><span></span></div>`}`;
+        <p class="hint">Un gradé doit ensuite te montrer le QR code d'accès (SERVICE 2.0 › Réglages › Accès aux données).</p>
+        <div class="row2"><button class="btn" id="s2Ok">📷 Relier (scanner le QR)</button><span></span></div>`}`;
     el.querySelector('#s2Ok')?.addEventListener('click', async ()=>{
       const id = (el.querySelector('#s2Id').value || '').trim().toUpperCase().replace(/[\s-]+/g,'').replace(/^([A-Z]+)0+(\d)/,'$1$2'), code = el.querySelector('#s2Code').value;
       if (!id || !code) return toast('Indicatif et code service nécessaires');
-      const G = window.cifGuard, w = G ? await G.wait('svc') : 0;   /* v3.1.4 : même protection que le code de l'appli */
-      if (w) return toast(`Trop d'essais : réessaie dans ${G.fmt(w)}`);
-      toast('Test de la liaison…');
-      try { const key = await bothKeys(code); let st;
-        try { st = await fetchPlanning(key); } catch (e) { if (G && /incorrect/.test(e.message)) return toast(await G.fail('svc')); throw e; }
-        G && await G.ok('svc');
-        if (!(st.order?.A || []).concat(st.order?.B || []).includes(id)) return toast(`Indicatif ${id} absent du planning`);
-        LINK = { id, key: key[1], key2: key[2] }; await save(); await refresh(true); toast('Liaison SERVICE 2.0 active'); }
-      catch (e) { toast('Liaison impossible : ' + e.message); }
+      try { await activate(id, code); await refresh(true); paintSec(); toast('Liaison SERVICE 2.0 active'); }
+      catch (e) { toast(/essai|incorrect|absent|annulé/.test(e.message) ? e.message : 'Liaison impossible : ' + e.message); }
     });
     el.querySelector('#s2ReOk')?.addEventListener('click', async ()=>{
       const code = el.querySelector('#s2Re').value; if (!code) return toast('Code service nécessaire');
-      toast('Vérification…');
-      try { await window.cifS2Upgrade(code); await refresh(true); paintSec(); toast('Code service validé'); } catch (e) { toast(e.message); }
+      try { await window.cifS2Upgrade(code); await refresh(true); paintSec(); toast('Accès SERVICE 2.0 activé'); } catch (e) { toast(e.message); }
     });
     el.querySelector('#s2Now')?.addEventListener('click', async ()=>{ await refresh(true); toast(LINK?.last?.err ? '⚠ ' + LINK.last.err : 'Planning relu'); });
     el.querySelector('#s2Off')?.addEventListener('click', async ()=>{ LINK = null; await save(); paintSec(); paint(); toast('Liaison retirée'); });
