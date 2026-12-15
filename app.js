@@ -1957,7 +1957,7 @@ function mcExtra(f){
 const diffLocal = () => LEARN.diff || [];
 const normK = s => norm(s).replace(/[^a-z]/g, '');
 const sameP = (a, b) => normK(a.nom) === normK(b.nom) && normK(a.prenom) === normK(b.prenom) && (!a.dn || !b.dn || a.dn === b.dn);
-const diffShared = () => ((window.cifShared && window.cifShared().p) || []).filter(x => x && x.nom && !diffLocal().some(l => sameP(l, x))).map(x => ({...x, id: 'c:' + x.id, shared: true}));
+const diffShared = () => ((window.cifShared && window.cifShared().p) || []).filter(x => x && x.nom && !diffLocal().some(l => sameP(l, x))).map(x => ({...x, id: 'c:' + x.id, shared: true, photo: (x.ph && LEARN.comPh && LEARN.comPh[x.ph]) || null}));   /* photo commune gardée chiffrée sur le téléphone (commune.js) */
 const diffList = () => diffLocal().concat(diffShared());
 function diffMatches(f){
   const n = norm(f.nom); if (!n) return [];

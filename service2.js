@@ -186,6 +186,13 @@ try {
     let bin = ''; for (let i = 0; i < ct.length; i += 0x8000) bin += String.fromCharCode.apply(null, ct.subarray(i, i + 0x8000));
     return { enc: 1, v: 1, iv: btoa(String.fromCharCode(...iv)), ct: btoa(bin) };
   };
+  /* v3.1.1 : photo d'une diffusion commune (data/diff/<id>.json, octets JPEG chiffrés) → octets, ou null */
+  window.cifS2Photo = async id => {
+    if (!LINK?.key || !/^[a-z0-9]+$/.test(id || '')) return null;
+    const r = await fetch(`https://raw.githubusercontent.com/Raz0rLegend/SERVICE2.0/data/diff/${id}.json`); if (!r.ok) return null;
+    const doc = JSON.parse(await r.text());
+    return new Uint8Array(await crypto.subtle.decrypt({name:'AES-GCM', iv:b2u(doc.iv)}, LINK.key, b2u(doc.ct)));
+  };
   window.cifS2Dec = async doc => { const pt = await crypto.subtle.decrypt({name:'AES-GCM', iv:b2u(doc.iv)}, LINK.key, b2u([].concat(doc.ct).join(''))); return JSON.parse(new TextDecoder().decode(pt)); };   /* v2.1.18 : clé de lecture (non exportable) pour le répertoire des infractions, chiffré comme le planning */
   function paintSec(){
     const set = document.querySelector('#settings .set'); if (!set) return;
