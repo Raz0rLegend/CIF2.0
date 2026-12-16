@@ -19,6 +19,11 @@ html.jour #lock .app{color:#5b616b}
 html.jour #app > header::after{background:linear-gradient(90deg,${RED} 0 50%,#ffffff 50% 100%);box-shadow:0 1px 0 #c9ccd2}
 /* barre du bas : onglet actif chromé, filet rouge au-dessus */
 nav.tabs button.on{background:${CHROME};color:#111;box-shadow:inset 0 3px 0 ${RED}}
+/* v3.4.0 : écran du code en mode jour, bouton noir comme SERVICE 2.0 (au lieu du chromé) */
+html.jour #lock .btn:not(.sec):not(.danger):not(.bio){background:#000;color:#eee;box-shadow:none}
+/* v3.4.0 : même barre du bas que SERVICE 2.0 (onglets en pastilles arrondies) */
+nav.tabs{gap:6px;padding:6px 8px calc(6px + env(safe-area-inset-bottom))}
+nav.tabs button{height:52px;border-radius:14px;font-size:11.5px;font-weight:600;gap:3px}
 /* bouton + : argent chromé cerclé de rouge */
 #fab{background:${CHROME};color:#111;box-shadow:0 0 0 3px ${RED},0 6px 18px rgba(0,0,0,.45)}
 /* v2.1.12 — finitions : bandeau du formulaire en gros boutons (comme la fiche enregistrée), liste vide lisible, filigrane plus discret le jour */
