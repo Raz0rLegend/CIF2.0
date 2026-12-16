@@ -775,7 +775,7 @@ async function shareFiches(list){
   if (!choice || choice === 'cancel') return;
   if (choice === 'qr') { if (SEL) { SEL = null; render(); } return window.QRS?.show(list); }
   if (choice === 'jpg') { await shareJPG(list); if (SEL) { SEL = null; render(); } return; }
-  if (choice === 'mc') { const t = list.map(mcText).join('\n\n'); await shareOut({title:list.map(ficheSubject).join(' / '), text:t}, t); if (SEL) { SEL = null; render(); } return; }
+  if (choice === 'mc' || choice === 'mcd') { MC_LIGHT = choice === 'mc'; let t; try { t = list.map(mcText).join('\n\n'); } finally { MC_LIGHT = true; } await shareOut({title:list.map(ficheSubject).join(' / '), text:t}, t); if (SEL) { SEL = null; render(); } return; }
   const subject = list.map(ficheSubject).join(' / ');
   const text = list.map(ficheText).join('\n\n— — — — —\n\n');
   if (choice === 'outlook') openOutlook(subject, text);
@@ -1627,10 +1627,10 @@ function filPhrase(f){
   const rest = t.replace(/^d(e\s+|')/i, ''), who = f.sexe==='F' ? 'fille' : f.sexe==='H' ? 'fils' : 'fils/fille';
   return `${who} ${/^[aeiouyhàâéèêîïôûAEIOUYHÀÂÉÈÊÎÏÔÛ]/.test(rest) ? "d'" : 'de '}${rest}`;
 }
-/* v3.5.2 : main courante réduite à l'identité, la pièce, le résultat du fichier et le véhicule. Le reste (responsable légal,
-   tutelle, antécédents et VERIF, IPM, requérant, secours, chronologie) n'est plus rédigé ; il reste dans la fiche et dans l'envoi.
-   Passer à false pour tout rétablir. */
-const MC_LIGHT = true;
+/* v3.5.3 : deux rédactions de main courante, au choix dans « Envoyer » :
+   • Main courante (identité) : identité, pièce, résultat du fichier, véhicule et passagers ;
+   • Main courante détaillée : en plus responsable légal et tutelle, antécédents et VERIF, IPM, requérant, secours, chronologie. */
+let MC_LIGHT = true;   // « Main courante » = identité seule ; « Main courante détaillée » le passe à false le temps de rédiger
 function mcText(f){
   const nom = (f.nom||'').toUpperCase(), cif = f.type === 'CIF';
   const parts = [[nom, f.prenom].filter(Boolean).join(' ') || 'Individu non identifié'];
@@ -1670,7 +1670,7 @@ function ipmPhrase(f){
   if (!items.length) return '';
   return `Lors du contrôle, ${f.sexe==='F' ? 'l\'intéressée' : 'l\'intéressé'} présentait tous les signes extérieurs de l'ivresse, à savoir : ${etList(items)}.`;
 }
-(()=>{ const c = document.querySelector('#shareSheet [data-sh=cancel]'); if (c) c.insertAdjacentHTML('beforebegin', `<button data-sh="mc"><b>Format main courante</b><small>Texte rédigé, prêt à coller ou à envoyer</small></button>`); })();
+(()=>{ const c = document.querySelector('#shareSheet [data-sh=cancel]'); if (c) c.insertAdjacentHTML('beforebegin', `<button data-sh="mc"><b>Main courante</b><small>Identité, pièce, résultat du fichier, véhicule</small></button><button data-sh="mcd"><b>Main courante détaillée</b><small>En plus : antécédents et VERIF, IPM, requérant, secours, tutelle, chronologie</small></button>`); })();
 
 /* ---------- Motif : choix rapides (liste à compléter ici) ---------- */
 const MOTIFS = ['Trouvaille','Contrôle routier','Infraction','Accident du travail','AVP corporel','AVP matériel','AVP avec refus','Autre'];
