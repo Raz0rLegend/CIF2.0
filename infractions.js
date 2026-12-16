@@ -136,7 +136,8 @@ html.jour #infr .icard .immo{background:#fde3e1;color:#b3261e}
     sheet.classList.remove('hidden'); sheet.querySelector('.body').scrollTop = 0;
     if (busy) return; busy = true;
     try {
-      const local = await load(false).catch(e=>{ if (e.code === 'NOKEY' || e.code === 'BADKEY') throw e; return null; });
+      /* v3.3.7 : copie du téléphone chiffrée avec un ancien code (code service changé puis fichiers rechiffrés) : on l'ignore et on relit le dépôt */
+      const local = await load(false).catch(e=>{ if (e.code === 'NOKEY') throw e; return null; });
       if (local) { DATA = local; showInfo(); render(); }
       const fresh = await load(true);
       if (fresh) { DATA = fresh; showInfo(); render(); } else if (!local) fail('');
