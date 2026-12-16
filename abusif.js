@@ -152,7 +152,7 @@ $a('#abSave').onclick = async () => {
   const rec = { id: Date.now().toString(36) + Math.random().toString(36).slice(2, 7), pays: $a('#abPays').value, plaque, desc: $a('#abDesc').value.trim(), lieu: $a('#abLieu').value.trim(),
     at: at.toISOString(), obs: $a('#abObs').value.trim(), by: window.cifS2Me?.() || '?', saisi: new Date().toISOString() };
   $a('#abSave').disabled = true; toast('Enregistrement…');
-  const ok = await edit(d => { d.items.push(rec); }, `Stationnement abusif : ${plaque} constaté`);
+  const ok = await edit(d => { d.items.push(rec); }, 'Stationnements abusifs : nouveau constat');
   $a('#abSave').disabled = false;
   if (ok) { toast(Date.now() >= dueAt(rec) ? 'Enregistré — 48 h déjà écoulées : à vérifier' : `Enregistré — à vérifier à partir du ${fmt(new Date(dueAt(rec)).toISOString())}`); $a('#abForm').hidden = true; $a('#abNew').hidden = false; }
 };
@@ -165,7 +165,7 @@ $a('#abList').addEventListener('click', async e => {
   if (!await ask(msg, t === 'annule' ? 'Supprimer' : 'Confirmer', t !== 'parti')) return;
   const me = window.cifS2Me?.() || '?', at = new Date().toISOString();
   const ok = await edit(d => { const y = d.items.find(z => z.id === id); if (!y || y.closed) return false;
-    if (t === 'annule') d.items = d.items.filter(z => z.id !== id); else y.closed = { type: t, at, by: me }; }, `Stationnement abusif : ${x.plaque} ${t === 'enleve' ? 'verbalisé et enlevé' : t === 'parti' ? 'parti' : 'supprimé'}`);
+    if (t === 'annule') d.items = d.items.filter(z => z.id !== id); else y.closed = { type: t, at, by: me }; }, 'Stationnements abusifs : constat mis à jour');
   if (ok) toast(t === 'enleve' ? 'Noté : verbalisé et enlevé' : t === 'parti' ? 'Noté : véhicule parti' : 'Constat supprimé');
 });
 $a('#abBack').onclick = () => sheet.classList.add('hidden');

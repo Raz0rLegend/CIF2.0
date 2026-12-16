@@ -60,7 +60,7 @@ try {
       if (Array.isArray(st.log)) { st.log.push({at:new Date().toISOString(), by:LINK.id, action:'Diffusion', detail:msg + ' (depuis CIF 2.0)'}); if (st.log.length > 2000) st.log.splice(0, st.log.length - 2000); }
       const e = await encBytes(new TextEncoder().encode(JSON.stringify(st)));
       const doc = {enc:'AES-GCM', v:2, iv:e.iv, ct:e.ct};
-      const put = await ghReq('planning.json', tk, {method:'PUT', body:JSON.stringify({message:`Diffusions de recherche : ${msg} — ${LINK.id} (CIF)`, content:u8b(new TextEncoder().encode(JSON.stringify(doc))), sha:j.sha, branch:'main'})});
+      const put = await ghReq('planning.json', tk, {method:'PUT', body:JSON.stringify({message:`Diffusions de recherche mises à jour — ${LINK.id} (CIF)`, content:u8b(new TextEncoder().encode(JSON.stringify(doc))), sha:j.sha, branch:'main'})});
       if (put.ok) { LINK.shared = {p:st.diffP, v:st.diffV, ts:Date.now()}; await save(); return st; }
       if (put.status !== 409 && put.status !== 422) throw new Error('enregistrement refusé (HTTP ' + put.status + ')');
     }
@@ -96,7 +96,7 @@ try {
       else { const j = await r.json(); sha = j.sha; data = await decDoc(JSON.parse(new TextDecoder().decode(b2u(j.content.replace(/\s/g, ''))))); }
       const out = fn(data); if (!out) return data;
       const e = await encBytes(new TextEncoder().encode(JSON.stringify(out)));
-      const put = await ghReq(path, tk, {method:'PUT', body:JSON.stringify(Object.assign({message:`${msg || path} — ${LINK.id} (CIF)`, content:u8b(new TextEncoder().encode(JSON.stringify({enc:'AES-GCM', v:2, iv:e.iv, ct:e.ct}))), branch:'main'}, sha ? {sha} : {}))});
+      const put = await ghReq(path, tk, {method:'PUT', body:JSON.stringify(Object.assign({message:`${String(msg || path).split(':')[0].trim()} — ${LINK.id} (CIF)`, content:u8b(new TextEncoder().encode(JSON.stringify({enc:'AES-GCM', v:2, iv:e.iv, ct:e.ct}))), branch:'main'}, sha ? {sha} : {}))});
       if (put.ok) return out;
       if (put.status !== 409 && put.status !== 422) throw new Error('enregistrement refusé (HTTP ' + put.status + ')');
     }
