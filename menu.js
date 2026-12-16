@@ -67,6 +67,11 @@ try {
 .mhead img{height:58px;width:auto;filter:drop-shadow(0 2px 4px rgba(0,0,0,.4))}
 .mhead b{display:block;font-size:17px}.mhead small{color:var(--muted);font-size:13px}
 .msect{margin:16px 18px 4px;color:var(--muted);font-size:11.5px;text-transform:uppercase;letter-spacing:.08em;font-weight:700}
+.mfold{display:flex;align-items:center;width:calc(100% - 20px);margin:10px 10px 2px;padding:8px 8px;border:0;background:none;border-radius:10px;text-align:left;font-family:inherit}
+.mfold:active{background:rgba(127,127,127,.14)}
+.mfold svg{width:16px;height:16px;margin-left:auto;transition:transform .18s}
+.mfold.open svg{transform:rotate(90deg)}
+.mfbody[hidden]{display:none}
 .mitem{display:flex;align-items:center;gap:14px;width:calc(100% - 16px);margin:1px 8px;border:0;background:none;padding:11px 12px;border-radius:12px;text-align:left;font-size:15.5px;color:var(--text)}
 .mitem:active{background:rgba(127,127,127,.18)}
 .mitem svg{width:21px;height:21px;color:var(--muted);flex:none}
@@ -110,6 +115,10 @@ html.jour .btn.sec{color:#141414}
       {act:'#wipe', icon:'trash', label:'Tout effacer', cls:'danger'}
     ]]
   ];
+  const FOLD = new Set(['Réglages', 'Application']), FK = 'cif.menuFold';
+  const foldAll = () => { try { return JSON.parse(localStorage.getItem(FK) || '{}'); } catch (e) { return {}; } };
+  const foldOpen = t => !!foldAll()[t];
+  const foldSet = (t, v) => { try { const a = foldAll(); a[t] = v; localStorage.setItem(FK, JSON.stringify(a)); } catch (e) {} };
   const KNOWN = new Set(['Outils', 'Transfert vers le PC', 'Zone sensible', 'Affichage', ...SECTIONS.flatMap(s=>s[1]).map(i=>i.page).filter(Boolean)]);
 
   const kids = () => [...BODY.children];
@@ -139,7 +148,11 @@ html.jour .btn.sec{color:#141414}
         ITEMS.push(it); s += itemHTML(it, ITEMS.length-1);
       }
       if (title === 'Outils') for (const b of sectionEls('Outils')) if (b.tagName === 'BUTTON' && b.id && !list.some(x=>x.act === '#' + b.id)) { ITEMS.push({act:'#' + b.id, icon:'gear'}); s += itemHTML(ITEMS[ITEMS.length-1], ITEMS.length-1); }
-      if (s) h += `<div class="msect">${esc2(title)}</div>` + s;
+      if (!s) continue;
+      /* v3.3.8 : Réglages et Application repliables (fermés par défaut, état retenu) pour alléger le menu */
+      if (FOLD.has(title)) { const open = foldOpen(title);
+        h += `<button class="msect mfold${open ? ' open' : ''}" data-fold="${esc2(title)}" aria-expanded="${open}"><span>${esc2(title)}</span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M9 6l6 6-6 6"/></svg></button><div class="mfbody"${open ? '' : ' hidden'}>${s}</div>`; }
+      else h += `<div class="msect">${esc2(title)}</div>` + s;
     }
     return h;
   }
@@ -170,7 +183,10 @@ html.jour .btn.sec{color:#141414}
     drawer.innerHTML = `<div class="scrim"></div><aside>${drawerHTML()}${themeHTML()}</aside>`;
     document.body.appendChild(drawer);
     drawer.querySelector('.scrim').onclick = ()=>closeDrawer();
-    drawer.querySelector('aside').onclick = e => { const t = e.target.closest('[data-tm]'); if (t) return setTheme(t.dataset.tm); const b = e.target.closest('[data-mi]'); if (b) choose(ITEMS[+b.dataset.mi]); };
+    drawer.querySelector('aside').onclick = e => { const f = e.target.closest('[data-fold]');
+      if (f) { const b = f.nextElementSibling, open = b.hidden; b.hidden = !open; f.classList.toggle('open', open); f.setAttribute('aria-expanded', open); foldSet(f.dataset.fold, open);
+        if (open) setTimeout(()=>b.lastElementChild?.scrollIntoView({block:'nearest', behavior:'smooth'}), 30); return; }
+      const t = e.target.closest('[data-tm]'); if (t) return setTheme(t.dataset.tm); const b = e.target.closest('[data-mi]'); if (b) choose(ITEMS[+b.dataset.mi]); };
   }
   function closeDrawer(now){
     const d = drawer; drawer = null; if (!d) return;
