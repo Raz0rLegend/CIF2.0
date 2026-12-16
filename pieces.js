@@ -153,7 +153,28 @@ try {
     return {v:`${String(dd).padStart(2,'0')}/${String(mm).padStart(2,'0')}/${y}`, end:m.index + m[0].length};
   }
   const word = t => t.replace(/[^A-Za-zÀ-ÿ' -]/g,' ').replace(/\s+/g,' ').trim();
+  /* v3.3.4 — Ancien permis cartonné rose (trois volets, avant 2013) : « 1 Nom », « 2 Prénom », « 3 Date et lieu de naissance »,
+     « 4 Domicile », « 5 Délivré par », « 6 A … le », « 8 N° ». Valable sans date de fin. */
+  function oldPermisFields(text){
+    if (!/lieu\s*de\s*naissance|D[ée]livr\S*\s*p|Domicile/i.test(text) || !/\bNo?m\b|Pr[ée]\S{0,2}om/i.test(text)) return null;
+    const L = text.split(/\n/).map(x=>x.trim()), F = {};
+    const caps = t => { const m = (t || '').replace(/[^A-Za-zÀ-ÿ' -]/g, ' ').match(/[A-ZÀ-Ý][A-ZÀ-Ý'-]+(?:\s+[A-ZÀ-Ý][A-ZÀ-Ý'-]*)*/g) || []; return m.sort((a,b)=>b.length - a.length)[0] || ''; };
+    for (let i = 0; i < L.length; i++) {
+      const l = L[i];
+      if (!F[1]) { const m = /(?<![Pp]r[ée]\S{0,2})\bNo?m\s*[:.]?\s*(.+)$/.exec(l); if (m && !/pr[ée]/i.test(l.slice(0, m.index + 2))) { const v = caps(m[1]); if (v.replace(/[^A-ZÀ-Ý]/g,'').length >= 2) F[1] = v.trim(); } }
+      if (!F[2]) { const m = /Pr[ée]\S{0,2}o?m\s*[:.]?\s*(.+)$/i.exec(l); if (m) { const v = caps(m[1]); if (v.length >= 2) F[2] = cap(v.trim()); } }
+      if (!F.dn && /naissance/i.test(l)) { const d = dateIn(l.replace(/^.*naissance/i, '')); if (d) { F.dn = d.v;
+        const rest = l.replace(/^.*naissance/i, '').slice(d.end); const nx = caps(rest) || caps((L[i+1] || '').replace(/\(.*$/, '')); if (nx.length >= 2) F.lieu = cap(nx.trim()); } }
+      if (!F.aut) { const m = /D[ée]livr\S*\s*p\S{0,2}\s*(.+)$/i.exec(l); if (m) { const a = /^(.*?\(\s*\d{2,3}\s*\))/.exec(m[1]); F.aut = (a ? a[1] : caps(m[1])).replace(/\s+/g, ' ').trim(); } }
+      if (!F.del) { const m = /^\W{0,3}le\s+(.+)$/i.exec(l); if (m) { const d = dateIn(m[1]); if (d) F.del = d.v; } }
+      if (!F.num) { const m = /N\s?[°º*o0]\s*[:.]?\s*([0-9OoIl]{8,14})/.exec(l); if (m) F.num = m[1].replace(/[Oo]/g,'0').replace(/[Il]/g,'1'); }
+    }
+    if (F.aut) F.aut = F.aut.replace(/^LE\s+/i, 'Le ').replace(/PREFET/i, 'Préfet');
+    F.pays = 'FR'; F.ancien = true;
+    return F[1] || F[2] || F.dn ? F : null;
+  }
   function permisFields(text){
+    const O = oldPermisFields(text); if (O) return O;
     const F = {};
     /* bord de la carte lu comme un chiffre devant la rubrique (« 2 1. FLOHIC ») : retiré (v2.0.16) */
     text = text.replace(/^[^\n]{1,4}?(?=(?:[1-5]|4\s?[a-dA-D])\s?[.,:;]\s+\S)/gm, m=>/^[^A-Za-z]*$/.test(m) ? '' : m);
@@ -172,6 +193,7 @@ try {
         /* prénom : seulement les mots qui commencent par une majuscule (« Paul des 22 » → « Paul ») */
         if (k === '2') { const i = ws.findIndex(x=>!/^[A-ZÀ-Ý]/.test(x)); if (i > 0) ws = ws.slice(0, i); else if (i === 0) ws = []; }
         const w = ws.join(' '); if (w.replace(/[^A-Za-zÀ-ÿ]/g,'').length <= 2 && /\d{3}/.test(v)) continue;   /* « 1 CA 6071 » : bruit */
+        if (/PERMIS|CONDUIRE|R[ÉE]PUBLIQUE|FRAN[CÇ]AISE|DRIVING|LICEN[CS]E/i.test(w)) continue;          /* v3.3.4 : en-tête du permis lu comme une rubrique */
         if (w.replace(/[^A-Za-zÀ-ÿ]/g,'').length >= 2) F[k] = k === '1' ? w.toUpperCase() : cap(w); }
       else if (k === '3') { const d = dateIn(v); if (d) { F.dn = d.v; let r2 = v.slice(d.end).trim(); const pm = /^\(([^)]*)\)?/.exec(r2); r2 = pm ? pm[1] : r2.replace(/\([^)]*\)\s*$/,''); const lieu = word(r2); if (lieu.length >= 2) F.lieu = cap(lieu); } }
       else if (k === '4a') { const d = dateIn(v); if (d) F.del = d.v; }
@@ -211,6 +233,15 @@ try {
     if (F.dn && !F.lieu) { const L2 = lines.map(x=>x.trim()), i = L2.findIndex(x=>/^\W{0,4}3\s?[.,:;]/.test(x) && dateIn(x)); const nx = i >= 0 ? L2[i+1] || '' : '';
       if (nx && !/^\W{0,4}(4\s?[a-eA-E]|[1-9])\s?[.,:;]/.test(nx) && !dateIn(nx)) { const w = word(nx.replace(/\//g,' ')); if (w.replace(/[^A-Za-zÀ-ÿ]/g,'').length >= 3) F.lieu = cap(w); } }
     if (F.lieu) { let w = F.lieu.split(' '); while (w.length > 1 && w[w.length-1].length <= 2 && !/^[A-Z]{2}$/.test(w[w.length-1])) w.pop(); F.lieu = w.join(' '); }
+    /* v3.3.4 : numéros « 1. » et « 2. » illisibles (petits symboles autour du nom) : nom et prénom sont
+       les deux lignes en capitales juste au-dessus de la rubrique 3 (date de naissance) */
+    if (F.dn && (!F[1] || !F[2])) {
+      const i3 = lines.findIndex(x=>{ const d = dateIn(x); return d && d.v === F.dn; });
+      const capsRun = t => { const m = t.replace(/[^A-Za-zÀ-ÿ' -]/g, ' ').replace(/\s+-\s+/g, '-').match(/[A-ZÀ-Ý][A-ZÀ-Ý'-]{2,}(?:[ -][A-ZÀ-Ý][A-ZÀ-Ý'-]{2,})*/g) || []; return m.sort((a,b)=>b.length - a.length)[0] || ''; };
+      const got = [];
+      for (let j = i3 - 1; j >= 0 && j >= i3 - 4 && got.length < 2; j--) { if (/PERMIS|CONDUIRE|R[ÉE]PUBLIQUE/i.test(lines[j])) break; const v = capsRun(lines[j]); if (v.replace(/[^A-ZÀ-Ý]/g,'').length >= 3) got.push(v); }
+      if (got.length === 2) { if (!F[2]) F[2] = cap(got[0]); if (!F[1]) F[1] = got[1]; }
+    }
     F.pays = paysDoc(text);
     /* autorité : signes et bouts de mots parasites en fin de ligne retirés (« Entidade Emissora- | Si ») */
     if (F.aut) { let w = F.aut.split(/\s+/); while (w.length > 1 && /^([A-Za-zÀ-ÿ]{1,2}|[^A-Za-zÀ-ÿ0-9]+)$/.test(w[w.length-1])) w.pop(); F.aut = w.join(' ').replace(/[^A-Za-zÀ-ÿ0-9)]+$/,''); }
@@ -249,7 +280,8 @@ try {
     if (mz && !F.num) F.num = mz[1];
     const n1 = texts.map(t=>permisFields(t)[1]).filter(Boolean), n2 = texts.map(t=>permisFields(t)[2]).filter(Boolean);
     if (n1.length) {
-      let core = commonPart(n1); const comp = x => x.replace(/[^A-ZÀ-Ý]/g, '');
+      const comp = x => x.replace(/[^A-ZÀ-Ý]/g, ''), n1r = ref ? n1.filter(c=>comp(c.toUpperCase()).includes(ref.replace(/</g, ''))) : [];
+      let core = commonPart(n1r.length ? n1r : n1);   /* v3.3.4 : lectures qui contiennent le nom de la bande du bas d'abord */
       core = core.split(' ').filter((w, i, a)=>a.length === 1 || w.replace(/[^A-ZÀ-Ý]/g, '').length > 1 || (i > 0 && i < a.length - 1)).join(' ');
       /* nom de la bande contenu dans la lecture : c'est lui (sauf s'il est coupé à 8 lettres) */
       /* nom de la bande proche de la lecture (une ou deux lettres de différence, « FYOHICS ») : c'est lui (v2.0.16) */
@@ -260,12 +292,15 @@ try {
       F[1] = ref && comp(core).includes(comp(ref)) ? (cut ? core.slice(core.replace(/[^A-ZÀ-Ý]/g, ' ').indexOf(ref[0])) : ref) : ref && !cut && near(comp(core), comp(ref)) ? ref : core;
     }
     if (n2.length) {
-      const core = commonPart(n2), P = await prenoms(), ws = core.split(' ').filter(Boolean);
+      const P = await prenoms(), known = c => c.split(/[\s-]+/).some(w=>P.has(pkey(w)) || P.has(pkey(w.slice(1))));
+      const n2k = n2.filter(known), core0 = commonPart(n2k.length ? n2k : n2);
+      /* mot coupé en deux à la lecture (« AUREL IEN ») : recollé s'il forme un prénom connu */
+      const ws = core0.split(' ').filter(Boolean).reduce((a, w)=>{ const p = a[a.length-1]; if (p && !P.has(pkey(w)) && P.has(pkey(p + w))) a[a.length-1] = p + w; else a.push(w); return a; }, []);
       while (ws.length > 1 && ws[ws.length - 1].replace(/[^A-ZÀ-Ý]/g, '').length <= 1) ws.pop();   /* symbole lu comme une lettre isolée (« KEVIN A ») */
       while (ws.length > 1 && ws[0].replace(/[^A-ZÀ-Ý]/g, '').length <= 1) ws.shift();
       if (ws.length && !P.has(pkey(ws[0]))) {
         /* on n'enlève que des caractères que le symbole produit d'habitude, une lettre devant, une ou deux derrière */
-        const w = ws[0], tries = [[1,0],[0,1],[1,1],[0,2],[1,2]], lead = /^[SÉÈÊË«"“'^X]$/, tail = /^[SAEÉÈ«"”'^]+$/;
+        const w = ws[0], tries = [[1,0],[0,1],[1,1],[0,2],[1,2]], lead = /^[SÉÈÊË«"“'^XA]$/, tail = /^[SAEÉÈ«"”'^4]+$/;
         for (const [a, b] of tries) { const v = w.slice(a, w.length - b); if (v.length >= 3 && (!a || lead.test(w[0])) && (!b || tail.test(w.slice(w.length - b))) && P.has(pkey(v))) { ws[0] = v; break; } }
       }
       F[2] = cap(ws.join(' '));
@@ -582,6 +617,22 @@ try {
     const k = c.width < 1600 ? 2 : 1, o = document.createElement('canvas'); o.width = c.width*k; o.height = c.height*k;
     const g = o.getContext('2d'); g.imageSmoothingQuality = 'high'; g.drawImage(c, 0, 0, o.width, o.height);
     const im = g.getImageData(0, 0, o.width, o.height), d = im.data, h = new Uint32Array(256), n = d.length/4;
+    /* v3.3.4 : éclairage égalisé (reflet du plastique, ombre, lumière d'un côté) : chaque point est rapporté
+       au fond clair qui l'entoure, estimé sur une image très réduite et floutée */
+    const ff = /ff$/.test(mode); mode = mode.replace(/ff$/, '') || 'max';
+    if (ff) {
+      const bw = Math.max(8, Math.round(o.width / 40)), bh = Math.max(8, Math.round(o.height / 40));
+      const b1 = document.createElement('canvas'); b1.width = bw; b1.height = bh; b1.getContext('2d').drawImage(c, 0, 0, bw, bh);
+      const bd = b1.getContext('2d').getImageData(0, 0, bw, bh).data, M = new Float32Array(bw * bh);
+      for (let i = 0; i < bw * bh; i++) M[i] = Math.max(bd[i*4], bd[i*4+1], bd[i*4+2]);
+      const M2 = new Float32Array(bw * bh);   /* maximum local : le fond, pas le texte */
+      for (let y = 0; y < bh; y++) for (let x = 0; x < bw; x++) { let m = 0; for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) { const yy = y + dy, xx = x + dx; if (yy >= 0 && xx >= 0 && yy < bh && xx < bw) m = Math.max(m, M[yy*bw + xx]); } M2[y*bw + x] = m; }
+      const b2 = document.createElement('canvas'); b2.width = bw; b2.height = bh; const b2g = b2.getContext('2d'), b2d = b2g.createImageData(bw, bh);
+      for (let i = 0; i < bw * bh; i++) { b2d.data[i*4] = b2d.data[i*4+1] = b2d.data[i*4+2] = M2[i]; b2d.data[i*4+3] = 255; } b2g.putImageData(b2d, 0, 0);
+      const bg = document.createElement('canvas'); bg.width = o.width; bg.height = o.height; const bgg = bg.getContext('2d'); bgg.filter = `blur(${Math.round(o.width / 60)}px)`; bgg.imageSmoothingQuality = 'high'; bgg.drawImage(b2, 0, 0, o.width, o.height);
+      const B = bgg.getImageData(0, 0, o.width, o.height).data;
+      for (let i = 0; i < d.length; i += 4) { const f = 235 / Math.max(60, B[i]); d[i] = Math.min(255, d[i] * f); d[i+1] = Math.min(255, d[i+1] * f); d[i+2] = Math.min(255, d[i+2] * f); }
+    }
     /* 'bin' : noir et blanc strict, efface les guillochis gris (carte italienne) */
     const px = mode === 'min' ? i => Math.min(d[i], d[i+1], d[i+2]) : i => Math.max(d[i], d[i+1], d[i+2]);   /* permis rose : canal le plus sombre */
     for (let i = 0; i < d.length; i += 4) h[px(i)]++;
@@ -624,8 +675,76 @@ try {
     return got;
   }
   const KIND = {PS:'passeport', CNI:'carte d\'identité', TS:'titre de séjour', PC:'permis de conduire'};
+  /* v3.3.4 — Photo prise de biais (carte posée sur une table, inclinée) : on repère la carte, on la redresse
+     (perspective corrigée) et on la recadre bord à bord avant la lecture. Si la carte n'est pas trouvée avec
+     certitude, ou si la photo est déjà cadrée sur la carte, on garde la photo telle quelle. */
+  async function rectify(file){
+    const big = await toCanvas(file, 3000, ''), S = 420, k = S / Math.max(big.width, big.height);
+    const w = Math.max(2, Math.round(big.width * k)), h = Math.max(2, Math.round(big.height * k));
+    const sm = document.createElement('canvas'); sm.width = w; sm.height = h;
+    const sg = sm.getContext('2d'); sg.filter = 'blur(1.2px)'; sg.drawImage(big, 0, 0, w, h);
+    const d = sg.getImageData(0, 0, w, h).data, n = w * h;
+    /* deux indices : luminosité et couleur (une carte rose ou bleue sur un fond gris), seuil d'Otsu pour chacun */
+    const lum = new Uint8Array(n), sat = new Uint8Array(n);
+    for (let i = 0; i < n; i++) { const r = d[i*4], g = d[i*4+1], bl = d[i*4+2], mx = Math.max(r, g, bl), mn = Math.min(r, g, bl); lum[i] = (r*3 + g*6 + bl) / 10; sat[i] = mx - mn; }
+    const otsu = a => { const hh = new Float64Array(256); a.forEach(v=>hh[v]++); let sum = 0; for (let v = 0; v < 256; v++) sum += v * hh[v];
+      let sB = 0, wB = 0, best = 0, t = 128; for (let v = 0; v < 256; v++) { wB += hh[v]; if (!wB) continue; const wF = n - wB; if (!wF) break; sB += v * hh[v];
+        const mB = sB / wB, mF = (sum - sB) / wF, bt = wB * wF * (mB - mF) ** 2; if (bt > best) { best = bt; t = v; } } return t; };
+    let found = null;
+    for (const [arr, inv] of [[lum, false], [sat, false], [lum, true]]) {
+      const t = otsu(arr), m = new Uint8Array(n); for (let i = 0; i < n; i++) m[i] = (inv ? arr[i] <= t : arr[i] > t) ? 1 : 0;
+      /* fermeture : le texte et la photo d'identité ne coupent pas la carte en morceaux */
+      const dil = (src, on) => { const o = new Uint8Array(n); for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) { let v = on ? 0 : 1;
+        for (let dy = -2; dy <= 2 && v !== (on ? 1 : 0); dy++) for (let dx = -2; dx <= 2; dx++) { const yy = y + dy, xx = x + dx; if (yy < 0 || xx < 0 || yy >= h || xx >= w) continue; if (src[yy*w + xx] === (on ? 1 : 0)) { v = on ? 1 : 0; break; } }
+        o[y*w + x] = v; } return o; };
+      const mm = dil(dil(m, true), false);
+      /* plus grande zone d'un seul tenant */
+      const lab = new Int32Array(n).fill(-1), st = []; let bestA = 0, bestId = -1, bestTouch = 0, id = 0;
+      for (let i0 = 0; i0 < n; i0++) { if (!mm[i0] || lab[i0] >= 0) continue; let a = 0, touch = 0; st.push(i0); lab[i0] = id;
+        while (st.length) { const i = st.pop(), x = i % w, y = (i / w) | 0; a++; if (x === 0 || y === 0 || x === w-1 || y === h-1) touch++;
+          for (const j of [i-1, i+1, i-w, i+w]) { if (j < 0 || j >= n || lab[j] >= 0 || !mm[j] || (j === i-1 && x === 0) || (j === i+1 && x === w-1)) continue; lab[j] = id; st.push(j); } }
+        if (a > bestA) { bestA = a; bestId = id; bestTouch = touch; } id++; }
+      if (bestId < 0 || bestA < n * .12 || bestA > n * .93 || bestTouch > (w + h) * .25) continue;
+      /* quatre coins : points extrêmes selon les diagonales */
+      let c = [[0,0,Infinity],[0,0,-Infinity],[0,0,Infinity],[0,0,-Infinity]];   // haut-gauche, bas-droit, bas-gauche, haut-droit
+      for (let i = 0; i < n; i++) { if (lab[i] !== bestId) continue; const x = i % w, y = (i / w) | 0, s1 = x + y, s2 = x - y;
+        if (s1 < c[0][2]) c[0] = [x, y, s1]; if (s1 > c[1][2]) c[1] = [x, y, s1]; if (s2 < c[2][2]) c[2] = [x, y, s2]; if (s2 > c[3][2]) c[3] = [x, y, s2]; }
+      let q = [c[0], c[3], c[1], c[2]].map(([x, y])=>[x, y]);   // HG, HD, BD, BG
+      const area = Math.abs(q.reduce((acc, p, i)=>{ const r = q[(i+1)%4]; return acc + p[0]*r[1] - r[0]*p[1]; }, 0)) / 2;
+      if (area < n * .12 || bestA / area < .8 || bestA / area > 1.15) continue;   /* pas un quadrilatère plein : ce n'est pas la carte */
+      const L = (a, b) => Math.hypot(a[0]-b[0], a[1]-b[1]);
+      if (L(q[0], q[3]) + L(q[1], q[2]) > L(q[0], q[1]) + L(q[3], q[2])) q = [q[3], q[0], q[1], q[2]];   /* carte en hauteur : grand côté remis à l'horizontale */
+      const ratio = (L(q[0], q[1]) + L(q[3], q[2])) / (L(q[0], q[3]) + L(q[1], q[2]));
+      if (ratio < 1.15 || ratio > 2.1) continue;
+      found = {q: q.map(([x, y])=>[(x + .5) / k, (y + .5) / k]), area, ratio}; break;
+    }
+    if (!found || found.area > n * .85) return file;   /* photo déjà cadrée sur la carte */
+    /* redressement : homographie du rectangle de sortie vers les 4 coins, échantillonnage bilinéaire */
+    const OW = 2000, OH = Math.round(OW / (found.ratio >= 1.5 && found.ratio <= 1.75 ? 85.6 / 54 : found.ratio)),   /* proportions de la pièce photographiée (carte, passeport) */ [[x0,y0],[x1,y1],[x2,y2],[x3,y3]] = found.q;
+    const sx = x0 - x1 + x2 - x3, sy = y0 - y1 + y2 - y3; let a, b, c2, dd, e, f, g, hh;
+    if (Math.abs(sx) < 1e-9 && Math.abs(sy) < 1e-9) { a = x1-x0; b = x2-x1; c2 = x0; dd = y1-y0; e = y2-y1; f = y0; g = hh = 0; }
+    else { const dx1 = x1-x2, dx2 = x3-x2, dy1 = y1-y2, dy2 = y3-y2, den = dx1*dy2 - dx2*dy1;
+      g = (sx*dy2 - dx2*sy) / den; hh = (dx1*sy - sx*dy1) / den; a = x1 - x0 + g*x1; b = x3 - x0 + hh*x3; c2 = x0; dd = y1 - y0 + g*y1; e = y3 - y0 + hh*y3; f = y0; }
+    const src = big.getContext('2d').getImageData(0, 0, big.width, big.height).data, BW = big.width, BH = big.height;
+    const out = document.createElement('canvas'); out.width = OW; out.height = OH; const og = out.getContext('2d'), od = og.createImageData(OW, OH), o = od.data;
+    for (let Y = 0; Y < OH; Y++) { const v = Y / (OH - 1);
+      for (let X = 0; X < OW; X++) { const u = X / (OW - 1), z = g*u + hh*v + 1, px = (a*u + b*v + c2) / z, py = (dd*u + e*v + f) / z, j = (Y*OW + X) * 4;
+        const ix = Math.min(BW - 2, Math.max(0, px | 0)), iy = Math.min(BH - 2, Math.max(0, py | 0)), fx = Math.min(1, Math.max(0, px - ix)), fy = Math.min(1, Math.max(0, py - iy)), i0 = (iy*BW + ix) * 4, i1 = i0 + BW*4;
+        for (let ch = 0; ch < 3; ch++) o[j+ch] = (src[i0+ch]*(1-fx) + src[i0+4+ch]*fx) * (1-fy) + (src[i1+ch]*(1-fx) + src[i1+4+ch]*fx) * fy;
+        o[j+3] = 255; } }
+    og.putImageData(od, 0, 0);
+    const blob = await new Promise(r=>out.toBlob(r, 'image/jpeg', .95));
+    return blob || file;
+  }
+  window.cifRectify = rectify;
   async function scan(file){
     if (!EDIT) return;
+    let fixed = file; try { fixed = await rectify(file); } catch (e) { console.warn('[CIF] redressement', e); }
+    await scan1(fixed);
+    /* le redressement n'a rien donné : on relit la photo telle quelle */
+    if (fixed !== file && EDIT && /Rien de lisible|Lecture impossible/.test($('#mrzInfo')?.textContent || '')) await scan1(file);
+  }
+  async function scan1(file){
     const btn = $('#mrzBtn'); btn.disabled = true; btn.style.opacity = '.6';
     try {
       const w = await getWorker();
@@ -663,7 +782,11 @@ try {
             return;
           }
         }
-        const F = merge(texts, permisFields), n = ['1','2','dn'].filter(k=>F[k]).length + (F.num ? 1 : 0);
+        let F = merge(texts, permisFields);
+        /* v3.3.4 : nom, prénom ou naissance manquants (reflet, ombre) : 2e lecture avec l'éclairage égalisé */
+        if (texts.length && (!F[1] || !F[2] || !F.dn) && (r || texts.some(t=>/PERMIS|CONDUIRE|^\W{0,3}4\s?[abc]\b/im.test(t)) || F[1] || F.dn)) {
+          try { status('Lecture difficile (reflet ?) : 2e essai…'); const more = await readText(file, ['6'], (r ? 'min' : 'max') + 'ff'); texts = texts.concat(more); F = merge(texts, permisFields); } catch {} }
+        const n = ['1','2','dn'].filter(k=>F[k]).length + (F.num ? 1 : 0);
         const PERMIS = /PERMIS|LICEN[CS]E|F[ÜU]HRER|PATENTE|CONDU[CÇ]|RIJBEWIJS|K[ÖO]RKORT|PRAWO|^\W{0,3}4\s?[abc]\b/im;
         /* en-tête illisible (image de la caméra) : permis reconnu aussi à ses rubriques 1, 2, 3 et 4a/4b (v2.0.16) */
         const rub = F[1] && F[2] && F.dn && (F.del || F.exp);
