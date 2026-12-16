@@ -97,7 +97,7 @@ sheet.innerHTML = `<div class="top">
     <div id="abList"></div>
   </div>
   <input type="file" id="abPhIn" accept="image/*" multiple hidden>
-  <div id="abView" hidden><img alt=""><button class="ib" type="button" aria-label="Fermer">✕</button></div>`;
+  <div id="abView" hidden><img alt="" draggable="false"><button class="ib" type="button" aria-label="Fermer">✕</button><div class="zh">Pincer ou double-toucher pour zoomer</div></div>`;
 document.body.appendChild(sheet);
 const $a = s => sheet.querySelector(s);
 const css = document.createElement('style');
@@ -140,9 +140,10 @@ html.jour #abus .abIt .acts .mod{background:#e9e9e9;color:#333}
 #abus .abIt .acts .ph{flex:0 0 42px;background:#2b2b2b;color:#ddd}
 #abus .abIt .acts .ph svg{margin:auto;display:block}
 html.jour #abus .abIt .acts .ph{background:#e9e9e9;color:#333}
-#abView{position:fixed;inset:0;z-index:90;background:rgba(0,0,0,.94);display:flex;align-items:center;justify-content:center}
+#abView{position:fixed;inset:0;z-index:90;background:rgba(0,0,0,.96);overflow:hidden;touch-action:none;user-select:none;-webkit-user-select:none}
 #abView[hidden]{display:none}
-#abView img{max-width:100%;max-height:100%;object-fit:contain}
+#abView img{position:absolute;left:0;top:0;transform-origin:0 0;max-width:none;max-height:none;-webkit-user-drag:none;will-change:transform}
+#abView .zh{position:absolute;left:0;right:0;bottom:calc(14px + env(safe-area-inset-bottom));text-align:center;color:rgba(255,255,255,.55);font-size:12.5px;pointer-events:none}
 #abView button{position:absolute;top:calc(10px + env(safe-area-inset-top));right:12px;color:#fff;font-size:22px;background:rgba(255,255,255,.12);border-radius:20px;width:40px;height:40px;border:0}`;
 document.head.appendChild(css);
 
@@ -232,8 +233,56 @@ $a('#abPhIn').onchange = async e => {
   const ok = await edit(d => { const y = d.items.find(z => z.id === id); if (!y || y.closed) return false; y.ph = (y.ph || []).concat(ids).slice(0, MAXPH); }, 'Stationnements abusifs : photo ajoutée');
   if (ok) toast(ids.length > 1 ? 'Photos ajoutées' : 'Photo ajoutée'); else await dropPhotos(ids);
 };
-function view(src){ const v = $a('#abView'); v.querySelector('img').src = src; v.hidden = false; }
-$a('#abView').onclick = () => { $a('#abView').hidden = true; };
+/* ---------- visionneuse avec zoom (v3.3.6) : pincer, glisser, double-toucher ; molette et souris sur PC ---------- */
+const Z = { s: 1, x: 0, y: 0, bw: 0, bh: 0 };
+const zv = $a('#abView'), zi = zv.querySelector('img');
+function zFit(){
+  const W = zv.clientWidth, H = zv.clientHeight, w = zi.naturalWidth || 1, h = zi.naturalHeight || 1, k = Math.min(W / w, H / h);
+  Z.bw = w * k; Z.bh = h * k; zi.style.width = Z.bw + 'px'; zi.style.height = Z.bh + 'px'; Z.s = 1; Z.x = (W - Z.bw) / 2; Z.y = (H - Z.bh) / 2; zApply();
+}
+function zClamp(){
+  const W = zv.clientWidth, H = zv.clientHeight, w = Z.bw * Z.s, h = Z.bh * Z.s;
+  Z.x = w <= W ? (W - w) / 2 : Math.min(0, Math.max(W - w, Z.x));
+  Z.y = h <= H ? (H - h) / 2 : Math.min(0, Math.max(H - h, Z.y));
+}
+function zApply(anim){ zClamp(); zi.style.transition = anim ? 'transform .2s ease' : 'none'; zi.style.transform = `translate(${Z.x}px,${Z.y}px) scale(${Z.s})`; zv.querySelector('.zh').hidden = Z.s > 1.01; }
+function zTo(s, cx, cy, anim){   /* zoom vers l'échelle s en gardant le point (cx, cy) de l'écran sous le doigt */
+  s = Math.min(6, Math.max(1, s)); const px = (cx - Z.x) / Z.s, py = (cy - Z.y) / Z.s;
+  Z.s = s; Z.x = cx - px * s; Z.y = cy - py * s; zApply(anim);
+}
+function view(src){ zv.hidden = false; zi.onload = zFit; zi.src = src; if (zi.complete && zi.naturalWidth) zFit(); }
+function zClose(){ zv.hidden = true; Z.s = 1; }
+zv.querySelector('button').addEventListener('click', e => { e.stopPropagation(); zClose(); });
+{
+  let st = null, lastTap = 0, moved = false;
+  const pts = e => [...e.touches].map(t => [t.clientX, t.clientY]);
+  zv.addEventListener('touchstart', e => { e.preventDefault(); const p = pts(e); moved = false;
+    st = p.length >= 2 ? { d: Math.hypot(p[0][0] - p[1][0], p[0][1] - p[1][1]), mx: (p[0][0] + p[1][0]) / 2, my: (p[0][1] + p[1][1]) / 2, s: Z.s, x: Z.x, y: Z.y }
+      : { px: p[0][0], py: p[0][1], x: Z.x, y: Z.y }; }, { passive: false });
+  zv.addEventListener('touchmove', e => { e.preventDefault(); if (!st) return; const p = pts(e);
+    if (p.length >= 2 && st.d) { moved = true; const d = Math.hypot(p[0][0] - p[1][0], p[0][1] - p[1][1]), mx = (p[0][0] + p[1][0]) / 2, my = (p[0][1] + p[1][1]) / 2;
+      const s = Math.min(6, Math.max(1, st.s * d / st.d)), cx = (st.mx - st.x) / st.s, cy = (st.my - st.y) / st.s; Z.s = s; Z.x = mx - cx * s; Z.y = my - cy * s; zApply(); }
+    else if (p.length === 1 && st.px !== undefined) { if (Math.hypot(p[0][0] - st.px, p[0][1] - st.py) > 8) moved = true; if (Z.s > 1) { Z.x = st.x + p[0][0] - st.px; Z.y = st.y + p[0][1] - st.py; zApply(); } }
+  }, { passive: false });
+  zv.addEventListener('touchend', e => { e.preventDefault();
+    if (e.touches.length === 1) { const t = e.touches[0]; st = { px: t.clientX, py: t.clientY, x: Z.x, y: Z.y }; return; }   /* on relâche un doigt : on continue à glisser */
+    if (e.touches.length) return;
+    const t = e.changedTouches[0], now = Date.now();
+    if (!moved) {
+      if (now - lastTap < 320) { lastTap = 0; clearTimeout(zv._t); Z.s > 1.05 ? zTo(1, t.clientX, t.clientY, true) : zTo(2.5, t.clientX, t.clientY, true); }
+      else { lastTap = now; clearTimeout(zv._t); zv._t = setTimeout(() => { if (Z.s <= 1.01) zClose(); }, 330); }   /* simple toucher sans zoom : fermer */
+    }
+    st = null; }, { passive: false });
+  /* PC */
+  zv.addEventListener('wheel', e => { e.preventDefault(); zTo(Z.s * Math.exp(-e.deltaY * 0.0022), e.clientX, e.clientY); }, { passive: false });
+  let md = null;
+  zv.addEventListener('mousedown', e => { if (e.target.closest('button')) return; md = { px: e.clientX, py: e.clientY, x: Z.x, y: Z.y, m: false }; });
+  window.addEventListener('mousemove', e => { if (!md) return; if (Math.hypot(e.clientX - md.px, e.clientY - md.py) > 4) md.m = true; if (Z.s > 1) { Z.x = md.x + e.clientX - md.px; Z.y = md.y + e.clientY - md.py; zApply(); } });
+  window.addEventListener('mouseup', () => { setTimeout(() => { md = null; }, 0); });
+  zv.addEventListener('click', e => { if (e.target.closest('button') || (md && md.m)) return; clearTimeout(zv._c); zv._c = setTimeout(() => { if (Z.s <= 1.01) zClose(); }, 280); });
+  zv.addEventListener('dblclick', e => { clearTimeout(zv._c); Z.s > 1.05 ? zTo(1, e.clientX, e.clientY, true) : zTo(2.5, e.clientX, e.clientY, true); });
+  window.addEventListener('resize', () => { if (!zv.hidden) zFit(); });
+}
 $a('#abList').addEventListener('click', e => { const im = e.target.closest('.abTh')?.querySelector('img'); if (im && im.src) view(im.src); });
 
 let editId = null;   /* v3.3.5 : constat en cours de modification */
@@ -324,5 +373,5 @@ window.cifAbusCheck = tick;
 setInterval(tick, 10 * 60e3); document.addEventListener('visibilitychange', () => { if (!document.hidden) tick(); });
 setTimeout(tick, 2000);
 /* verrouillage : écran fermé, rien en mémoire */
-new MutationObserver(() => { if (!$('#lock').classList.contains('hidden')) { sheet.classList.add('hidden'); document.getElementById('abAlert')?.remove(); DATA = null; lastSync = 0; PH.forEach(u => URL.revokeObjectURL(u)); PH.clear(); clearPend(); $a('#abView').hidden = true; $a('#abView img').removeAttribute('src'); } }).observe($('#lock'), {attributes:true, attributeFilter:['class']});
+new MutationObserver(() => { if (!$('#lock').classList.contains('hidden')) { sheet.classList.add('hidden'); document.getElementById('abAlert')?.remove(); DATA = null; lastSync = 0; PH.forEach(u => URL.revokeObjectURL(u)); PH.clear(); clearPend(); zClose(); $a('#abView img').removeAttribute('src'); } }).observe($('#lock'), {attributes:true, attributeFilter:['class']});
 })();
