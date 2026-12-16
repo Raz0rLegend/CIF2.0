@@ -280,7 +280,7 @@ function computeGroups(){
   const flush = () => { if (cur.length > 1) { const g = {n:cur.length, ids:cur.map(f=>f.id)}; cur.forEach(f=>GROUPS.set(f.id, g)); } };
   for (const f of list) {
     const t = new Date(f.dateHeure).getTime();
-    if (cur.length && t - start <= win*6e4) cur.push(f);
+    if (cur.length && !f.gCut && t - start <= win*6e4) cur.push(f);          // v3.3.4 : gCut = délié à la main du contrôle précédent
     else { flush(); cur = [f]; start = t; }
   }
   flush();
@@ -295,6 +295,28 @@ function cifSource(f){
 }
 const effRes = f => (f.type||'CI') === 'CI' ? (cifSource(f)?.resultat || '') : (f.resultat || '');
 const ICON_LINK = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M10 14a4 4 0 0 0 5.7 0l3-3a4 4 0 0 0-5.7-5.7l-1 1"/><path d="M14 10a4 4 0 0 0-5.7 0l-3 3a4 4 0 0 0 5.7 5.7l1-1"/></svg>';
+
+const ICON_UNLINK = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M15.7 14l3-3a4 4 0 0 0-5.7-5.7l-1 1"/><path d="M8.3 10l-3 3a4 4 0 0 0 5.7 5.7l1-1"/><path d="M8 3v2M3 8h2M16 21v-2M21 16h-2"/></svg>';
+/* v3.3.4 : deux contrôles distincts mais rapprochés dans le temps peuvent être déliés (appui long sur le maillon), et reliés à nouveau */
+const gNear = (a, b) => { const w = +SETTINGS.groupMin; return !!w && Math.abs(new Date(a.dateHeure) - new Date(b.dateHeure)) <= w*6e4; };
+(()=>{
+  let tm = null, sx = 0, sy = 0;
+  const stop = () => { clearTimeout(tm); tm = null; document.querySelector('.glink.press')?.classList.remove('press'); };
+  async function toggle(el){
+    stop(); const f = FICHES.find(x=>x.id === el.dataset.up); if (!f) return;
+    f.gCut = !el.classList.contains('cut'); if (!f.gCut) delete f.gCut;
+    try { navigator.vibrate?.(30); } catch {}
+    await saveFiche(f); render();
+    toast(f.gCut ? 'Contrôles déliés : ce sont deux contrôles distincts' : 'Contrôles reliés à nouveau');
+  }
+  const list = $('#list');
+  list.addEventListener('touchstart', e=>{ const el = e.target.closest('.glink'); if (!el || SEL || e.touches.length !== 1) return;
+    sx = e.touches[0].clientX; sy = e.touches[0].clientY; el.classList.add('press'); tm = setTimeout(()=>toggle(el), 550); }, {passive:true});
+  list.addEventListener('touchmove', e=>{ if (tm && Math.hypot(e.touches[0].clientX - sx, e.touches[0].clientY - sy) > 10) stop(); }, {passive:true});
+  ['touchend','touchcancel'].forEach(ev=>list.addEventListener(ev, stop));
+  list.addEventListener('contextmenu', e=>{ const el = e.target.closest('.glink'); if (!el) return; e.preventDefault(); if (!('ontouchstart' in window)) toggle(el); });   // PC : clic droit
+  list.addEventListener('click', e=>{ const el = e.target.closest('.glink'); if (el && !SEL) toast(el.classList.contains('cut') ? 'Appui long sur le maillon pour relier ces contrôles' : 'Appui long sur le maillon pour délier ces contrôles'); });
+})();
 
 /* ---------- Liste ---------- */
 function render(){
@@ -328,7 +350,8 @@ function render(){
     const n = (f.photos||[]).length;
     const purgeInfo = f.status==='archived' ? `Archivée le ${fmtD(f.archivedAt)}${+SETTINGS.purgeDays ? ` · suppression le ${fmtD(f.archivedAt + SETTINGS.purgeDays*DAY)}` : ''}` : '';
     const g = GROUPS.get(f.id), prev = items[i-1];
-    const link = g && prev && GROUPS.get(prev.id) === g ? `<div class="glink" title="Contrôlés ensemble">${ICON_LINK}</div>` : '';
+    const link = g && prev && GROUPS.get(prev.id) === g ? `<div class="glink" data-up="${prev.id}" title="Contrôlés ensemble — appui long pour délier">${ICON_LINK}</div>`
+      : prev && prev.gCut && gNear(prev, f) ? `<div class="glink cut" data-up="${prev.id}" title="Délié — appui long pour relier">${ICON_UNLINK}</div>` : '';
     return `${link}<article class="card${SEL&&SEL.has(f.id)?' sel':''}${effRes(f)==='Non contrôlé'?' nc':''}" data-id="${f.id}">
       ${SEL ? `<div class="chk">${SEL.has(f.id)?ICON.check:''}</div>` : ''}
       ${n ? `<img class="thumb" data-ph="${f.photos[0]}" alt="">` : ''}
@@ -1702,6 +1725,9 @@ document.addEventListener('visibilitychange', ()=>{ if (document.hidden && EDIT 
 document.head.insertAdjacentHTML('beforeend', `<style>
 #sg{max-height:260px}
 .glink svg{width:30px;height:30px;padding:5px;margin-top:-15px;background:#111;border:2px solid #e6e6e6;color:#fff;box-shadow:0 0 0 3px rgba(0,0,0,.55)}
+.glink svg{-webkit-touch-callout:none;-webkit-user-select:none;user-select:none;transition:transform .15s}
+.glink.press svg{transform:scale(1.35);background:#1f4fbf;border-color:#fff}
+.glink.cut svg{opacity:.55;border-style:dashed}
 .card.nc{opacity:.5;padding-top:7px;padding-bottom:3px}
 .card.nc .name{font-size:15px}
 .card.nc .sub{font-size:13px;margin-top:2px}
