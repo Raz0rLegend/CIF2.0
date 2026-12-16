@@ -6,6 +6,9 @@
    ou véhicule parti. Les constats passés (main courante) se saisissent avec leur date et leur heure réelles.
    Sur le téléphone : copie gardée chiffrée avec la clé des fiches, effacée de la mémoire au verrouillage. */
 (function(){
+const MAXPH = 4, ICO_CAM = '<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="vertical-align:-3px;margin-right:6px"><path d="M4 8h3l2-3h6l2 3h3v11H4z"/><circle cx="12" cy="13" r="3.5"/></svg>';
+const phPath = id => `abus/${id}.json`, newId = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 9);
+const PH = new Map();   /* vignettes déchiffrées (adresses blob:), en mémoire seulement, vidées au verrouillage */
 const PATH = 'abusifs.json', DELAY = 48 * 3600e3, META_AB = 'abus', SEEN = 'cif.abSeen';
 let DATA = null, lastSync = 0, busy = false;
 const items = () => (DATA && Array.isArray(DATA.items)) ? DATA.items : [];
@@ -29,7 +32,16 @@ async function refresh(quiet){
   if (!window.cifComCanWrite?.()) { paint(); return; }
   try { const d = await window.cifRepoRead(PATH); DATA = d || {items:[]}; lastSync = Date.now(); await saveLocal(); }
   catch (e) { if (!quiet) toast('Liste des abusifs non lue : ' + e.message); }
-  paint(); notify();
+  paint(); notify(); sweep();
+}
+/* filet de sécurité : photos d'un dossier clôturé dont l'effacement avait échoué (réseau coupé…) */
+let swept = 0;
+async function sweep(){
+  if (Date.now() - swept < 30 * 60e3) return;
+  const left = items().filter(x => !isOpen(x) && Array.isArray(x.ph) && x.ph.length); if (!left.length) return;
+  swept = Date.now(); const ids = left.flatMap(x => x.ph);
+  await dropPhotos(ids);
+  await edit(d => { let ch = false; for (const y of d.items) if (y.closed && y.ph) { delete y.ph; ch = true; } return ch ? undefined : false; }, 'Stationnements abusifs : photos des dossiers clôturés supprimées');
 }
 async function edit(fn, msg){
   if (busy) return false; busy = true;
@@ -68,6 +80,7 @@ sheet.innerHTML = `<div class="top">
     <p class="abSt" id="abSt"></p>
     <button class="btn" id="abNew" type="button">+ Nouveau stationnement abusif</button>
     <div id="abForm" class="abCard" hidden>
+      <h3 id="abFormT" style="margin:0 0 6px">Nouveau constat</h3>
       <div class="abRow"><div style="flex:0 0 108px"><label class="f">Pays</label><select id="abPays">${PAYS.map(([c, n]) => `<option value="${c}">${c === '?' ? 'Autre' : c + ' — ' + n}</option>`).join('')}</select></div>
         <div style="flex:1"><label class="f">Plaque</label><input id="abPlaque" autocapitalize="characters" autocomplete="off" spellcheck="false" placeholder="AB-123-CD"></div></div>
       <label class="f">Marque, modèle, couleur</label><input id="abDesc" autocomplete="off" placeholder="ex. Renault Clio grise">
@@ -75,10 +88,16 @@ sheet.innerHTML = `<div class="top">
       <label class="f">Constaté le</label><input id="abAt" type="datetime-local">
       <p class="abHint">Pour un constat déjà fait (main courante), mets la date et l'heure réelles du premier passage : le délai de 48 h part de là.</p>
       <label class="f">Observations (facultatif)</label><textarea id="abObs" rows="2" placeholder="Pneus marqués, avis apposé…"></textarea>
+      <label class="f">Photos (facultatif, ${MAXPH} au plus)</label>
+      <div class="abPhs" id="abPhs"></div>
+      <button class="btn sec" id="abPhBtn" type="button">${ICO_CAM} Prendre ou ajouter une photo</button>
+      <p class="abHint">Chiffrées comme le reste, visibles des collègues, et supprimées automatiquement à la clôture du dossier.</p>
       <div class="abRow" style="margin-top:12px"><button class="btn sec" id="abCancel" type="button">Annuler</button><button class="btn" id="abSave" type="button">Enregistrer</button></div>
     </div>
     <div id="abList"></div>
-  </div>`;
+  </div>
+  <input type="file" id="abPhIn" accept="image/*" multiple hidden>
+  <div id="abView" hidden><img alt=""><button class="ib" type="button" aria-label="Fermer">✕</button></div>`;
 document.body.appendChild(sheet);
 const $a = s => sheet.querySelector(s);
 const css = document.createElement('style');
@@ -100,13 +119,31 @@ css.textContent = `#abus .body{padding:12px 14px calc(30px + env(safe-area-inset
 #abus .abIt .acts .enl{background:var(--danger);color:#fff}
 #abus .abIt .acts .par{background:#2d4a7a;color:#fff}
 #abus .abIt:not(.due) .acts .enl{background:#3a2a2a;color:#ffb3ae}
-#abus .abIt .acts .del{flex:0 0 46px;background:#2b2b2b;color:var(--muted)}
+#abus .abIt .acts .del{flex:0 0 42px;background:#2b2b2b;color:var(--muted)}
 #abus .abIt .acts .del svg{width:20px;height:20px;margin:auto}
 #abus .abIt .done{margin-top:6px;font-size:13.5px}
 #abus details summary{cursor:pointer;color:var(--muted);font-size:14px;margin:18px 0 8px}
 #abus .abEmpty{color:var(--muted);font-size:14px;margin:6px 0}
 #abAlert{position:fixed;left:12px;right:12px;bottom:calc(14px + env(safe-area-inset-bottom));z-index:70;border:0;border-radius:12px;background:var(--danger);color:#fff;font-weight:600;padding:13px 14px;box-shadow:0 8px 24px rgba(0,0,0,.5)}
-html.jour #abus .abIt .acts .del{background:#e9e9e9}`;
+html.jour #abus .abIt .acts .del{background:#e9e9e9}
+#abus .abPhs{display:flex;gap:8px;flex-wrap:wrap;margin:6px 0 8px}
+#abus .abPhs:empty{display:none}
+#abus .abTh{position:relative;width:72px;height:72px;border-radius:10px;overflow:hidden;background:#222;border:1px solid var(--line);flex:0 0 auto}
+#abus .abTh img{width:100%;height:100%;object-fit:cover;display:block}
+#abus .abTh .x{position:absolute;top:2px;right:2px;width:24px;height:24px;border:0;border-radius:12px;background:rgba(0,0,0,.65);color:#fff;font-size:14px;line-height:24px;padding:0}
+#abus .abTh.ld::after{pointer-events:none;content:'';position:absolute;inset:0;margin:auto;width:20px;height:20px;border:2px solid #888;border-top-color:transparent;border-radius:50%;animation:abSpin 1s linear infinite}
+@keyframes abSpin{to{transform:rotate(360deg)}}
+#abus .abIt .abPhs{margin:8px 0 0}
+#abus .abIt .acts .mod{flex:0 0 42px;background:#2b2b2b;color:#ddd}
+#abus .abIt .acts .mod svg{width:20px;height:20px;margin:auto;display:block}
+html.jour #abus .abIt .acts .mod{background:#e9e9e9;color:#333}
+#abus .abIt .acts .ph{flex:0 0 42px;background:#2b2b2b;color:#ddd}
+#abus .abIt .acts .ph svg{margin:auto;display:block}
+html.jour #abus .abIt .acts .ph{background:#e9e9e9;color:#333}
+#abView{position:fixed;inset:0;z-index:90;background:rgba(0,0,0,.94);display:flex;align-items:center;justify-content:center}
+#abView[hidden]{display:none}
+#abView img{max-width:100%;max-height:100%;object-fit:contain}
+#abView button{position:absolute;top:calc(10px + env(safe-area-inset-top));right:12px;color:#fff;font-size:22px;background:rgba(255,255,255,.12);border-radius:20px;width:40px;height:40px;border:0}`;
 document.head.appendChild(css);
 
 function card(x){
@@ -117,9 +154,10 @@ function card(x){
   return `<div class="abIt${due ? ' due' : ''}" data-id="${esc(x.id)}">
     <b class="pl">${plateTxt(x)}</b>${x.desc ? ` · ${esc(x.desc)}` : ''}
     ${x.lieu ? `<div>${esc(x.lieu)}</div>` : ''}
-    <div class="meta">Constaté le ${fmt(x.at)} par ${esc(x.by || '?')}${x.obs ? ` · ${esc(x.obs)}` : ''}</div>
+    <div class="meta">Constaté le ${fmt(x.at)} par ${esc(x.by || '?')}${x.obs ? ` · ${esc(x.obs)}` : ''}${x.modif ? ` · modifié par ${esc(x.modif.by || '?')}` : ''}</div>
+    ${open && Array.isArray(x.ph) && x.ph.length ? `<div class="abPhs">${x.ph.map(id => `<div class="abTh ld" data-ph="${esc(id)}"><img alt=""></div>`).join('')}</div>` : ''}
     ${open ? `<div class="when">${when}</div>
-      <div class="acts"><button type="button" class="enl" data-ab="enleve">Verbalisé et enlevé</button><button type="button" class="par" data-ab="parti">Véhicule parti</button><button type="button" class="del" data-ab="annule" aria-label="Supprimer (erreur de saisie)">${ICON.trash}</button></div>`
+      <div class="acts"><button type="button" class="enl" data-ab="enleve">Verbalisé et enlevé</button><button type="button" class="par" data-ab="parti">Véhicule parti</button>${(x.ph || []).length < MAXPH ? `<button type="button" class="ph" data-ab="photo" aria-label="Ajouter une photo">${ICO_CAM.replace('margin-right:6px', '')}</button>` : ''}<button type="button" class="mod" data-ab="modif" aria-label="Modifier">${ICON.edit}</button><button type="button" class="del" data-ab="annule" aria-label="Supprimer (erreur de saisie)">${ICON.trash}</button></div>`
       : `<div class="done">${esc(CLOSE_TXT[c.type] || c.type)} — ${fmt(c.at)} par ${esc(c.by || '?')}</div>`}
   </div>`;
 }
@@ -134,12 +172,81 @@ function paint(){
   $a('#abList').innerHTML = `<h3>À vérifier (${due.length})</h3>${due.length ? due.map(card).join('') : '<p class="abEmpty">Aucun stationnement à vérifier.</p>'}
     <h3>En cours (${cur.length})</h3>${cur.length ? cur.map(card).join('') : '<p class="abEmpty">Aucun constat en cours.</p>'}
     <details><summary>Clôturés (${done.length})</summary><input id="abQ" placeholder="Rechercher une plaque, un lieu…" autocomplete="off" style="margin-bottom:10px"><div id="abDone">${done.slice(0, 100).map(card).join('')}</div></details>`;
+  loadThumbs();
   const q = $a('#abQ'); if (q) q.oninput = () => { const t = nk(q.value), t2 = q.value.trim().toLowerCase();
     $a('#abDone').innerHTML = done.filter(x => !t2 || nk(x.plaque).includes(t) || String(x.lieu || '').toLowerCase().includes(t2) || String(x.desc || '').toLowerCase().includes(t2)).slice(0, 100).map(card).join(''); };
 }
-function formReset(){ for (const id of ['#abPlaque', '#abDesc', '#abLieu', '#abObs']) $a(id).value = ''; $a('#abPays').value = 'F'; $a('#abAt').value = localNow(); }
+/* ---------- photos ---------- */
+/* réduite (1600 px au plus, JPEG) : la plaque et les détails restent lisibles, l'envoi reste léger */
+function shrinkPh(file){
+  return new Promise((res, rej) => { const u = URL.createObjectURL(file), im = new Image();
+    im.onload = () => { const k = Math.min(1, 1600 / Math.max(im.naturalWidth, im.naturalHeight)), c = document.createElement('canvas');
+      c.width = Math.round(im.naturalWidth * k); c.height = Math.round(im.naturalHeight * k); c.getContext('2d').drawImage(im, 0, 0, c.width, c.height); URL.revokeObjectURL(u);
+      c.toBlob(async b => b ? res(new Uint8Array(await b.arrayBuffer())) : rej(new Error('photo illisible')), 'image/jpeg', .78); };
+    im.onerror = () => { URL.revokeObjectURL(u); rej(new Error('photo illisible')); }; im.src = u; });
+}
+const urlOf = bytes => URL.createObjectURL(new Blob([bytes], {type:'image/jpeg'}));
+async function upload(list){   /* → identifiants des photos envoyées (celles déjà envoyées sont retirées si une échoue) */
+  const ids = [];
+  try { for (const b of list) { const id = newId(); await window.cifBlobPut(phPath(id), b, 'Stationnements abusifs : photo ajoutée'); ids.push(id); PH.set(id, urlOf(b)); } }
+  catch (e) { await dropPhotos(ids); throw e; }
+  return ids;
+}
+async function dropPhotos(ids){
+  for (const id of ids || []) { await window.cifBlobDel?.(phPath(id), 'Stationnements abusifs : photo supprimée (dossier clôturé)'); const u = PH.get(id); if (u) URL.revokeObjectURL(u); PH.delete(id); }
+}
+let loading = false;
+async function loadThumbs(){
+  if (loading) return; loading = true;
+  try { for (const el of sheet.querySelectorAll('.abTh[data-ph]')) {
+      const id = el.dataset.ph; let u = PH.get(id);
+      if (!u) { try { const b = await window.cifBlobGet(phPath(id)); if (b) { u = urlOf(b); PH.set(id, u); } } catch {} }
+      sheet.querySelectorAll(`.abTh[data-ph="${id}"]`).forEach(t => { t.classList.remove('ld'); if (u) t.querySelector('img').src = u; else { t.title = 'Photo indisponible'; t.classList.add('ko'); } });
+    } } finally { loading = false; }
+  /* la liste a été redessinée pendant la lecture : on reprend les vignettes restées vides */
+  if (sheet.querySelector('.abTh.ld[data-ph]') && !sheet.classList.contains('hidden') && typeof KEY !== 'undefined' && KEY) setTimeout(loadThumbs, 50);
+}
+/* photos du formulaire, pas encore envoyées */
+let pend = [];
+function paintPend(){
+  $a('#abPhs').innerHTML = pend.map((p, i) => `<div class="abTh${p.u ? '' : ' ld'}"${p.id ? ` data-ph="${esc(p.id)}"` : ''}><img${p.u ? ` src="${p.u}"` : ''} alt=""><button type="button" class="x" data-rm="${i}" aria-label="Retirer">✕</button></div>`).join('');
+  $a('#abPhBtn').hidden = pend.length >= MAXPH;
+}
+function clearPend(){ pend.forEach(p => { if (!p.id) URL.revokeObjectURL(p.u); }); pend = []; paintPend(); }
+let phFor = null;   /* null : formulaire ; sinon identifiant du constat auquel ajouter la photo */
+$a('#abPhBtn').onclick = () => { phFor = null; $a('#abPhIn').value = ''; $a('#abPhIn').click(); };
+$a('#abPhs').addEventListener('click', e => { const b = e.target.closest('[data-rm]'); if (b) { const p = pend.splice(+b.dataset.rm, 1)[0]; if (p && !p.id) URL.revokeObjectURL(p.u); paintPend(); return; }
+  const im = e.target.closest('.abTh img'); if (im) view(im.src); });
+$a('#abPhIn').onchange = async e => {
+  const files = [...e.target.files]; if (!files.length) return;
+  if (phFor === null) {
+    const room = MAXPH - pend.length; if (files.length > room) toast(`${MAXPH} photos au plus`);
+    for (const f of files.slice(0, room)) { try { const b = await shrinkPh(f); pend.push({b, u: urlOf(b)}); } catch { toast('Photo illisible'); } }
+    paintPend(); return;
+  }
+  const id = phFor, x = items().find(y => y.id === id); if (!x || !isOpen(x)) return;
+  const room = MAXPH - (x.ph || []).length; if (room <= 0) return toast(`${MAXPH} photos au plus`);
+  toast('Envoi de la photo…'); let ids = [];
+  try { const bs = []; for (const f of files.slice(0, room)) bs.push(await shrinkPh(f)); ids = await upload(bs); }
+  catch (err) { return toast('Photo non envoyée : ' + err.message); }
+  const ok = await edit(d => { const y = d.items.find(z => z.id === id); if (!y || y.closed) return false; y.ph = (y.ph || []).concat(ids).slice(0, MAXPH); }, 'Stationnements abusifs : photo ajoutée');
+  if (ok) toast(ids.length > 1 ? 'Photos ajoutées' : 'Photo ajoutée'); else await dropPhotos(ids);
+};
+function view(src){ const v = $a('#abView'); v.querySelector('img').src = src; v.hidden = false; }
+$a('#abView').onclick = () => { $a('#abView').hidden = true; };
+$a('#abList').addEventListener('click', e => { const im = e.target.closest('.abTh')?.querySelector('img'); if (im && im.src) view(im.src); });
+
+let editId = null;   /* v3.3.5 : constat en cours de modification */
+function formReset(){ editId = null; phFor = null; $a('#abFormT').textContent = 'Nouveau constat'; for (const id of ['#abPlaque', '#abDesc', '#abLieu', '#abObs']) $a(id).value = ''; $a('#abPays').value = 'F'; $a('#abAt').value = localNow(); clearPend(); }
+function formEdit(x){
+  formReset(); editId = x.id; $a('#abFormT').textContent = 'Modifier le constat';
+  $a('#abPays').value = x.pays || 'F'; $a('#abPlaque').value = x.plaque || ''; $a('#abDesc').value = x.desc || ''; $a('#abLieu').value = x.lieu || ''; $a('#abObs').value = x.obs || '';
+  const d = new Date(x.at); $a('#abAt').value = new Date(d - d.getTimezoneOffset() * 60e3).toISOString().slice(0, 16);
+  pend = (x.ph || []).map(id => ({id, u: PH.get(id) || ''})); paintPend(); loadThumbs();
+  $a('#abForm').hidden = false; $a('#abNew').hidden = true; sheet.querySelector('.body').scrollTop = 0;
+}
 $a('#abNew').onclick = () => { formReset(); $a('#abForm').hidden = false; $a('#abNew').hidden = true; $a('#abPlaque').focus(); };
-$a('#abCancel').onclick = () => { $a('#abForm').hidden = true; $a('#abNew').hidden = false; };
+$a('#abCancel').onclick = () => { $a('#abForm').hidden = true; $a('#abNew').hidden = false; clearPend(); editId = null; };
 $a('#abPlaque').addEventListener('input', e => { const p = e.target.selectionStart; e.target.value = e.target.value.toUpperCase(); try { e.target.setSelectionRange(p, p); } catch {} });
 $a('#abSave').onclick = async () => {
   const plaque = $a('#abPlaque').value.trim().toUpperCase().replace(/\s+/g, ' '), atV = $a('#abAt').value;
@@ -147,25 +254,52 @@ $a('#abSave').onclick = async () => {
   const at = atV ? new Date(atV) : new Date();
   if (isNaN(at)) return toast('Date du constat invalide');
   if (at.getTime() > Date.now() + 5 * 60e3) return toast('Le constat ne peut pas être dans le futur');
+  if (editId) return saveEdit(plaque, at);
   const dup = items().find(x => isOpen(x) && nk(x.plaque) === nk(plaque));
   if (dup && !await ask(`${dup.plaque} est déjà en cours (constaté le ${fmt(dup.at)} par ${dup.by}). Enregistrer quand même un second constat ?`, 'Enregistrer', false)) return;
   const rec = { id: Date.now().toString(36) + Math.random().toString(36).slice(2, 7), pays: $a('#abPays').value, plaque, desc: $a('#abDesc').value.trim(), lieu: $a('#abLieu').value.trim(),
     at: at.toISOString(), obs: $a('#abObs').value.trim(), by: window.cifS2Me?.() || '?', saisi: new Date().toISOString() };
-  $a('#abSave').disabled = true; toast('Enregistrement…');
+  $a('#abSave').disabled = true; toast(pend.length ? 'Envoi des photos…' : 'Enregistrement…');
+  /* (création) */
+  if (pend.length) { try { rec.ph = await upload(pend.map(p => p.b)); } catch (e) { $a('#abSave').disabled = false; return toast('Photos non envoyées : ' + e.message); } toast('Enregistrement…'); }
   const ok = await edit(d => { d.items.push(rec); }, 'Stationnements abusifs : nouveau constat');
   $a('#abSave').disabled = false;
-  if (ok) { toast(Date.now() >= dueAt(rec) ? 'Enregistré — 48 h déjà écoulées : à vérifier' : `Enregistré — à vérifier à partir du ${fmt(new Date(dueAt(rec)).toISOString())}`); $a('#abForm').hidden = true; $a('#abNew').hidden = false; }
+  if (!ok && rec.ph) await dropPhotos(rec.ph);
+  if (ok) { clearPend(); toast(Date.now() >= dueAt(rec) ? 'Enregistré — 48 h déjà écoulées : à vérifier' : `Enregistré — à vérifier à partir du ${fmt(new Date(dueAt(rec)).toISOString())}`); $a('#abForm').hidden = true; $a('#abNew').hidden = false; }
 };
+async function saveEdit(plaque, at){
+  const id = editId, x = items().find(y => y.id === id); if (!x || !isOpen(x)) { toast('Ce constat n\'est plus en cours'); return; }
+  const fresh = pend.filter(p => !p.id), keep = pend.filter(p => p.id).map(p => p.id);
+  $a('#abSave').disabled = true; toast(fresh.length ? 'Envoi des photos…' : 'Enregistrement…');
+  let added = [];
+  if (fresh.length) { try { added = await upload(fresh.map(p => p.b)); } catch (e) { $a('#abSave').disabled = false; return toast('Photos non envoyées : ' + e.message); } }
+  let removed = [];
+  const ok = await edit(d => { const y = d.items.find(z => z.id === id); if (!y || y.closed) return false;
+    Object.assign(y, { pays: $a('#abPays').value, plaque, desc: $a('#abDesc').value.trim(), lieu: $a('#abLieu').value.trim(), at: at.toISOString(), obs: $a('#abObs').value.trim(), modif: { at: new Date().toISOString(), by: window.cifS2Me?.() || '?' } });
+    removed = (y.ph || []).filter(p => !keep.includes(p)); const ph = keep.filter(p => (y.ph || []).includes(p)).concat(added).slice(0, MAXPH);
+    if (ph.length) y.ph = ph; else delete y.ph; }, 'Stationnements abusifs : constat modifié');
+  $a('#abSave').disabled = false;
+  if (!ok) { await dropPhotos(added); return; }
+  if (removed.length) await dropPhotos(removed);
+  clearPend(); editId = null; $a('#abForm').hidden = true; $a('#abNew').hidden = false;
+  toast('Constat modifié'); paint();
+}
 $a('#abList').addEventListener('click', async e => {
   const b = e.target.closest('[data-ab]'); if (!b) return;
   const id = b.closest('[data-id]').dataset.id, x = items().find(y => y.id === id); if (!x || !isOpen(x)) return;
   const t = b.dataset.ab;
-  const msg = t === 'enleve' ? (isDue(x) ? `${x.plaque} : verbalisé et enlevé par la fourrière ?` : `Les 48 h ne sont pas encore écoulées (vérification possible le ${fmt(new Date(dueAt(x)).toISOString())}). Noter quand même ${x.plaque} verbalisé et enlevé ?`)
+  if (t === 'photo') { phFor = id; $a('#abPhIn').value = ''; $a('#abPhIn').click(); return; }
+  if (t === 'modif') { formEdit(x); return; }
+  const nph = (x.ph || []).length, phTxt = nph ? ` ${nph > 1 ? `Les ${nph} photos seront supprimées` : 'La photo sera supprimée'}.` : '';
+  const msg0 = t === 'enleve' ? (isDue(x) ? `${x.plaque} : verbalisé et enlevé par la fourrière ?` : `Les 48 h ne sont pas encore écoulées (vérification possible le ${fmt(new Date(dueAt(x)).toISOString())}). Noter quand même ${x.plaque} verbalisé et enlevé ?`)
     : t === 'parti' ? `${x.plaque} : le véhicule n'est plus là ? Le constat sera clôturé.` : `Supprimer le constat de ${x.plaque} (erreur de saisie) ? Il disparaîtra pour tout le monde.`;
+  const msg = msg0 + phTxt;
   if (!await ask(msg, t === 'annule' ? 'Supprimer' : 'Confirmer', t !== 'parti')) return;
   const me = window.cifS2Me?.() || '?', at = new Date().toISOString();
-  const ok = await edit(d => { const y = d.items.find(z => z.id === id); if (!y || y.closed) return false;
-    if (t === 'annule') d.items = d.items.filter(z => z.id !== id); else y.closed = { type: t, at, by: me }; }, 'Stationnements abusifs : constat mis à jour');
+  let gone = [];
+  const ok = await edit(d => { const y = d.items.find(z => z.id === id); if (!y || y.closed) return false; gone = y.ph || [];
+    if (t === 'annule') d.items = d.items.filter(z => z.id !== id); else { y.closed = { type: t, at, by: me }; delete y.ph; } }, 'Stationnements abusifs : constat mis à jour');
+  if (ok && gone.length) await dropPhotos(gone);   /* dossier archivé : les photos sont effacées du dépôt */
   if (ok) toast(t === 'enleve' ? 'Noté : verbalisé et enlevé' : t === 'parti' ? 'Noté : véhicule parti' : 'Constat supprimé');
 });
 $a('#abBack').onclick = () => sheet.classList.add('hidden');
@@ -190,5 +324,5 @@ window.cifAbusCheck = tick;
 setInterval(tick, 10 * 60e3); document.addEventListener('visibilitychange', () => { if (!document.hidden) tick(); });
 setTimeout(tick, 2000);
 /* verrouillage : écran fermé, rien en mémoire */
-new MutationObserver(() => { if (!$('#lock').classList.contains('hidden')) { sheet.classList.add('hidden'); document.getElementById('abAlert')?.remove(); DATA = null; lastSync = 0; } }).observe($('#lock'), {attributes:true, attributeFilter:['class']});
+new MutationObserver(() => { if (!$('#lock').classList.contains('hidden')) { sheet.classList.add('hidden'); document.getElementById('abAlert')?.remove(); DATA = null; lastSync = 0; PH.forEach(u => URL.revokeObjectURL(u)); PH.clear(); clearPend(); $a('#abView').hidden = true; $a('#abView img').removeAttribute('src'); } }).observe($('#lock'), {attributes:true, attributeFilter:['class']});
 })();
