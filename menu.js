@@ -109,6 +109,7 @@ html.jour .btn.sec{color:#141414}
       '*'
     ]],
     ['Application', [
+      {act:'#btnGuide', icon:'info', label:'Guide de démarrage'},
       {act:'#btnUpdate', icon:'refresh'},
       {page:'Application', icon:'info', label:'Nouveautés', title:'Application', tag:()=>'v' + ver()},
       {els:['#devBtn','#devCode','#devSec','#storageInfo'], icon:'code', label:'Mode développeur', cls:'dev', title:'Mode développeur'},
