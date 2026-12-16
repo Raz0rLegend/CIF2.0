@@ -48,7 +48,7 @@ try {
     const nm = [(f.nom||'').toUpperCase(), f.prenom].filter(Boolean).join(' '); if (!f.nom) return t;
     const F = f.sexe === 'F', le = F ? "l'intéressée" : "l'intéressé";
     const who = (f.docMode === 'Sur dires' ? (F ? 'la disant se nommer ' : 'le disant se nommer ') : (F ? 'la nommée ' : 'le nommé ')) + nm;
-    return t.replace(`, ${le} nous répondait`, `, ${who} nous répondait`);
+    return t.replace(`, ${le} nous informait`, `, ${who} nous informait`);
   };
 })();
 } catch (e) { console.error('[CIF] mc.js', e); setTimeout(()=>{ throw e; }); }
