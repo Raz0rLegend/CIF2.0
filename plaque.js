@@ -431,8 +431,19 @@ try {
     if (!done && !quick && !moto && !vote(texts, pays, moto)) for (const z of locate(img)) if (await line(cut(img, z))) break;
     if (!quick && !vote(texts, pays, moto)) { await ocr(prep(img, 'max', iw / ih > 2.4 ? 300 : 1400), '11'); await ocr(prep(img, 'max', iw / ih > 2.4 ? 300 : 1400), '3'); }
     window.cifPlateDebug = texts;   /* mode test : lectures brutes, consultables depuis la console */
-    const r = vote(texts, pays, moto);
-    if (r) { if (!MCz && (zone || moto || iw / ih > 2.4)) r.v = refine(r.v, zone || img, moto); r.pays = MCz ? 'MC' : detected; }
+    let r = vote(texts, pays, moto);
+    /* v3.3.9 : F et E se confondent sur la petite bande bleue. Le format de la plaque tranche :
+       AB-123-CD (et l'ancien 123 ABC 06) = France, 1234 BCD (consonnes seulement) = Espagne. */
+    let band2 = detected;
+    if (!MCz && (detected === 'E' || detected === 'F')) {
+      const FR = v => /^[A-Z]{2}-?\d{3}-?[A-Z]{2}$/.test(v || '') || /^\d{1,4}[A-Z]{1,3}\d{2,3}$/.test((v || '').replace(/[\s-]/g, '')),
+            ES = v => /^\d{4}[BCDFGHJKLMNPRSTVWXYZ]{3}$/.test((v || '').replace(/[\s-]/g, ''));
+      const other = detected === 'E' ? 'F' : 'E', r2 = vote(texts, other, moto);
+      if (detected === 'E' && (!r || !ES(r.v)) && r2 && FR(r2.v)) { r = r2; band2 = 'F'; }
+      else if (detected === 'F' && (!r || !FR(r.v)) && r2 && ES(r2.v)) { r = r2; band2 = 'E'; }
+      window.cifPlateBandFix = band2 !== detected ? `${detected}→${band2}` : '';
+    }
+    if (r) { if (!MCz && (zone || moto || iw / ih > 2.4)) r.v = refine(r.v, zone || img, moto); r.pays = MCz ? 'MC' : band2; }
     return r;
   }
 
