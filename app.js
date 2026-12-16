@@ -354,7 +354,7 @@ function render(){
     const g = GROUPS.get(f.id), prev = items[i-1];
     const link = g && prev && GROUPS.get(prev.id) === g ? `<div class="glink" data-up="${prev.id}" title="Contrôlés ensemble — appui long pour délier">${ICON_LINK}</div>`
       : prev && cutRecent(prev) && gNear(prev, f) ? `<div class="glink cut" data-up="${prev.id}" title="Délié — appui long pour relier">${ICON_UNLINK}</div>` : '';
-    return `${link}<article class="card${SEL&&SEL.has(f.id)?' sel':''}${effRes(f)==='Non contrôlé'?' nc':''}" data-id="${f.id}">
+    return `${link}<article class="card${SEL&&SEL.has(f.id)?' sel':''}${effRes(f)==='Non contrôlé'?' nc':''}${f.accident?' t-acc':f.at?' t-at':f.ceea?' t-ceea':f.ipm?' t-ipm':f.vif?' t-vif':''}" data-id="${f.id}">
       ${SEL ? `<div class="chk">${SEL.has(f.id)?ICON.check:''}</div>` : ''}
       ${n ? `<img class="thumb" data-ph="${f.photos[0]}" alt="">` : ''}
       <div class="main">

@@ -11,8 +11,8 @@ Onboard.setup({
     { icon: 'shield', title: 'Bienvenue dans CIF 2.0',
       lead: 'Tes fiches de contrôle CI et CIF, remplies vite et envoyées au chef de poste.',
       rows: [
-        { icon: 'plus', t: 'Bouton +', d: 'Une nouvelle fiche. **Enregistrer + personne** pour contrôler la suivante.' },
-        { icon: 'cam', t: 'Appareil photo', d: 'Photographie la **pièce d\'identité** ou la **plaque** : les champs se remplissent. Vérifie toujours.' },
+        { icon: 'plus', t: 'Bouton +', d: 'Une nouvelle fiche. **Personne suivante** enregistre et enchaîne (même heure, même lieu).' },
+        { icon: 'cam', t: 'Photo pièce, photo plaque', d: 'Les deux gros boutons en haut de la fiche : les champs se remplissent (cadre orange = à vérifier). **Cadre rouge** = champ essentiel encore vide.' },
         { icon: 'send', t: 'Envoyer', d: 'Touche la case à cocher en haut, choisis les fiches, puis **Envoyer**.' },
       ] },
     { icon: 'lock', title: 'Ton code, ta sécurité', numbered: true,

@@ -669,6 +669,9 @@ try {
     if (!r.num && F.num) put('f_docNumero', F.num, 'numéro');
     setSeg('docSeg', 'Officiel'); if (!$('#f_docType').value) $('#f_docType').value = 'PC';
     if (F.pays && !(r && r.pays) && [...$('#f_docPays').options].some(o=>o.value === F.pays)) { $('#f_docPays').value = F.pays; syncDocPays(); }
+    /* v3.5.0 : nationalité déduite du pays qui a délivré le permis, si elle est encore vide (surlignée : à vérifier) */
+    { const NAT = {FR:'Française', MC:'Monégasque', IT:'Italienne', DE:'Allemande', CH:'Suisse', BE:'Belge', ES:'Espagnole', PT:'Portugaise', GB:'Britannique', NL:'Néerlandaise', LU:'Luxembourgeoise', AT:'Autrichienne', PL:'Polonaise', RO:'Roumaine'};
+      const pays = (r && r.pays && (typeof iso2 === 'function' ? iso2(r.pays) : r.pays)) || F.pays || $('#f_docPays')?.value; if (NAT[pays] && !$('#f_nationalite').value.trim()) put('f_nationalite', NAT[pays], 'nationalité'); }
     syncAge(); window.syncExp?.(); $('#f_nom').dispatchEvent(new Event('change', {bubbles:true}));
     if (F[2] && !$('#f_sexe').value) $('#f_prenom').dispatchEvent(new Event('change', {bubbles:true}));   /* sexe deviné d'après le prénom */
     draftSoon();
