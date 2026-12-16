@@ -519,14 +519,15 @@ try {
   window.cifVisor = (formats = FMT, opts = {}) => new Promise(res=>{
     done?.(null); done = res; fmts = formats; OPT = opts;
     const keys = Object.keys(fmts), saved = (()=>{ try { return localStorage.getItem(opts.key || LSK); } catch { return null; } })();
-    cur = keys.includes(saved) ? saved : keys[0];
+    cur = opts.start && keys.includes(opts.start) ? opts.start : keys.includes(saved) ? saved : keys[0];   /* v3.5.4 : opts.start impose le cadre de départ */
     const box = V.querySelector('.vfmts');
     box.innerHTML = keys.length > 1 ? keys.map(k=>`<button type="button" data-f="${k}">${fmts[k].label}</button>`).join(' ') : `<b style="font-size:16px">${fmts[cur].label}</b>`;
-    box.querySelectorAll('button').forEach(b=>b.onclick = ()=>{ cur = b.dataset.f; try { localStorage.setItem(opts.key || LSK, cur); } catch {} layout(); });
+    box.querySelectorAll('button').forEach(b=>b.onclick = ()=>{ cur = b.dataset.f; if (!opts.start) try { localStorage.setItem(opts.key || LSK, cur); } catch {} layout(); opts.onFormat?.(cur); });
     V.querySelector('.vlib').classList.toggle('hidden', !opts.library || !window.cifIsDev?.());
     V.classList.remove('hidden'); layout(); start();
   });
   window.cifVisorFormats = FMT;
+  window.cifVisorCur = () => cur;
   /* Bouton appareil photo de la fiche : visée d'abord ; photothèque (mode développeur) ou appareil de l'iPhone en secours */
   const btn = document.getElementById('mrzBtn'), inp = document.getElementById('mrzFile');
   if (!btn || !inp || !navigator.mediaDevices?.getUserMedia) return;

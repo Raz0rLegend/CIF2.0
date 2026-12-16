@@ -485,7 +485,7 @@ try {
     c.getContext('2d').drawImage(video, x, y, w, h, 0, 0, c.width, c.height); return c;
   }
   function live(btn){
-    const V = document.getElementById('visor'), box = btn.closest('.veh'), sel = box.querySelector('[data-k=pays]'), moto = is2R(box);
+    const V = document.getElementById('visor'), box = btn.closest('.veh'), sel = box.querySelector('[data-k=pays]');
     let stop = false;
     const open = () => V && !V.classList.contains('hidden');
     const done = (async ()=>{
@@ -493,7 +493,7 @@ try {
       let last = null;
       while (!stop && open()) {
         const c = frameNow(V); if (!c) { await sleep(250); continue; }
-        let r = null; try { r = await read(c, sel.value, moto, true); } catch { await sleep(500); }
+        let r = null; try { r = await read(c, sel.value, is2R(box), true); } catch { await sleep(500); }
         if (stop || !open()) break;
         if (r && (r.score >= 18 || last === r.v)) {
           stop = true; navigator.vibrate?.(80); fill(r, btn);
@@ -515,7 +515,12 @@ try {
     const b = e.target.closest('.pcam'); if (!b) return;
     if (!navigator.mediaDevices?.getUserMedia) return pick(b, true);
     let L = null;
-    const p = window.cifVisor(is2R(b.closest('.veh')) ? FMT2 : FMT, {key:'cifVisorPlaque', library:()=>pick(b, false), native:()=>pick(b, true)});
+    /* v3.5.4 : les deux cadres dans la visée (Voiture / 2 roues) ; le cadre de départ suit le type du véhicule, et changer de cadre
+       règle le type du véhicule (2RM ou VL), ce qui adapte aussi la lecture */
+    const box = b.closest('.veh');
+    const setType = t => { const r = box.querySelector(`input[name^="vt"][value="${t}"]`); if (r && !r.checked) { r.checked = true; r.dispatchEvent(new Event('change', {bubbles:true})); } };
+    const p = window.cifVisor({plaque:{...FMT.plaque, label:'Voiture'}, moto:{...FMT2.moto, label:'2 roues'}}, {start:is2R(box) ? 'moto' : 'plaque',
+      onFormat:f => { if (f === 'moto') setType('2RM'); else if (is2R(box)) setType('VL'); }, library:()=>pick(b, false), native:()=>pick(b, true)});
     try { W ||= await engine(); L = live(b); } catch {}
     const r = await p;
     if (L) { L.stop(); await L.done; }   /* une lecture en cours se termine avant la photo prise au déclencheur */
