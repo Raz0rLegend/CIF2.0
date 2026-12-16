@@ -34,8 +34,8 @@ try {
 (()=>{
   if (!window.cifVisor) return;
   /* v2.0.4 : deux cadres, choisis selon le type du véhicule ; 2RM : plaque moto, plus petite et sur deux lignes (210 × 130) */
-  const FMT = {plaque:{label:'Plaque', ratio:520/110, hint:''}};
-  const FMT2 = {moto:{label:'Plaque 2 roues', ratio:210/130, hint:''}};
+  const FMT = {plaque:{label:'Plaque', ratio:520/124, hint:''}};   /* v3.5.0 : cadre un peu plus haut (520/110 avant) : la plaque entre plus facilement, la lecture la repère dans le cadre */
+  const FMT2 = {moto:{label:'Plaque 2 roues', ratio:210/140, hint:''}};
   /* Italie 2 roues (AB 12345) : sans ce cas, la mise au format voiture transformait les 2 derniers chiffres en lettres */
   const fp0 = formatPlate;
   formatPlate = function(raw, pays){ if (pays === 'I') { const c = String(raw||'').toUpperCase().replace(/[^A-Z0-9]/g,'').replace(/^I(?=[A-Z]{2}\d{5}$)/, ''); if (/^[A-Z]{2}\d{5}$/.test(c)) return c.slice(0,2) + ' ' + c.slice(2); } return fp0.apply(this, arguments); };
