@@ -1462,6 +1462,26 @@ $('#f_adrPays').addEventListener('input', adrJoin); $('#f_adrPays').addEventList
 /* Ville choisie dans la liste : pays rempli automatiquement (France ou Monaco) s'il est vide */
 $('#f_adrVille').addEventListener('change', e=>{ const v = e.target.value; if (/^\d{5}\s/.test(v) && !$('#f_adrPays').value.trim()) { $('#f_adrPays').value = v.startsWith('98000') ? 'Monaco' : 'France'; adrJoin(); } });
 ['input','change'].forEach(ev=>{ $('#f_adrRue').addEventListener(ev, adrJoin); $('#f_adrVille').addEventListener(ev, adrJoin); });
+/* v3.5.1 : abréviations du type de voie écrites en entier, dès qu'on tape l'espace qui suit (17R → 17 rue, 10 BD → 10 boulevard,
+   10 AV → 10 avenue, 10 CH → 10 chemin…). Seulement en tête de l'adresse, après le numéro (et bis / ter) : le reste n'est pas touché. */
+const VOIE = {R:'rue', BD:'boulevard', BLD:'boulevard', BLVD:'boulevard', AV:'avenue', AVE:'avenue', AVN:'avenue', CH:'chemin', CHE:'chemin', CHEM:'chemin',
+  RTE:'route', PL:'place', IMP:'impasse', ALL:'allée', AL:'allée', QU:'quai', SQ:'square', CRS:'cours', PROM:'promenade', ESP:'esplanade',
+  PASS:'passage', RES:'résidence', LOT:'lotissement', FBG:'faubourg', CHS:'chaussée', SEN:'sentier', MTE:'montée', TRAV:'traverse', TSSE:'traverse',
+  HAM:'hameau', RPT:'rond-point', VLA:'villa', LD:'lieu-dit', ZA:'zone d\'activités', ZI:'zone industrielle'};
+function voieExpand(v, final){
+  return String(v||'').replace(/^(\s*(?:\d+\s*(?:(?:bis|ter|quater)\s+|[a-d]\s+)?)?)([a-z]{1,4})\.?(?=(\s|,|$))/i, (m, pre, ab, after) => {
+    if (!after && !final) return m;                  // encore en train de taper le mot
+    const w = VOIE[ab.toUpperCase()]; if (!w) return m;
+    return pre + (pre && !/\s$/.test(pre) ? ' ' : '') + w;
+  });
+}
+function voieFix(e){
+  const el = $('#f_adrRue'), old = el.value, nv = voieExpand(old, e.type === 'change'); if (nv === old) return;
+  const pos = el.selectionStart, d = nv.length - old.length;
+  el.value = nv; try { if (pos != null && document.activeElement === el) el.setSelectionRange(pos + d, pos + d); } catch(_){}
+  adrJoin();
+}
+['input','change'].forEach(ev=>$('#f_adrRue').addEventListener(ev, voieFix));
 function villeShow(inp){
   const raw = norm(inp.value).replace(/[-'’]/g,' ').replace(/^st /,'saint ').replace(/^ste /,'sainte ').trim();
   if (!raw) return sgHide();
@@ -1592,7 +1612,7 @@ function enPays(p){
 }
 const aVille = v => /^le /i.test(v) ? 'au ' + v.slice(3) : /^les /i.test(v) ? 'aux ' + v.slice(4) : 'à ' + v;
 function adrPhrase(f){
-  const rue = (f.adrRue||'').trim(), villeRaw = (f.adrVille||'').trim(), pays = (f.adrPays||'').trim();
+  const rue = voieExpand((f.adrRue||'').trim(), true), villeRaw = (f.adrVille||'').trim(), pays = (f.adrPays||'').trim();
   if (!rue && !villeRaw && !pays) return `${isMonacoAddr(f.adresse) ? 'résidant' : 'demeurant'} ${f.adresse}`;
   const m = /^(\d{5})\s+(.+)$/.exec(villeRaw), cp = m ? m[1] : '', ville = m ? m[2] : villeRaw;
   const np = norm(pays), isMC = np === 'monaco' || cp === '98000' || (!np && /^(monaco|monte.carlo)/.test(norm(ville)));
