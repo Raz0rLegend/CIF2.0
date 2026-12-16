@@ -129,7 +129,7 @@ html.jour #infr .icard .immo{background:#fde3e1;color:#b3261e}
   function fail(code){
     DATA = null; info.textContent = '';
     out.innerHTML = `<div class="none">${code === 'NOKEY' ? 'Le répertoire des infractions est chiffré avec le code service.<br>Relie CIF à SERVICE 2.0 (menu › SERVICE 2.0 : indicatif et code service) pour l\'ouvrir.'
-      : code === 'BADKEY' ? 'Le répertoire n\'a pas pu être ouvert avec ta liaison SERVICE 2.0 (code service changé ?). Refais la liaison dans le menu › SERVICE 2.0.'
+      : code === 'BADKEY' ? 'Le répertoire est encore chiffré avec un ancien code service. Un administrateur doit le rechiffrer dans SERVICE 2.0 : Code service › Vérifier les fichiers.'
       : 'Répertoire pas encore téléchargé : il faut du réseau une première fois.'}</div>`;
   }
   async function openInfr(){

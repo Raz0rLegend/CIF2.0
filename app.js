@@ -298,13 +298,15 @@ const ICON_LINK = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" st
 
 const ICON_UNLINK = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M15.7 14l3-3a4 4 0 0 0-5.7-5.7l-1 1"/><path d="M8.3 10l-3 3a4 4 0 0 0 5.7 5.7l1-1"/><path d="M8 3v2M3 8h2M16 21v-2M21 16h-2"/></svg>';
 /* v3.3.4 : deux contrôles distincts mais rapprochés dans le temps peuvent être déliés (appui long sur le maillon), et reliés à nouveau */
+/* v3.3.6 : l'icône barrée ne reste que 5 minutes après le déliage (le temps de se raviser), puis disparaît ; les contrôles restent déliés */
+const CUT_SHOW = 5 * 60e3, cutRecent = f => typeof f.gCut === 'number' && Date.now() - f.gCut < CUT_SHOW;
 const gNear = (a, b) => { const w = +SETTINGS.groupMin; return !!w && Math.abs(new Date(a.dateHeure) - new Date(b.dateHeure)) <= w*6e4; };
 (()=>{
   let tm = null, sx = 0, sy = 0;
   const stop = () => { clearTimeout(tm); tm = null; document.querySelector('.glink.press')?.classList.remove('press'); };
   async function toggle(el){
     stop(); const f = FICHES.find(x=>x.id === el.dataset.up); if (!f) return;
-    f.gCut = !el.classList.contains('cut'); if (!f.gCut) delete f.gCut;
+    if (el.classList.contains('cut')) delete f.gCut; else { f.gCut = Date.now(); setTimeout(()=>render(), CUT_SHOW + 1000); }   /* v3.3.6 : heure du déliage */
     try { navigator.vibrate?.(30); } catch {}
     await saveFiche(f); render();
     toast(f.gCut ? 'Contrôles déliés : ce sont deux contrôles distincts' : 'Contrôles reliés à nouveau');
@@ -351,7 +353,7 @@ function render(){
     const purgeInfo = f.status==='archived' ? `Archivée le ${fmtD(f.archivedAt)}${+SETTINGS.purgeDays ? ` · suppression le ${fmtD(f.archivedAt + SETTINGS.purgeDays*DAY)}` : ''}` : '';
     const g = GROUPS.get(f.id), prev = items[i-1];
     const link = g && prev && GROUPS.get(prev.id) === g ? `<div class="glink" data-up="${prev.id}" title="Contrôlés ensemble — appui long pour délier">${ICON_LINK}</div>`
-      : prev && prev.gCut && gNear(prev, f) ? `<div class="glink cut" data-up="${prev.id}" title="Délié — appui long pour relier">${ICON_UNLINK}</div>` : '';
+      : prev && cutRecent(prev) && gNear(prev, f) ? `<div class="glink cut" data-up="${prev.id}" title="Délié — appui long pour relier">${ICON_UNLINK}</div>` : '';
     return `${link}<article class="card${SEL&&SEL.has(f.id)?' sel':''}${effRes(f)==='Non contrôlé'?' nc':''}" data-id="${f.id}">
       ${SEL ? `<div class="chk">${SEL.has(f.id)?ICON.check:''}</div>` : ''}
       ${n ? `<img class="thumb" data-ph="${f.photos[0]}" alt="">` : ''}
