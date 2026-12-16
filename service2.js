@@ -401,13 +401,13 @@ try {
     el.innerHTML = `<p class="hint">La feuille de service du jour, tirée du planning publié dans SERVICE 2.0, s'affiche dans le carré « Service du jour » de l'écran du code (toucher pour l'agrandir). À partir de 22 h, c'est celle du lendemain. Lecture seule ; aucune donnée de CIF n'est envoyée. Le code service n'est pas gardé, seulement une clé de lecture sur ce téléphone.</p>
       ${LINK?.key ? `<p class="hint">Relié : <b>${esc(LINK.id)}</b>${L ? ` · ${L.err ? '' + esc(L.err) : (L.today ? 'Auj. : ' + esc(L.today) : esc(missTxt(L)))}` : ''}</p>
         ${LINK.key2 && LINK.tk ? '' : `<p class="hint" style="color:#ff9f43">Les données de SERVICE 2.0 sont maintenant dans un espace privé. Saisis le code service, puis scanne le <b>QR code d'accès</b> qu'un gradé affiche sur son téléphone (SERVICE 2.0 › Réglages › Accès aux données).</p>
-        <label class="f">Code service</label><input id="s2Re" type="password" inputmode="numeric" autocomplete="off"><div class="row2"><button class="btn" id="s2ReOk">Scanner le QR code d'accès</button><span></span></div>
+        <label class="f">Code service</label><input id="s2Re" type="password" inputmode="text" autocapitalize="off" autocorrect="off" spellcheck="false" autocomplete="off"><div class="row2"><button class="btn" id="s2ReOk">Scanner le QR code d'accès</button><span></span></div>
         <div class="row2" style="margin-top:6px"><button class="btn sec" id="s2Img">Image du QR (PC)</button><button class="btn sec" id="s2TkBtn">Jeton (administrateur)</button></div>
         <div id="s2TkBox" hidden><label class="f">Jeton GitHub</label><input id="s2TkIn" type="password" autocomplete="off" placeholder="github_pat_…"><div class="row2"><button class="btn" id="s2TkOk">Valider le jeton</button><span></span></div></div>
         <input type="file" id="s2File" accept="image/*" hidden>`}
         <div class="row2"><button class="btn sec" id="s2Now">Relire maintenant</button><button class="btn sec" id="s2Off">Retirer la liaison</button></div>`
       : `<label class="f">Indicatif SERVICE 2.0</label><input id="s2Id" placeholder="ex. A29" autocapitalize="characters" autocomplete="off">
-        <label class="f">Code service</label><input id="s2Code" type="password" inputmode="numeric" autocomplete="off">
+        <label class="f">Code service</label><input id="s2Code" type="password" inputmode="text" autocapitalize="off" autocorrect="off" spellcheck="false" autocomplete="off">
         <p class="hint">Un gradé doit ensuite te montrer le QR code d'accès (SERVICE 2.0 › Réglages › Accès aux données).</p>
         <div class="row2"><button class="btn" id="s2Ok">Relier (scanner le QR)</button><span></span></div>
         <div class="row2" style="margin-top:6px"><button class="btn sec" id="s2Img">Image du QR (PC)</button><button class="btn sec" id="s2TkBtn">Jeton (administrateur)</button></div>
