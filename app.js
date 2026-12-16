@@ -54,7 +54,7 @@ const DOC_PAYS_ALL = [['ZA','Afrique du Sud'],['AL','Albanie'],['DZ','Algérie']
 const NAT_ISO = [['franc','FR'],['moneg','MC'],['ital','IT'],['allem','DE'],['suisse','CH'],['belg','BE'],['neerland','NL'],['hollan','NL'],['luxemb','LU'],['britann','GB'],['anglais','GB'],['espagn','ES'],['portug','PT'],['maroc','MA'],['alger','DZ'],['tunis','TN'],['roum','RO'],['polon','PL'],['russe','RU'],['ukrain','UA'],['americ','US'],['senegal','SN'],['ivoir','CI'],['turc','TR'],['autrich','AT'],['grec','GR'],['suedois','SE'],['norveg','NO'],['danois','DK'],['chinois','CN'],['japon','JP'],['bresil','BR']];
 const docPaysOptions = sel => `<option value="" ${!sel?'selected':''}>Pays</option><optgroup label="Fréquents">${DOC_PAYS_TOP.map(([c,n])=>`<option value="${c}" ${c===sel?'selected':''}>${c} — ${n}</option>`).join('')}</optgroup><optgroup label="Tous les pays">${DOC_PAYS_ALL.map(([c,n])=>`<option value="${c}" ${c===sel?'selected':''}>${c} — ${n}</option>`).join('')}</optgroup>`;
 /* v3.1.3 : bouton S.D.S comme VERIF. f.sds = true (coché) / false (décoché) ; non réglé = automatique (sans adresse ni profession) */
-const sdsAuto = f => !!(f.nom || f.prenom) && !String(f.adresse||'').trim() && !String(f.profession||'').trim();
+const sdsAuto = f => !!(f.nom || f.prenom) && !String(f.adresse||'').trim() && !String(f.profession||'').trim() && !isMinor(f);   // v3.5.2 : jamais automatique pour un mineur
 const isSDS = f => f.sds === true || (f.sds !== false && sdsAuto(f));
 const SDS_COL = '#c77700';
 const SDS_BADGE = `<span class="badge" style="background:${SDS_COL};color:#fff;letter-spacing:.04em">S.D.S</span>`;
@@ -1164,14 +1164,14 @@ function syncExtra(){
 function syncSigna(){ const on = $('#f_signa').checked; $('#f_signaAn').disabled = !on; $('#f_signaAn').style.opacity = on ? '1' : '.4'; }
 $('#f_verif').onclick = ()=>{ if (!EDIT) return; EDIT.f.verif = !EDIT.f.verif; syncExtra(); };
 /* S.D.S dans le formulaire : suit la règle automatique (sans adresse ni profession) tant qu'on n'a pas touché le bouton */
-const sdsForm = () => !!EDIT && isSDS({sds:EDIT.f.sds, nom:$('#f_nom').value, prenom:$('#f_prenom').value, adresse:$('#f_adresse').value, profession:$('#f_profession').value});
+const sdsForm = () => !!EDIT && isSDS({sds:EDIT.f.sds, nom:$('#f_nom').value, prenom:$('#f_prenom').value, adresse:$('#f_adresse').value, profession:$('#f_profession').value, dateNaissance:$('#f_dateNaissance').value, dateHeure:$('#f_dateHeure').value});
 function syncSds(){
   const on = sdsForm(), b = $('#f_sds'); if (!b) return;
   b.classList.toggle('on', on); b.setAttribute('aria-pressed', on);
   b.style.cssText = 'flex:1;width:100%;min-height:40px;padding:0 2px;border-radius:10px;font-weight:800;letter-spacing:0;font-size:13px;' + (on ? `background:${SDS_COL};color:#fff;border:1px solid ${SDS_COL}` : 'background:transparent;color:#9a9a9a;border:1px dashed #666');
 }
 $('#f_sds').onclick = ()=>{ if (!EDIT) return; EDIT.f.sds = !sdsForm(); syncSds(); };
-['f_nom','f_prenom','f_adresse','f_profession'].forEach(id => $('#'+id)?.addEventListener('input', syncSds));
+['f_nom','f_prenom','f_adresse','f_profession','f_dateNaissance'].forEach(id => $('#'+id)?.addEventListener('input', syncSds));
 $('#f_signa').addEventListener('change', ()=>{ syncSigna(); if ($('#f_signa').checked && !$('#f_signaAn').value) $('#f_signaAn').value = String(new Date().getFullYear()); });
 
 /* ---------- Lieu du contrôle : géolocalisation ----------
@@ -1627,6 +1627,10 @@ function filPhrase(f){
   const rest = t.replace(/^d(e\s+|')/i, ''), who = f.sexe==='F' ? 'fille' : f.sexe==='H' ? 'fils' : 'fils/fille';
   return `${who} ${/^[aeiouyhàâéèêîïôûAEIOUYHÀÂÉÈÊÎÏÔÛ]/.test(rest) ? "d'" : 'de '}${rest}`;
 }
+/* v3.5.2 : main courante réduite à l'identité, la pièce, le résultat du fichier et le véhicule. Le reste (responsable légal,
+   tutelle, antécédents et VERIF, IPM, requérant, secours, chronologie) n'est plus rédigé ; il reste dans la fiche et dans l'envoi.
+   Passer à false pour tout rétablir. */
+const MC_LIGHT = true;
 function mcText(f){
   const nom = (f.nom||'').toUpperCase(), cif = f.type === 'CIF';
   const parts = [[nom, f.prenom].filter(Boolean).join(' ') || 'Individu non identifié'];
@@ -1638,11 +1642,12 @@ function mcText(f){
   if (isSDS(f)) parts.push('sans profession et sans adresse');
   let txt = parts.join(', ') + '.';
   if (cif && f.telephone) txt += ` Joignable au ${f.telephone}.`;
-  txt += mcIdExtra(f);
+  if (!MC_LIGHT) txt += mcIdExtra(f);
+  else if (f.respLegal && !(f.filiation||'').trim()) txt += mcIdExtra({...f, tutelle:false});   // responsable légal, sauf si la filiation le dit déjà
   if (cif && f.docMode !== 'Sur dires' && (f.docType || f.docNumero)) { const dp = docPhrase(f); txt += `\n\nIdentité relevée sur ${dp.art}${dp.txt}` + (f.docNumero ? ` nº ${f.docNumero}` : '') + (f.docDate || f.docLieu ? (dp.art ? (dp.fem ? ' délivrée' : ' délivré') : ' délivré(e)') : '') + (f.docDate ? ` le ${f.docDate}` : '') + (f.docLieu ? ` ${lieuPhrase(f.docLieu)}` : '') + '.'; }
   const r = effRes(f); if (MC_RES[r]) txt += `\n\n${MC_RES[r][0].toUpperCase()}${MC_RES[r].slice(1)}.`;
-  txt += mcExtra(f);
-  if (f.ipm) { const ip = ipmPhrase(f); if (ip) txt += `\n\n${ip}`; }
+  if (!MC_LIGHT) txt += mcExtra(f);
+  if (!MC_LIGHT && f.ipm) { const ip = ipmPhrase(f); if (ip) txt += `\n\n${ip}`; }
   return txt;
 }
 /* IPM : signes extérieurs de l'ivresse relevés sur la fiche A, rédigés en phrase */
@@ -2019,14 +2024,23 @@ input,select,textarea{min-width:0;max-width:100%}
 
 /* ---------- v1.0.4 : responsable légal, tutelle, SDS, VERIF et antécédents ---------- */
 FIELDS.push('respLegal','tuteur','permCap'); ID_FIELDS.push('tuteur');
-const ANT_TYPES = [['GAV','Garde à vue','ayant donné lieu à un placement en garde à vue'],['INC','Incarcération','ayant donné lieu à une incarcération'],['CDN','Condamnation','ayant donné lieu à une condamnation'],['MEX','Mise en examen','ayant donné lieu à une mise en examen'],['AUT','Autre','']];
+const ANT_TYPES = [['GAV','Garde à vue','ayant donné lieu à un placement en garde à vue'],['INC','Incarcération','ayant donné lieu à une incarcération'],['CDN','Condamnation','ayant donné lieu à une condamnation'],['MEX','Mise en examen','ayant donné lieu à une mise en examen'],['CJ','Contrôle judiciaire','ayant donné lieu à un placement sous contrôle judiciaire'],['BRA','Bracelet électronique','ayant donné lieu à un placement sous surveillance électronique (bracelet)'],['AUT','Autre','']];
+/* v3.5.2 : incarcération / condamnation → établissement et durée ; contrôle judiciaire / bracelet → délai */
+const ANT_LIEU = ['INC','CDN'], ANT_DELAI = ['INC','CDN','CJ','BRA'];
+SG_BASE.antLieu = ['maison d\'arrêt de Monaco','maison d\'arrêt de Nice','maison d\'arrêt de Grasse','centre pénitentiaire de Toulon-La Farlède','centre pénitentiaire de Draguignan','centre pénitentiaire de Marseille (Baumettes)'];
+const aLieu = l => { l = (l||'').trim(); if (!l) return ''; if (/^(à |au |aux |en )/i.test(l)) return l;
+  if (/^(la |l')/i.test(l)) return 'à ' + l; if (/^le /i.test(l)) return 'au ' + l.slice(3); if (/^les /i.test(l)) return 'aux ' + l.slice(4);
+  if (/^(maison|prison)/i.test(l)) return 'à la ' + l; if (/^(centre|quartier)/i.test(l)) return 'au ' + l; if (/^[aeiouyhé]/i.test(l)) return "à l'" + l; return 'à ' + l; };
+const aDelai = d => { d = (d||'').trim(); return !d ? '' : /^(jusqu|depuis|pendant|pour )/i.test(d) ? d : 'pour une durée de ' + d; };
 SG_BASE.antMotif = ['vol','vol avec violences','violences volontaires','violences conjugales','usage de stupéfiants','trafic de stupéfiants','escroquerie','recel','cambriolage','dégradations','outrage','rébellion','menaces','harcèlement','port d\'arme prohibée','conduite sous l\'empire d\'un état alcoolique','conduite sans permis','agression sexuelle','viol','abus de confiance','faux et usage de faux'];
 const TUT_BADGE = '<span class="badge" style="background:#8a6d3b;color:#fff">TUTELLE</span>';
-const antOK = f => f.antec ? (f.antList||[]).filter(a=>a.y || a.m) : [];
+const antOK = f => f.antec ? (f.antList||[]).filter(a=>a.y || a.m || a.l || a.d) : [];
 document.head.insertAdjacentHTML('beforeend', `<style>
 #antList .ar{display:grid;grid-template-columns:1fr 84px 40px;gap:6px;margin-top:8px;padding-top:8px;border-top:1px solid var(--line)}
 #antList .ar:first-child{border-top:0;padding-top:0}
 #antList .ar input[data-a=m]{grid-column:1/3}
+#antList .ar .ax{grid-column:1/3;display:grid;grid-template-columns:1fr 104px;gap:6px}
+#antList .ar .ax.one{grid-template-columns:1fr}
 #antList .ar button{border:0;background:none;color:inherit;opacity:.6;font-size:18px}
 #antBlock,#tutBlock{border-left-color:#8a6d3b}
 </style>`);
@@ -2043,9 +2057,15 @@ function renderAnt(){
   $('#antList').innerHTML = L.map((a,i)=>`<div class="ar" data-i="${i}"><select data-a="t" aria-label="Type">${ANT_TYPES.map(([c,n])=>`<option value="${c}" ${a.t===c?'selected':''}>${n}</option>`).join('')}</select>
     <input data-a="y" inputmode="numeric" maxlength="4" placeholder="Année" value="${esc(a.y||'')}" autocomplete="off">
     <button type="button" data-rmant="${i}" aria-label="Retirer">✕</button>
-    <input data-a="m" data-sg="antMotif" placeholder="Motif (ex. vol, violences…)" value="${esc(a.m||'')}" autocomplete="off" spellcheck="false"></div>`).join('');
+    <input data-a="m" data-sg="antMotif" placeholder="Motif (ex. vol, violences…)" value="${esc(a.m||'')}" autocomplete="off" spellcheck="false">${
+    ANT_LIEU.includes(a.t) ? `<div class="ax"><input data-a="l" data-sg="antLieu" placeholder="Établissement (ex. maison d'arrêt de Nice)" value="${esc(a.l||'')}" autocomplete="off" spellcheck="false"><input data-a="d" placeholder="Durée (2 ans)" value="${esc(a.d||'')}" autocomplete="off" spellcheck="false"></div>`
+    : ANT_DELAI.includes(a.t) ? `<div class="ax one"><input data-a="d" placeholder="Délai (ex. 6 mois, jusqu'au 30/06/2027)" value="${esc(a.d||'')}" autocomplete="off" spellcheck="false"></div>` : ''}</div>`).join('');
 }
-function readAnt(){ if (!EDIT) return; EDIT.f.antList = [...document.querySelectorAll('#antList .ar')].map(r=>({t:r.querySelector('[data-a=t]').value, y:r.querySelector('[data-a=y]').value.replace(/\D/g,'').slice(0,4), m:r.querySelector('[data-a=m]').value.trim()})); }
+function readAnt(){ if (!EDIT) return; const old = EDIT.f.antList || [];
+  EDIT.f.antList = [...document.querySelectorAll('#antList .ar')].map((r,i)=>{ const v = k => r.querySelector(`[data-a=${k}]`), t = v('t').value;
+    const a = {t, y:v('y').value.replace(/\D/g,'').slice(0,4), m:v('m').value.trim()};
+    const l = v('l') ? v('l').value.trim() : (old[i]||{}).l, d = v('d') ? v('d').value.trim() : (old[i]||{}).d;
+    if (l && ANT_LIEU.includes(t)) a.l = l; if (d && ANT_DELAI.includes(t)) a.d = d; return a; }); }
 function syncNew(){
   if (!EDIT) return;
   const a = ageOf({dateNaissance:$('#f_dateNaissance').value, dateHeure:$('#f_dateHeure').value});
@@ -2060,6 +2080,7 @@ $('#f_antec').addEventListener('change', e=>{ if (!EDIT) return; EDIT.f.antec = 
 $('#antAdd').onclick = ()=>{ readAnt(); EDIT.f.antList.push({t:'GAV', y:'', m:''}); renderAnt(); draftSoon(); };
 $('#antList').addEventListener('click', e=>{ const b = e.target.closest('[data-rmant]'); if (!b) return; readAnt(); EDIT.f.antList.splice(+b.dataset.rmant, 1); renderAnt(); draftSoon(); });
 ['input','change'].forEach(ev=>$('#antList').addEventListener(ev, readAnt));
+$('#antList').addEventListener('change', e=>{ if (e.target.matches('select[data-a=t]')) { readAnt(); renderAnt(); draftSoon(); } });
 { const _sa = syncAge; syncAge = function(){ _sa(); syncNew(); }; }
 { const _se = syncExtra; syncExtra = function(){ _se(); syncNew(); }; }
 { const _of = openForm; openForm = function(f, d){ _of(f, d); EDIT.f.antList ||= []; $('#f_tutelle').checked = !!EDIT.f.tutelle; $('#f_antec').checked = !!EDIT.f.antec; renderAnt(); syncNew(); }; }
@@ -2069,7 +2090,7 @@ $('#antList').addEventListener('click', e=>{ const b = e.target.closest('[data-r
     readAnt(); EDIT.f.tutelle = $('#f_tutelle').checked; EDIT.f.antec = $('#f_antec').checked;
     if (!EDIT.f.tutelle) $('#f_tuteur').value = '';
     if (!$('#f_verif').classList.contains('on')) $('#f_permCap').value = '';
-    EDIT.f.antList = EDIT.f.antec ? EDIT.f.antList.filter(a=>a.y || a.m) : [];
+    EDIT.f.antList = EDIT.f.antec ? EDIT.f.antList.filter(a=>a.y || a.m || a.l || a.d) : [];
     if (!EDIT.f.antList.length) EDIT.f.antec = false;
   }
   return _cf(save);
@@ -2078,7 +2099,7 @@ $('#antList').addEventListener('click', e=>{ const b = e.target.closest('[data-r
 const extraBadges = f => (isSDS(f) ? SDS_BADGE : '') + (f.tutelle ? TUT_BADGE : '');
 const addBadges = (el, f) => { const b = extraBadges(f); if (!b || !el) return; const last = [...el.querySelectorAll('.badge')].pop(); last ? last.insertAdjacentHTML('afterend', b) : el.insertAdjacentHTML('afterbegin', b); };
 { const _r = render; render = function(){ _r(); document.querySelectorAll('#list .card[data-id]').forEach(c=>{ const f = FICHES.find(x=>x.id===c.dataset.id); if (f) addBadges(c.querySelector('.name'), f); }); }; }
-const antLabel = a => [ANT_TYPES.find(t=>t[0]===a.t)?.[1], a.y].filter(Boolean).join(' ');
+const antLabel = a => [ANT_TYPES.find(t=>t[0]===a.t)?.[1], a.y].filter(Boolean).join(' ') + (a.d ? ` (${a.d})` : '') + (a.l ? `, ${a.l}` : '');
 const sitRows = f => [['Responsable légal', f.respLegal], ['Sous tutelle', f.tutelle ? (f.tuteur ? `oui — tuteur : ${f.tuteur}` : 'oui') : ''], ['Situation', isSDS(f) ? 'SDS — sans profession et sans adresse' : ''],
   ...antOK(f).map((a,i)=>[`Antécédent ${i+1}`, [antLabel(a), a.m].filter(Boolean).join(' — ')]), ['Permanence judiciaire', f.verif && f.permCap ? `Capitaine de police ${f.permCap}` : '']];
 { const _od = openDetail; openDetail = async function(f){ await _od(f); if (DETAIL !== f.id) return; addBadges($('#detTitle'), f);
@@ -2102,10 +2123,13 @@ function mcExtra(f){
   const items = ants.map((a,i)=>{
     const m = lcFirst(a.m||''), de = /^[aeiouyhàâéèêîïôû]/i.test(m) ? "d'" : 'de ';
     const head = m ? (i ? de : 'des faits ' + de) + m : (i ? 'de faits' : 'des faits') + ' non précisés';
-    const tp = ANT_TYPES.find(t=>t[0]===a.t)?.[2];
+    let tp = ANT_TYPES.find(t=>t[0]===a.t)?.[2];
+    if (tp && a.t === 'INC') tp += (a.d ? ` de ${a.d}` : '') + (a.l ? ' ' + aLieu(a.l) : '');
+    else if (tp && a.t === 'CDN') tp += (a.d ? ` à ${a.d} d'emprisonnement` : '') + (a.l ? `, peine exécutée ${aLieu(a.l)}` : '');
+    else if (tp && a.d && ANT_DELAI.includes(a.t)) tp += ' ' + aDelai(a.d);
     return head + (a.y ? ` en ${a.y}` : '') + (tp ? `, ${tp}` : '');
   });
-  let t = `\n\nInterrogé${e} sur d'éventuels antécédents judiciaires, ${le} nous répondait d'initiative être défavorablement connu${e} des services de police${items.length ? ' pour ' + (items.length > 1 && items.some(x=>x.includes(',')) ? items.slice(0,-1).join(', ') + ', et ' + items[items.length-1] : etList(items)) : ''}.`;
+  let t = `\n\nInterrogé${e} sur d'éventuels antécédents judiciaires, ${le} nous informait être défavorablement connu${e} des services de police${items.length ? ' pour ' + (items.length > 1 && items.some(x=>x.includes(',')) ? items.slice(0,-1).join(', ') + ', et ' + items[items.length-1] : etList(items)) : ''}.`;
   if (f.verif) t += ` Fort de ces éléments, nous avisions le service de la permanence judiciaire en la personne du capitaine de police ${f.permCap || 'XXXX'}. Sur ces instructions, ${le} était invité${e} à nous suivre en nos locaux à des fins de vérification d'identité.`;
   return t;
 }

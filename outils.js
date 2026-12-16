@@ -405,7 +405,7 @@ try {
   { const _od = openDetail; openDetail = async function(f, ...a){ const r = await _od(f, ...a); if (DETAIL === f.id) chronus(f); return r; }; }
   /* ----- Main courante : tout en bas, brut ----- */
   const lines = f => (f.evts || []).filter(x=>(x.t || '').trim()).map(x=>`${x.h ? x.h + ' ' : ''}${x.t.trim()}`);
-  { const _mc = mcText; mcText = function(f, ...a){ const t = _mc(f, ...a), L = lines(f); return typeof t === 'string' && L.length ? `${t.replace(/\s+$/,'')}\n\n${L.join('\n')}` : t; }; }
+  { const _mc = mcText; mcText = function(f, ...a){ const t = _mc(f, ...a), L = lines(f); return typeof t === 'string' && L.length && !MC_LIGHT ? `${t.replace(/\s+$/,'')}\n\n${L.join('\n')}` : t; }; }
   /* ----- Fiche ouverte et mail ----- */
   { const _fs = ficheSections; ficheSections = function(f){ const S = _fs(f); const L = (f.evts || []).filter(x=>(x.t || '').trim()); if (L.length) S.push(['Chronologie', L.map(x=>[x.h || '—', x.t])]); return S; }; }
 })();

@@ -128,10 +128,10 @@ try {
     return out.join(' ');
   }
   { const _mc = mcText; mcText = function(f, i, arr){ const t = _mc(f, i, arr);
-      if (!f.requerant || /est (le requérant|la requérante) de l'intervention/.test(t)) return t;
+      if (MC_LIGHT || !f.requerant || /est (le requérant|la requérante) de l'intervention/.test(t)) return t;
       const p = t.split('\n\n'); p.splice(1, 0, `${f.sexe === 'F' ? 'L\'intéressée est la requérante' : 'L\'intéressé est le requérant'} de l'intervention.`); return p.join('\n\n'); }; }
   { const _mc = mcText; mcText = function(f, i, arr){ const t = _mc(f, i, arr), s = f.secours;
-      if (!s || !(s.sp || s.smur) || /sapeurs-pompiers sont intervenus|Le SMUR est intervenu/.test(t)) return t;
+      if (MC_LIGHT || !s || !(s.sp || s.smur) || /sapeurs-pompiers sont intervenus|Le SMUR est intervenu/.test(t)) return t;
       return t + '\n\n' + phrase(s); }; }
 
   /* Icônes dans le titre : gyrophare bleu (pompiers), croix verte (SMUR) */
