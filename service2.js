@@ -76,6 +76,26 @@ try {
     try { const tk = await tkOpen(), r = await ghReq(`diff/${id}.json?ref=main`, tk); if (!r.ok) return;
       await ghReq(`diff/${id}.json`, tk, {method:'DELETE', body:JSON.stringify({message:`Diffusions : photo retirée — ${LINK.id} (CIF)`, sha:(await r.json()).sha, branch:'main'})}); } catch {}
   }
+  /* v3.3.5 : photos jointes à un dossier (stationnements abusifs) : octets JPEG chiffrés avec la clé du code service,
+     un fichier par photo dans le dépôt privé, supprimé quand le dossier est clôturé. Intitulés sans plaque ni nom. */
+  const blobOk = p => /^abus\/[a-z0-9]{6,40}\.json$/.test(p || '');
+  window.cifBlobPut = async (path, bytes, msg) => {
+    if (!blobOk(path)) throw new Error('chemin refusé');
+    const tk = await tkOpen(), e = await encBytes(bytes);
+    const r = await ghReq(path, tk, {method:'PUT', body:JSON.stringify({message:msg || 'Photo ajoutée (CIF)', content:u8b(new TextEncoder().encode(JSON.stringify({enc:'AES-GCM', bin:1, v:2, iv:e.iv, ct:e.ct}))), branch:'main'})});
+    if (!r.ok) throw new Error('photo non envoyée (HTTP ' + r.status + ')');
+  };
+  window.cifBlobGet = async path => {
+    if (!LINK?.key || !blobOk(path)) return null;
+    const t = await window.cifS2Get(path).catch(()=>null); if (!t) return null;
+    const doc = JSON.parse(t), key = keyFor(doc.v === 2 ? 2 : 1); if (!key) return null;
+    return new Uint8Array(await crypto.subtle.decrypt({name:'AES-GCM', iv:b2u(doc.iv)}, key, b2u(doc.ct)));
+  };
+  window.cifBlobDel = async (path, msg) => {
+    if (!blobOk(path)) return false;
+    try { const tk = await tkOpen(), r = await ghReq(`${path}?ref=main`, tk); if (r.status === 404) return true; if (!r.ok) return false;
+      const d = await ghReq(path, tk, {method:'DELETE', body:JSON.stringify({message:msg || 'Photo supprimée (CIF)', sha:(await r.json()).sha, branch:'main'})}); return d.ok; } catch { return false; }
+  };
   const nk = s => String(s || '').normalize('NFD').replace(/[̀-ͯ]/g, '').toUpperCase().replace(/[^A-Z0-9]/g, '');
   const today = () => { const d = new Date(); return `${String(d.getDate()).padStart(2,'0')}/${String(d.getMonth()+1).padStart(2,'0')}/${d.getFullYear()}`; };
   /* v3.3.0 : fichiers chiffrés à part dans le dépôt privé (ex. stationnements abusifs), même clé que le planning (code service).
