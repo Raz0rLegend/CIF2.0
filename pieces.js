@@ -455,6 +455,30 @@ try {
     const v = Object.keys(votes).sort((a,b)=>votes[b] - votes[a])[0];
     return v ? cap(v.toLowerCase()) : '';
   }
+  /* v3.5.6 — ancienne carte : « à : NICE » est toujours au même endroit par rapport à la bande « <<< » (au-dessus, vers le milieu).
+     On relit cette zone agrandie ; le lieu n'est gardé que s'il est dans la liste des communes. */
+  async function lieuParBande(file, B){
+    const c = await toCanvas(file, 2000, 'grayscale(1) contrast(1.3)'), k = c.width / B.W, dy = B.dy * k, x1 = B.x1 * k;
+    /* début de ligne : lu, sauf s'il englobe des lettres parasites devant la bande (la ligne fait ≈ 14,8 interlignes de long) */
+    const bx0 = B.x0 * k, x0b = bx0 < x1 - 16 * dy || bx0 > x1 - 13.5 * dy ? x1 - 14.8 * dy : bx0, mw = x1 - x0b;
+    if (!(mw > 100 && dy > 5)) return '';
+    const x0 = x0b + .27 * mw, y0 = B.y1 * k - 4.3 * dy, cw = Math.min(c.width - x0, .4 * mw), ch = Math.min(c.height - y0, .95 * dy);
+    if (cw < 20 || ch < 10 || y0 < 0) return '';
+    const z = Math.max(1, Math.min(3, 90 / ch)), base = document.createElement('canvas'); base.width = cw * z; base.height = ch * z;
+    base.getContext('2d').drawImage(c, x0, y0, cw, ch, 0, 0, base.width, base.height);
+    /* le fond guilloché gêne la lecture : plusieurs seuils noir / blanc, seul un nom de commune connu est gardé */
+    const bin = th => { if (th == null) return base; const o = document.createElement('canvas'); o.width = base.width; o.height = base.height; const g = o.getContext('2d'); g.drawImage(base, 0, 0);
+      const im = g.getImageData(0, 0, o.width, o.height), d = im.data; for (let i = 0; i < d.length; i += 4) { const v = d[i] > th ? 255 : 0; d[i] = d[i+1] = d[i+2] = v; } g.putImageData(im, 0, 0); return o; };
+    const w = await getFra(), C = await loadCities().catch(()=>null), set = C && (C._set ||= new Set(C.nk.map(x=>x.trim())));
+    const votes = {};
+    for (const th of [110, 95, 125, null]) for (const psm of ['7', '6']) {
+      await w.setParameters({tessedit_pageseg_mode:psm});
+      const t = (await w.recognize(bin(th))).data.text || '';
+      for (const v of (t.match(/[A-ZÀ-Ý][A-ZÀ-Ý' -]*[A-ZÀ-Ý]/g) || []).map(y=>y.trim()).filter(y=>y.replace(/[^A-ZÀ-Ý]/g,'').length >= 3 && !/^(TAILLE|SEXE|SIGNAT)/.test(y)).sort((a,b)=>b.length - a.length))
+        if (set ? set.has(norm(v).replace(/[-'’]/g,' ').trim()) : (votes[v] = (votes[v] || 0) + 1) >= 2) return cap(v.toLowerCase());   /* sans la liste des communes : lu au moins deux fois */
+    }
+    return '';
+  }
   function lieuFields(text){
     const L = text.split(/\n/).map(x=>x.trim()).filter(Boolean), out = {};
     const clean = t => { const w = word(t.replace(/\([^)]*\)/g,'')).replace(/\b(lieu|de|naissance|place|of|birth|luogo|di|nascita|lugar|nacimiento|geburtsort)\b/gi,'').trim(); return w.length >= 2 ? cap(w) : ''; };
@@ -674,6 +698,29 @@ try {
     for (let i = 0; i < d.length; i += 4) { let v = Math.max(0, Math.min(255, (px(i) - lo) * 255 / (hi - lo))); if (mode === 'bin') v = v < 70 ? 0 : 255; d[i] = d[i+1] = d[i+2] = v; }
     g.putImageData(im, 0, 0); return o;
   }
+  function cropX(c, x0, x1){ const o = document.createElement('canvas'); o.width = Math.round(c.width*(x1-x0)); o.height = c.height; o.getContext('2d').drawImage(c, c.width*x0, 0, o.width, c.height, 0, 0, o.width, o.height); return o; }
+  /* v3.5.6 — bande « <<< » à grands espacements (ancienne carte d'identité photographiée de près) : sur toute la largeur, la lecture
+     perd souvent le début des lignes (« IDFRAFLOHIC », le numéro). On lit la moitié gauche et la moitié droite séparément, on recolle
+     chaque ligne (chevauchement ou chevrons manquants) et on ne garde qu'un recollage validé par les chiffres de contrôle. */
+  function stitch(tl, tr){
+    const ml = t => t.split(/\n/).map(l=>l.toUpperCase().replace(/[^A-Z0-9<]/g,'')).filter(l=>l.length >= 4);
+    const A = ml(tl), B = ml(tr).filter(l=>/<<<|<\d{5,}|\d<\d/.test(l) && l.length >= 8);
+    /* à gauche : la ligne qui commence la bande (IDFRA, P<FRA, I<FRA, D1FRA), puis les suivantes ; à droite : les lignes de chevrons */
+    const i0 = A.findIndex(l=>/[I1]DFRA|D1FRA|P<[A-Z]{3}|I<[A-Z]{3}|ID[A-Z]{3}/.test(l)); if (i0 < 0 || !B.length) return null;
+    const first = A[i0].slice(A[i0].search(/[I1]DFRA|D1FRA|P<[A-Z]{3}|I<[A-Z]{3}|ID[A-Z]{3}/));
+    for (const n of [2, 3]) {
+      if (A.length < i0 + n || B.length < n) continue;
+      const a = [first, ...A.slice(i0 + 1, i0 + n)], C = a.map((L0, i)=>{ const R0 = B[i], out = new Set();
+        for (let d = 0; d <= (i ? 2 : 0); d++) for (let e = 0; e <= 1; e++) { const L = L0.slice(d), R = R0.slice(e);   /* lettre parasite devant (« C1808… », « C<<<… ») */
+          for (let k = 0; k <= Math.min(L.length, R.length) - 1; k++) if (L.endsWith(R.slice(0, k))) out.add(L + R.slice(k));
+          for (const T of [30, 36, 44]) if (L.length + R.length < T) out.add(L + '<'.repeat(T - L.length - R.length) + R); }
+        return [...out]; });
+      const go = (i, acc) => { if (i === n) { const r = parse(acc.join('\n')); return r && r.ok ? r : null; }
+        for (const x of C[i]) { const r = go(i + 1, acc.concat(x)); if (r) return r; } return null; };
+      const r = go(0, []); if (r) return r;
+    }
+    return null;
+  }
   function crop(c, y0, y1){ const o = document.createElement('canvas'); o.width = c.width; o.height = Math.round(c.height*(y1-y0)); o.getContext('2d').drawImage(c, 0, c.height*y0, c.width, o.height, 0, 0, o.width, o.height); return o; }
 
   /* ----- Formulaire ----- */
@@ -804,6 +851,14 @@ try {
       for (const part of [c, crop(c, .5, 1), crop(c, .25, .8)]) { const {data} = await w.recognize(part), x = parse(data.text || ''); if (x && x.nom && (!r || x.ok)) r = x; if (r && r.ok) break;
         /* recto de la nouvelle carte d'identité (sans bande) : inutile d'insister, on passe directement à la lecture du texte */
         if (!r && /IDENTITYCARD|CARTENATIONALE|SURNAME|GIVENNAMES/.test((data.text || '').replace(/[^A-Z]/g,''))) break; }
+      if (!r || !r.ok) for (const part of [crop(c, .5, 1), c]) {   /* v3.5.6 : relecture en deux moitiés */
+        try { const L = await w.recognize(cropX(part, 0, .58), {}, {blocks:true}), R = await w.recognize(cropX(part, .42, 1), {}, {blocks:true}), x = stitch(L.data.text || '', R.data.text || '');
+          if (x) { r = x;
+            /* position de la bande dans la photo (début de la 1re ligne à gauche, fin des lignes à droite) : sert à retrouver le lieu de naissance */
+            try { const lines = d => (d.blocks || []).flatMap(b=>(b.paragraphs || []).flatMap(p=>p.lines || [])), oy = part === c ? 0 : c.height * .5, ox = part.width * .42;
+              const l1 = lines(L.data).find(l=>/[I1]DFRA/.test((l.text || '').replace(/\s/g, ''))), rr = lines(R.data).filter(l=>/<<</.test(l.text || ''));
+              if (l1 && rr.length >= 2) r.mrzBox = {x0:l1.bbox.x0, x1:Math.max(...rr.slice(0, 2).map(l=>l.bbox.x1 + ox)), y1:(l1.bbox.y0 + l1.bbox.y1) / 2 + oy, dy:(rr[1].bbox.y0 + rr[1].bbox.y1 - rr[0].bbox.y0 - rr[0].bbox.y1) / 2, W:c.width}; } catch {}
+            break; } } catch {} }
       let texts = [];
       if (!r || r.type === 'PC') {
         try { texts = await readText(file, ['6','4'], r ? 'min' : 'max'); } catch (e) { if (!r) throw e; }
@@ -916,6 +971,7 @@ try {
           const t = ancienLieu(texts, r.dn); let ok = false;
           if (t) try { const C = await loadCities(), set = C._set ||= new Set(C.nk.map(x=>x.trim())); ok = set.has(norm(t).replace(/[-'’]/g,' ').trim()); } catch {}
           lieu = ok ? t : await ancienLieuZone(file, r.dn).catch(()=>'');
+          if (!lieu && r.mrzBox) lieu = await lieuParBande(file, r.mrzBox).catch(()=>'');
         }
       } catch {}
       if (lieu && $('#f_naisVille')) { $('#f_naisVille').value = lieu; if (window.naisJoin) naisJoin(); mark('f_naisVille'); draftSoon(); }
