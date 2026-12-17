@@ -1590,10 +1590,20 @@ function docPhrase(f){
 }
 /* « pref 06 », « préf. 84 » : nom complet de la préfecture d'après le n° de département */
 const DEPTS = {'01':"de l'Ain",'02':"de l'Aisne",'03':"de l'Allier",'04':"des Alpes-de-Haute-Provence",'05':"des Hautes-Alpes",'06':"des Alpes-Maritimes",'07':"de l'Ardèche",'08':"des Ardennes",'09':"de l'Ariège",'10':"de l'Aube",'11':"de l'Aude",'12':"de l'Aveyron",'13':"des Bouches-du-Rhône",'14':"du Calvados",'15':"du Cantal",'16':"de la Charente",'17':"de la Charente-Maritime",'18':"du Cher",'19':"de la Corrèze",'2A':"de la Corse-du-Sud",'2B':"de la Haute-Corse",'21':"de la Côte-d'Or",'22':"des Côtes-d'Armor",'23':"de la Creuse",'24':"de la Dordogne",'25':"du Doubs",'26':"de la Drôme",'27':"de l'Eure",'28':"d'Eure-et-Loir",'29':"du Finistère",'30':"du Gard",'31':"de la Haute-Garonne",'32':"du Gers",'33':"de la Gironde",'34':"de l'Hérault",'35':"d'Ille-et-Vilaine",'36':"de l'Indre",'37':"d'Indre-et-Loire",'38':"de l'Isère",'39':"du Jura",'40':"des Landes",'41':"de Loir-et-Cher",'42':"de la Loire",'43':"de la Haute-Loire",'44':"de la Loire-Atlantique",'45':"du Loiret",'46':"du Lot",'47':"de Lot-et-Garonne",'48':"de la Lozère",'49':"de Maine-et-Loire",'50':"de la Manche",'51':"de la Marne",'52':"de la Haute-Marne",'53':"de la Mayenne",'54':"de Meurthe-et-Moselle",'55':"de la Meuse",'56':"du Morbihan",'57':"de la Moselle",'58':"de la Nièvre",'59':"du Nord",'60':"de l'Oise",'61':"de l'Orne",'62':"du Pas-de-Calais",'63':"du Puy-de-Dôme",'64':"des Pyrénées-Atlantiques",'65':"des Hautes-Pyrénées",'66':"des Pyrénées-Orientales",'67':"du Bas-Rhin",'68':"du Haut-Rhin",'69':"du Rhône",'70':"de la Haute-Saône",'71':"de Saône-et-Loire",'72':"de la Sarthe",'73':"de la Savoie",'74':"de la Haute-Savoie",'75':"de police de Paris",'76':"de la Seine-Maritime",'77':"de Seine-et-Marne",'78':"des Yvelines",'79':"des Deux-Sèvres",'80':"de la Somme",'81':"du Tarn",'82':"de Tarn-et-Garonne",'83':"du Var",'84':"de Vaucluse",'85':"de la Vendée",'86':"de la Vienne",'87':"de la Haute-Vienne",'88':"des Vosges",'89':"de l'Yonne",'90':"du Territoire de Belfort",'91':"de l'Essonne",'92':"des Hauts-de-Seine",'93':"de la Seine-Saint-Denis",'94':"du Val-de-Marne",'95':"du Val-d'Oise",'971':"de la Guadeloupe",'972':"de la Martinique",'973':"de la Guyane",'974':"de La Réunion",'976':"de Mayotte"};
+/* v3.6.2 : aussi « pref AM », « préf Var », « pref Alpes-Maritimes », « pref Nice » ; « s-pref Grasse » → la sous-préfecture de Grasse */
+const DEP_ABBR = {AM:'06', BDR:'13', VAR:'83', AHP:'04', HA:'05', VAUC:'84', HS:'74', HSAV:'74', HTESAVOIE:'74', CORSEDUSUD:'2A', HAUTECORSE:'2B'};
+const PREF_VILLE = {nice:'06', toulon:'83', marseille:'13', 'digne les bains':'04', digne:'04', gap:'05', avignon:'84', annecy:'74', chambery:'73', grenoble:'38', lyon:'69', montpellier:'34', nimes:'30', ajaccio:'2A', bastia:'2B', bordeaux:'33', toulouse:'31', strasbourg:'67', lille:'59', nantes:'44', rennes:'35', perpignan:'66', valence:'26', privas:'07'};
 function prefLieu(t){
-  const m = /^pr[ée]f(?:ecture|\.)?\s*(?:de\s*|du\s*)?(\d{1,3}|2[ab])$/i.exec(String(t||'').trim());
-  const d = m && DEPTS[m[1].toUpperCase().replace(/^(\d)$/, '0$1')];
-  return d ? `la préfecture ${d}` : null;
+  t = String(t||'').trim();
+  const sp = /^(s\.?|sous)[\s-]*pr[ée]f(?:ecture|\.)?\s*(?:de\s+|d')?(.+)$/i.exec(t);
+  if (sp) return `la sous-préfecture de ${sp[2].trim().replace(/^\p{Ll}/u, c=>c.toUpperCase())}`;
+  const m = /^pr[ée]f(?:ecture|\.)?\s*(?:(?:de|du|des)\s+|de\s*l'|d')?(.+)$/i.exec(t); if (!m) return null;
+  const r = m[1].trim(), up = r.toUpperCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^A-Z0-9]/g, ''), n = norm(r).replace(/[-'’]/g, ' ').trim();
+  if (/^police\b/i.test(r) || n === 'paris') return 'la préfecture de police';
+  let code = /^(\d{1,3}|2[AB])$/.test(up) ? up.replace(/^(\d)$/, '0$1') : DEP_ABBR[up] || PREF_VILLE[n] || null;
+  if (!code) code = Object.keys(DEPTS).find(k => norm(DEPTS[k]).replace(/^(de l'|de la |des |du |de )/, '').replace(/[-'’]/g, ' ').trim() === n) || null;
+  const d = code && DEPTS[code];
+  return d ? `la préfecture ${d}` : /^pr[ée]f(ecture)?\b/i.test(t) && !/^pr[ée]fecture/i.test(t) ? `la préfecture ${/^(de|du|des)\s|^d'/i.test(r) ? r : 'de ' + r}` : null;
 }
 /* « FR », « Italie », « MCO », « UK »… : « par les autorités françaises / italiennes », Monaco : « par nos autorités » */
 const PAYS_ALIAS = {M:'MC',MCO:'MC',MON:'MC',UK:'GB',GBR:'GB',ANGLETERRE:'GB',F:'FR',FRA:'FR',I:'IT',ITA:'IT',D:'DE',DEU:'DE',ALL:'DE',CHE:'CH',SUI:'CH',BEL:'BE',ESP:'ES',PRT:'PT',POR:'PT',NLD:'NL',LUX:'LU',USA:'US',ROU:'RO',POL:'PL',MAR:'MA',DZA:'DZ',ALG:'DZ',TUN:'TN',AUT:'AT',GRC:'GR',RUS:'RU',UKR:'UA',TUR:'TR',CHN:'CN',SEN:'SN'};
@@ -1641,13 +1651,38 @@ function filPhrase(f){
    • Main courante (identité) : identité, pièce, résultat du fichier, véhicule et passagers ;
    • Main courante détaillée : en plus responsable légal et tutelle, antécédents et VERIF, IPM, requérant, secours, chronologie. */
 let MC_LIGHT = true;   // « Main courante » = identité seule ; « Main courante détaillée » le passe à false le temps de rédiger
+/* v3.6.2 : profession accordée au sexe de la personne (étudiant → étudiante…), mot par mot */
+const PROF_MF = [['étudiant','étudiante'],['lycéen','lycéenne'],['collégien','collégienne'],['apprenti','apprentie'],['retraité','retraitée'],['employé','employée'],['salarié','salariée'],
+  ['ouvrier','ouvrière'],['infirmier','infirmière'],['aide-soignant','aide-soignante'],['cuisinier','cuisinière'],['serveur','serveuse'],['vendeur','vendeuse'],['coiffeur','coiffeuse'],
+  ['commerçant','commerçante'],['artisan','artisane'],['avocat','avocate'],['enseignant','enseignante'],['gérant','gérante'],['directeur','directrice'],['conseiller','conseillère'],
+  ['boulanger','boulangère'],['caissier','caissière'],['demandeur','demandeuse'],['technicien','technicienne'],['mécanicien','mécanicienne'],['électricien','électricienne'],
+  ['pharmacien','pharmacienne'],['informaticien','informaticienne'],['assistant','assistante'],['dirigeant','dirigeante'],['président','présidente'],['livreur','livreuse'],
+  ['croupier','croupière'],['hôtelier','hôtelière'],['plongeur','plongeuse'],['magasinier','magasinière'],['policier','policière'],['agriculteur','agricultrice'],['animateur','animatrice'],
+  ['éducateur','éducatrice'],['ambulancier','ambulancière'],['jardinier','jardinière'],['banquier','banquière'],['consultant','consultante'],['intervenant','intervenante'],
+  ['chômeur','chômeuse'],['danseur','danseuse'],['chanteur','chanteuse'],['acteur','actrice'],['menuisier','menuisière'],['patissier','patissière'],['pâtissier','pâtissière'],['fleuriste','fleuriste'],
+  ['commercial','commerciale'],['indépendant','indépendante'],['auto-entrepreneur','auto-entrepreneuse'],['diplômé','diplômée'],['stagiaire','stagiaire'],['saisonnier','saisonnière'],['nourrice','nourrice']];
+const PROF_F = new Map(PROF_MF.map(([m, f])=>[norm(m), f])), PROF_M = new Map(PROF_MF.map(([m, f])=>[norm(f), m]));
+function profAccord(p, sexe){
+  const M = sexe === 'F' ? PROF_F : sexe === 'H' ? PROF_M : null; if (!M || !p) return p;
+  return p.split(/(\s+)/).map(w => { const x = M.get(norm(w)); return x && x !== w ? (/^\p{Lu}/u.test(w) ? x[0].toUpperCase() + x.slice(1) : x) : w; }).join('');
+}
+/* v3.6.2 : né à l'étranger sans pays saisi : le pays de la nationalité, si la ville n'est pas une commune française (liste des communes) */
+const NAT_PAYS = () => { const out = {}; for (const [c, n] of [...DOC_PAYS_TOP, ...DOC_PAYS_ALL]) { const a = PAYS_ADJ[c]; if (a && c !== 'FR' && c !== 'MC') { out[norm(a)] = n; out[norm(adjFem(a))] = n; } } return out; };
+let NATP = null, CITYSET = null;
+function paysNaissance(f){
+  if ((f.naisPays||'').trim() || !(f.naisVille||'').trim() || /^\d{5}\s/.test(f.naisVille.trim()) || typeof CITIES === 'undefined' || !CITIES) return '';
+  const pays = (NATP ||= NAT_PAYS())[norm(f.nationalite || '')]; if (!pays) return '';
+  CITYSET ||= new Set(CITIES.nk.map(x=>x.trim()));
+  return CITYSET.has(norm(f.naisVille).replace(/[-'’]/g, ' ').trim()) ? '' : pays;
+}
 function mcText(f){
   const nom = (f.nom||'').toUpperCase(), cif = f.type === 'CIF';
   const parts = [[nom, f.prenom].filter(Boolean).join(' ') || 'Individu non identifié'];
-  if (f.dateNaissance || f.lieuNaissance) parts.push((f.sexe==='F' ? 'née' : f.sexe==='H' ? 'né' : 'né(e)') + (f.dateNaissance ? ` le ${dateLettres(f.dateNaissance)}` : '') + (naisPhrase(f) ? ' ' + naisPhrase(f) : ''));
+  const fN = paysNaissance(f) ? {...f, naisPays: paysNaissance(f)} : f;   // v3.6.2 : « à Annaba en Algérie »
+  if (f.dateNaissance || f.lieuNaissance) parts.push((f.sexe==='F' ? 'née' : f.sexe==='H' ? 'né' : 'né(e)') + (f.dateNaissance ? ` le ${dateLettres(f.dateNaissance)}` : '') + (naisPhrase(fN) ? ' ' + naisPhrase(fN) : ''));
   if (cif && f.filiation) parts.push(filPhrase(f));
   if (f.nationalite) parts.push(`de nationalité ${f.nationalite.toLowerCase()}`);
-  if (f.profession) parts.push(/^[A-ZÀ-Ý][a-zà-ÿ]/.test(f.profession) ? f.profession[0].toLowerCase() + f.profession.slice(1) : f.profession);
+  if (f.profession) { const pr = profAccord(f.profession, f.sexe); parts.push(/^[A-ZÀ-Ý][a-zà-ÿ]/.test(pr) ? pr[0].toLowerCase() + pr.slice(1) : pr); }
   if (f.adresse) parts.push(adrPhrase(f));
   if (isSDS(f)) parts.push('sans profession et sans adresse');
   let txt = parts.join(', ') + '.';
@@ -2365,6 +2400,10 @@ function naisSplit(){
 }
 ['input','change'].forEach(ev=>{ $('#f_naisVille').addEventListener(ev, naisJoin); $('#f_naisPays').addEventListener(ev, naisJoin); });
 $('#f_naisVille').addEventListener('change', e=>{ const v = e.target.value; if (/^\d{5}\s/.test(v) && !$('#f_naisPays').value.trim()) { $('#f_naisPays').value = v.startsWith('98000') ? 'Monaco' : 'France'; naisJoin(); } });
+/* v3.6.2 : ville hors de France et nationalité étrangère, pays vide → le pays de la nationalité est proposé dans « Pays » (modifiable) */
+const naisPaysAuto = () => loadCities().then(()=>{ const pv = paysNaissance({naisVille:$('#f_naisVille').value, naisPays:$('#f_naisPays').value, nationalite:$('#f_nationalite').value});
+  if (pv && !$('#f_naisPays').value.trim()) { $('#f_naisPays').value = pv; naisJoin(); } }).catch(()=>{});
+$('#f_naisVille').addEventListener('change', naisPaysAuto); $('#f_nationalite').addEventListener('change', naisPaysAuto);
 $('#f_naisVille').addEventListener('focus', ()=>loadCities().catch(()=>{}));
 /* Suggestions : communes de France et Monaco avec code postal, sinon villes déjà saisies */
 { const _s = sgShow; sgShow = inp => {
