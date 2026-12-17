@@ -84,9 +84,10 @@ function paint(){
     const mates = [...new Set([...(D.mates || []), ...decl.with])];
     h += `<div id="campDecl"><h3>Déclarer ma journée</h3><div style="color:var(--muted);font-size:13px">${esc(c.title)}</div>
       <label class="f" for="cpDate">Jour</label><input type="date" id="cpDate" value="${decl.date}" min="${c.from}" max="${today() < c.to ? today() : c.to}">
-      <label class="f" style="margin-top:12px">Équipier${D.mates?.length ? ' (d\'après le service du jour)' : ''}</label>
+      <label class="f" style="margin-top:12px">Équipiers${D.mates?.length ? ' (d\'après le service du jour, touche pour retirer)' : ' (touche pour retirer)'}</label>
       <div class="mates">${mates.map(id => `<button type="button" data-mate="${esc(id)}" class="${decl.with.has(id) ? 'on' : ''}">${esc(id)}</button>`).join('')}<button type="button" data-mate="" class="${decl.with.size ? '' : 'on'}">Seul</button></div>
-      <input id="cpOther" placeholder="Autre équipier (indicatif)" autocomplete="off" autocapitalize="characters" style="margin-top:6px">
+      <div style="display:flex;gap:8px;margin-top:6px"><select id="cpAdd" style="flex:1"><option value="">+ Ajouter un collègue</option>${['A', 'B'].map(g => (D.agents?.[g] || []).filter(id => id !== D.me && !mates.includes(id)).length ? `<optgroup label="Groupe ${g}">${D.agents[g].filter(id => id !== D.me && !mates.includes(id)).map(id => `<option>${esc(id)}</option>`).join('')}</optgroup>` : '').join('')}<option value="?">Autre (saisir l'indicatif)…</option></select></div>
+      <input id="cpOther" placeholder="Indicatif du collègue (ex. B12)" autocomplete="off" autocapitalize="characters" style="margin-top:6px" hidden>
       <div class="rec">${c.infr.map(i => `<div><span>${esc(i.label)}</span><b>${n[i.id] || 0}</b></div>`).join('')}<div style="border-top:1px solid var(--line);margin-top:4px;padding-top:6px"><span>Total</span><b>${total(n)} PV</b></div></div>
       <label class="f" for="cpNote">Note (facultatif)</label><input id="cpNote" value="${esc(decl.note || '')}" placeholder="ex. 2 enlèvements fourrière" autocomplete="off">
       <div style="display:flex;gap:8px;margin-top:14px"><button type="button" class="btn" id="cpSend" style="flex:1;background:#d80f26;color:#fff">Envoyer aux gradés</button><button type="button" class="btn" id="cpX" style="flex:0 0 110px;background:#333;color:#fff">Annuler</button></div>
@@ -117,9 +118,10 @@ $('#cpBody').addEventListener('click', async e => {
   const m = e.target.closest('[data-mate]');
   if (m && decl) { const id = m.dataset.mate; if (!id) decl.with.clear(); else if (decl.with.has(id)) decl.with.delete(id); else decl.with.add(id); decl.note = $('#cpNote').value; decl.date = $('#cpDate').value; paint(); return; }
   if (e.target.closest('#cpX')) { decl = null; paint(); return; }
+  if (e.target.closest('#cpOk')) { const v = $('#cpOther').value.trim().toUpperCase().replace(/\s+/g, ''); if (v && v !== D.me) { decl.with.add(v); decl.note = $('#cpNote').value; decl.date = $('#cpDate').value; paint(); } return; }
   if (e.target.closest('#cpSend')) {
     const b = $('#cpSend'); if (b.disabled) return;
-    const c = D.c.find(x => x.id === decl.camp), n = cnt(c), date = $('#cpDate').value, other = $('#cpOther').value.trim().toUpperCase().replace(/\s+/g, '');
+    const c = D.c.find(x => x.id === decl.camp), n = cnt(c), date = $('#cpDate').value, other = $('#cpOther').hidden ? '' : $('#cpOther').value.trim().toUpperCase().replace(/\s+/g, '');
     if (!date || date < c.from || date > c.to) return toast('Jour hors de la période de la campagne');
     if (date > today()) return toast('Ce jour n\'est pas encore passé');
     if (!total(n)) return toast('Aucun PV compté');
@@ -134,6 +136,13 @@ $('#cpBody').addEventListener('click', async e => {
   const cx = e.target.closest('[data-cancel]');
   if (cx) { if (!await ask('Annuler cette déclaration ? Elle n\'a pas encore été validée.', 'Annuler la déclaration')) return;
     try { toast('Annulation…'); await window.cifCampCancel(cx.dataset.cancel); paint(); toast('Déclaration annulée'); } catch (er) { toast('Impossible : ' + er.message); } }
+});
+/* v3.7.1 : « + Ajouter un collègue » : liste des indicatifs du planning (groupes A et B), ou saisie libre ; plusieurs possibles */
+$('#cpBody').addEventListener('change', e => {
+  if (e.target.id !== 'cpAdd' || !decl) return;
+  const v = e.target.value; decl.note = $('#cpNote').value; decl.date = $('#cpDate').value;
+  if (v === '?') { $('#cpOther').hidden = false; $('#cpOther').focus(); $('#cpOther').insertAdjacentHTML('afterend', $('#cpOk') ? '' : '<button type="button" class="btn sec" id="cpOk" style="margin-top:6px">Ajouter</button>'); e.target.value = ''; return; }
+  if (v) { decl.with.add(v); paint(); }
 });
 $('#cpBack').onclick = () => { decl = null; sheet.classList.add('hidden'); };
 $('#cpSync').onclick = async () => { toast('Relecture…'); await window.cifS2Refresh?.(); paint(); paintBan(); };
