@@ -20,7 +20,7 @@ Onboard.setup({
       rows: [
         { t: 'Crée ton code', d: '6 chiffres minimum. Il chiffre tes fiches : **sans lui, elles sont perdues**.' },
         { t: 'Face ID', d: 'Menu ☰ › Réglages › Face ID, pour ne plus taper le code.' },
-        { t: 'Liaison SERVICE 2.0', d: 'Menu ☰ › Réglages › SERVICE 2.0 : **code service** et **QR code d\'accès**, les mêmes que dans SERVICE.' },
+        { t: 'Liaison SERVICE 2.0', d: 'Menu ☰ › Réglages › SERVICE 2.0 : **code maître** et **QR code d\'accès**, les mêmes que dans SERVICE.' },
       ] },
     { icon: 'help', title: 'Les bons réflexes',
       rows: [

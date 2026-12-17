@@ -1,7 +1,7 @@
 'use strict';
 /* CIF 2.0 — v2.1.18 : infractions.js, outil « Rechercher une infraction » (menu › Outils).
    Répertoire commun à CIF 2.0 et SERVICE 2.0 (campagnes), tiré du memento EPSP : libellé, commentaire, texte qui prévoit,
-   texte qui réprime, montant de la transaction. Un seul fichier, chiffré avec le code service, rangé à côté du planning de
+   texte qui réprime, montant de la transaction. Un seul fichier, chiffré avec le code maître, rangé à côté du planning de
    SERVICE 2.0 (dépôt privé SERVICE2.0-data depuis la v3.1.6) : une correction ou un ajout se répercute dans les deux applis.
    Lecture seule ; CIF le déchiffre avec la clé de sa liaison SERVICE 2.0 et en garde une copie (toujours chiffrée) pour le hors-ligne. */
 try {
@@ -128,15 +128,15 @@ html.jour #infr .icard .immo{background:#fde3e1;color:#b3261e}
   function showInfo(){ info.textContent = DATA ? `${DATA.items.filter(e=>!e.renvoi).length} infractions · ${DATA.source || 'répertoire commun'}${DATA.maj ? ` · mis à jour le ${DATA.maj.split('-').reverse().join('/')}` : ''}` : ''; }
   function fail(code){
     DATA = null; info.textContent = '';
-    out.innerHTML = `<div class="none">${code === 'NOKEY' ? 'Le répertoire des infractions est chiffré avec le code service.<br>Relie CIF à SERVICE 2.0 (menu › SERVICE 2.0 : indicatif et code service) pour l\'ouvrir.'
-      : code === 'BADKEY' ? 'Le répertoire est encore chiffré avec un ancien code service. Un administrateur doit le rechiffrer dans SERVICE 2.0 : Code service › Vérifier les fichiers.'
+    out.innerHTML = `<div class="none">${code === 'NOKEY' ? 'Le répertoire des infractions est chiffré avec le code maître.<br>Relie CIF à SERVICE 2.0 (menu › SERVICE 2.0 : indicatif et code maître) pour l\'ouvrir.'
+      : code === 'BADKEY' ? 'Le répertoire est encore chiffré avec un ancien code maître. Un administrateur doit le rechiffrer dans SERVICE 2.0 : Code maître › Vérifier les fichiers.'
       : 'Répertoire pas encore téléchargé : il faut du réseau une première fois.'}</div>`;
   }
   async function openInfr(){
     sheet.classList.remove('hidden'); sheet.querySelector('.body').scrollTop = 0;
     if (busy) return; busy = true;
     try {
-      /* v3.3.7 : copie du téléphone chiffrée avec un ancien code (code service changé puis fichiers rechiffrés) : on l'ignore et on relit le dépôt */
+      /* v3.3.7 : copie du téléphone chiffrée avec un ancien code (code maître changé puis fichiers rechiffrés) : on l'ignore et on relit le dépôt */
       const local = await load(false).catch(e=>{ if (e.code === 'NOKEY') throw e; return null; });
       if (local) { DATA = local; showInfo(); render(); }
       const fresh = await load(true);

@@ -164,7 +164,7 @@ async function purge(){
    4 erreurs permises ; à la 5e, blocage 1 min, puis 5 min, 15 min, 1 h et 3 h à chaque nouvelle erreur.
    Le compteur est rangé avec les données de l'appli (fermer l'appli ou redémarrer le téléphone ne le remet pas à zéro ;
    effacer les données du site efface aussi les fiches). Il revient à zéro au premier bon code ou par Face ID.
-   Un compteur par code : « pin » (code de l'appli), « svc » (code service de la liaison SERVICE 2.0). */
+   Un compteur par code : « pin » (code de l'appli), « svc » (code maître de la liaison SERVICE 2.0). */
 const GUARD_STEPS = [60, 300, 900, 3600, 10800], GUARD_FREE = 4, PIN_RE = /^\d{6,}$/, PIN_DAYS = 60;
 const fmtWait = s => s >= 3600 ? `${Math.round(s / 3600)} h` : s >= 60 ? `${Math.ceil(s / 60)} min` : `${s} s`;
 async function guardGet(k){ const all = await dbGet('meta','guard').catch(()=>null) || {}; return {all, g: all[k] || {n:0, until:0}}; }

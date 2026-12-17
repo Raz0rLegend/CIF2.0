@@ -1,7 +1,7 @@
 'use strict';
 /* CIF 2.0 — Stationnements abusifs (v3.3.0)
    Un agent signale un véhicule en stationnement abusif (jour et heure du constat). La liste est commune : rangée chiffrée
-   (code service) dans le dépôt privé de SERVICE 2.0 (abusifs.json), comme le planning et les diffusions.
+   (code maître) dans le dépôt privé de SERVICE 2.0 (abusifs.json), comme le planning et les diffusions.
    48 h après le constat, l'appli de chaque agent le signale « à vérifier » ; un agent clôture : verbalisé et enlevé (fourrière),
    ou véhicule parti. Les constats passés (main courante) se saisissent avec leur date et leur heure réelles.
    Sur le téléphone : copie gardée chiffrée avec la clé des fiches, effacée de la mémoire au verrouillage. */
