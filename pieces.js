@@ -155,6 +155,29 @@ try {
   const word = t => t.replace(/[^A-Za-zÀ-ÿ' -]/g,' ').replace(/\s+/g,' ').trim();
   /* v3.3.4 — Ancien permis cartonné rose (trois volets, avant 2013) : « 1 Nom », « 2 Prénom », « 3 Date et lieu de naissance »,
      « 4 Domicile », « 5 Délivré par », « 6 A … le », « 8 N° ». Valable sans date de fin. */
+  /* mots en capitales consécutifs (on s'arrête au premier mot parasite : minuscules, lettre isolée) ; num : chiffres admis (rue) */
+  function upw(t, num){ const out = [];
+    for (const w of String(t || '').replace(/[|«»“”"_=;:,.]/g, ' ').trim().split(/\s+/)) {
+      if (/^[A-ZÀ-Ý][A-ZÀ-Ý'’-]+$/.test(w) || (num && /^\d{1,4}(BIS|TER)?$/.test(w)) || (out.length && /^[A-ZÀ-Ý]'?$/.test(w) && w === 'A')) out.push(w); else if (w) break; }
+    return out.join(' '); }
+  /* « LE PREFET (74) » → « Préfecture de la Haute-Savoie » ; sous-préfet → « Sous-préfecture de <ville de la rubrique 6> » ; préfet de police */
+  function autOld(a, ville){ const u = a.toUpperCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
+    const m = /\(\s*0?(\d{2}|2[AB])\s*\)/.exec(u), D = typeof DEPTS !== 'undefined' ? DEPTS : {};
+    if (/POLICE/.test(u)) return 'Préfecture de police';
+    if (/SOUS/.test(u)) return ville ? 'Sous-préfecture de ' + cap(ville) : 'Sous-préfecture';
+    if (m && D[m[1]]) return 'Préfecture ' + D[m[1]];
+    return a.replace(/^LE\s+/i, 'Le ').replace(/PREFET/i, 'Préfet'); }
+  /* v3.5.5 : plusieurs lectures du même permis : le département de l'autorité et l'adresse retenus à la majorité
+     (à égalité : le département de l'adresse ou de naissance, l'adresse la plus courte, sans les mots parasites de la page d'à côté) */
+  function oldVote(F, texts){
+    if (!F.ancien) return; const R = texts.map(t=>{ try { return oldPermisFields(t); } catch { return null; } }).filter(Boolean);
+    const vote = (vals, tie) => { const c = new Map(); vals.filter(Boolean).forEach(v=>c.set(v, (c.get(v) || 0) + 1));
+      return [...c].sort((x, y)=>y[1] - x[1] || (tie ? tie(y[0]) - tie(x[0]) : 0) || x[0].length - y[0].length)[0]?.[0]; };
+    const ville = vote(R.map(x=>x.adrVille)), rue = vote(R.map(x=>x.adrRue)), cp = (ville || '').slice(0, 2);
+    if (ville) F.adrVille = ville; if (rue) F.adrRue = rue;
+    const dep = vote(R.map(x=>x.dep)) || '', aut = vote(R.map(x=>x.aut), a=>(cp && a.includes(DEPTS?.[cp] || '§')) || (dep && a.includes(DEPTS?.[dep] || '§')) ? 1 : 0);
+    if (aut) F.aut = aut;
+  }
   function oldPermisFields(text){
     if (!/lieu\s*de\s*naissance|D[ée]livr\S*\s*p|Domicile/i.test(text) || !/\bNo?m\b|Pr[ée]\S{0,2}om/i.test(text)) return null;
     const L = text.split(/\n/).map(x=>x.trim()), F = {};
@@ -168,8 +191,18 @@ try {
       if (!F.aut) { const m = /D[ée]livr\S*\s*p\S{0,2}\s*(.+)$/i.exec(l); if (m) { const a = /^(.*?\(\s*\d{2,3}\s*\))/.exec(m[1]); F.aut = (a ? a[1] : caps(m[1])).replace(/\s+/g, ' ').trim(); } }
       if (!F.del) { const m = /^\W{0,3}le\s+(.+)$/i.exec(l); if (m) { const d = dateIn(m[1]); if (d) F.del = d.v; } }
       if (!F.num) { const m = /N\s?[°º*o0]\s*[:.]?\s*([0-9OoIl]{8,14})/.exec(l); if (m) F.num = m[1].replace(/[Oo]/g,'0').replace(/[Il]/g,'1'); }
+      /* v3.5.5 : rubrique 4 « Domicile » (rue puis code postal et commune, sur une ou deux lignes), rubrique 6 « A <ville> » */
+      if (!F.adrVille && /Domicile/i.test(l)) {
+        const seg = [l.replace(/^.*Domicile\s*[:.]?\s*/i, ''), L[i+1] || '', L[i+2] || ''];
+        const k = seg.findIndex(x=>/\b\d{5}\s+[A-ZÀ-Ý]/.test(x));
+        if (k >= 0) { const m = /\b(\d{5})\s+(.*)$/.exec(seg[k]), v = upw(m[2]); if (v) F.adrVille = m[1] + ' ' + v;
+          const rue = seg.slice(0, k).map(x=>upw(x, true)).filter(Boolean).concat(k === 0 ? [upw(seg[0].slice(0, seg[0].search(/\b\d{5}\s/)), true)] : []).filter(Boolean).join(' ');
+          if (rue) F.adrRue = rue; }
+      }
+      if (!F.ville6) { const m = /^\W{0,3}6\s*\.?\s*A\s+([A-ZÀ-Ý][A-ZÀ-Ý' -]{2,})/.exec(l); if (m) F.ville6 = upw(m[1]); }
+      if (!F.dep && F.dn) { const m = /\(\s*0?(\d{2}|2[AB])\s*\)/.exec(l); if (m && /naissance/i.test(L[i-1] || '') || m && /naissance/i.test(l)) F.dep = m[1]; }
     }
-    if (F.aut) F.aut = F.aut.replace(/^LE\s+/i, 'Le ').replace(/PREFET/i, 'Préfet');
+    if (F.aut) F.aut = autOld(F.aut, F.ville6);
     F.pays = 'FR'; F.ancien = true;
     return F[1] || F[2] || F.dn ? F : null;
   }
@@ -659,11 +692,25 @@ try {
   }
   const mark = id => { const el = $('#'+id); if (!el) return; el.style.outline = '2px solid #f39c34'; el.style.outlineOffset = '-1px'; el.dataset.chk = '1'; };
   document.addEventListener('input', e=>{ if (e.target.dataset?.chk) { e.target.style.outline = ''; delete e.target.dataset.chk; } });
+  const ACC = 'Aurélien Amélie Anaïs Agnès Aloïs Bérénice Benoît Cécile Cédric Céline Chloé Clément Clémence Clémentine Déborah Désiré Édouard Élodie Élise Éloïse Émilie Émile Émeline Éric Étienne Eugénie Frédéric Frédérique Gaël Gaëlle Gaëtan Gérald Gérard Grégory Grégoire Hélène Héloïse Hervé Inès Irène Jérémy Jérémie Jérôme Joël Joëlle José Laëtitia Léa Léo Léon Léonie Léna Loïc Loïs Maël Maëlle Maéva Mélanie Mélissa Michaël Mickaël Mathéo Nadège Noé Noémie Noël Océane Ophélie Pénélope Raphaël Raphaëlle Régis Rémi Rémy René Renée Sébastien Ségolène Séverine Solène Stéphane Stéphanie Théo Thérèse Timothée Valérie Véronique Zoé Aimé Aimée André Andrée Amaël Anne-Sophie Félix Gaétan Jérôme Ludivine Maïwenn Gwénaëlle Hélèna Christèle Daniéla Ghislène Mégane Médéric'.split(' ');
+  const ACCM = new Map(ACC.map(p=>[pkey(p), p]));
+  /* « Aurelien » → « Aurélien » : seulement si le prénom lu n'a aucun accent */
+  const accents = p => /[À-ÿ]/.test(p) ? p : p.split(/(\s+|-)/).map(w=>ACCM.get(pkey(w)) || w).join('');
   function fillPermis(r, F){
     const got = [];
     const put = (id, v, lbl) => { const el = $('#'+id); if (!el || !v) return; el.value = v; mark(id); got.push(lbl); };
     if (F[1] && (!r.nom || F[1].replace(/\s/g,'').startsWith(r.nom.replace(/\s/g,'')))) { if (!r.nom || (r.cut && F[1].length > r.nom.length)) put('f_nom', F[1], 'nom'); }
-    put('f_prenom', F[2], 'prénom'); put('f_dateNaissance', F.dn, 'date de naissance');
+    put('f_prenom', F[2] && accents(F[2]), 'prénom'); put('f_dateNaissance', F.dn, 'date de naissance');
+    /* v3.5.5 : domicile de l'ancien permis rose, si l'adresse de la fiche est vide */
+    if ((F.adrRue || F.adrVille) && !$('#f_adrRue').value.trim() && !$('#f_adrVille').value.trim()) {
+      const low = w => /^(DE|DU|DES|LA|LE|LES|ET|SUR|SOUS|EN|AUX?)$/i.test(w) ? w.toLowerCase() : /^[DL]'/i.test(w) ? w[0].toLowerCase() + "'" + cap(w.slice(2)) : cap(w);
+      const fmt = t => t.split(' ').map((w, i)=>i ? low(w) : cap(w)).join(' ').replace(/-([a-zà-ÿ])/g, (m, c)=>'-' + c.toUpperCase());
+      const rue = F.adrRue ? fmt(F.adrRue).replace(/^(\d+\w*\s+)?([A-Za-zÀ-ÿ]+)/, (m, n, v)=>(n || '') + (/^(Rue|Avenue|Boulevard|Chemin|Route|Place|Impasse|Allée|Quai|Square|Cours|Lotissement|Résidence|Hameau|Lieu-dit|Passage|Montée|Traverse)$/.test(v) ? v.toLowerCase() : v)) : '';
+      if (rue) put('f_adrRue', typeof voieExpand === 'function' ? voieExpand(rue, true) : rue, 'domicile');
+      if (F.adrVille) { const m = /^(\d{5}) (.*)$/.exec(F.adrVille); put('f_adrVille', m[1] + ' ' + fmt(m[2]), 'commune');
+        if ($('#f_adrPays') && !$('#f_adrPays').value.trim() && !m[1].startsWith('980')) $('#f_adrPays').value = 'France'; }
+      window.adrJoin?.();
+    }
     if (F.lieu && $('#f_naisVille')) { $('#f_naisVille').value = F.lieu; if (window.naisJoin) naisJoin(); mark('f_naisVille'); got.push('lieu de naissance'); }
     put('f_docDate', F.del, 'date de délivrance'); put('f_docExp', F.exp, 'date d\'expiration'); put('f_docLieu', F.aut, 'autorité');
     if (!r.num && F.num) put('f_docNumero', F.num, 'numéro');
@@ -848,6 +895,7 @@ try {
           status('Rien de lisible. Passeport : page photo · carte d\'identité : les deux faces, l\'une après l\'autre · titre de séjour : face avec les lignes « <<< » · permis : recto. Pièce à plat, nette, sans reflet, cadrée de près.'); return;
         }
         if (r) fill(r);
+        try { oldVote(F, texts); } catch (e) { console.warn('[CIF] permis ancien', e); }
         try { await permisNames(F, texts, r); } catch (e) { console.warn('[CIF] permis', e); }
         const got = fillPermis(r || {}, F);
         status(`${r && r.ok ? '✓ Permis lu (nom et numéro sûrs)' : 'Permis lu sans bande : tout vérifier'}` + (got.length ? ` · à vérifier, en orange : ${got.join(', ')}` : ' · champs du permis illisibles : prénom et date de naissance à saisir'));
