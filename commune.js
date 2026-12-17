@@ -1,13 +1,13 @@
 'use strict';
 /* CIF 2.0 — v3.1.0 : commune.js, la diffusion de recherche commune avec SERVICE 2.0.
    • La liste commune (personnes : nom, prénom, date de naissance ; véhicules) se saisit dans SERVICE 2.0. CIF la lit avec
-     sa liaison SERVICE 2.0 (planning chiffré avec le code service), la garde sur le téléphone et déclenche les mêmes alertes
+     sa liaison SERVICE 2.0 (planning chiffré avec le code maître), la garde sur le téléphone et déclenche les mêmes alertes
      rouges que pour ma liste. CIF n'envoie toujours rien sur internet.
    • Ma liste locale reste telle quelle, photos comprises : une personne présente dans les deux n'apparaît qu'une fois,
      avec ma photo.
-   • « Partager la fiche complète » (sur une fiche) : un fichier chiffré avec le code service, photo comprise, à envoyer
+   • « Partager la fiche complète » (sur une fiche) : un fichier chiffré avec le code maître, photo comprise, à envoyer
      par AirDrop, Teams, mail… Le collègue l'ouvre avec « Importer une fiche reçue » : la photo va d'un téléphone à l'autre
-     sans passer par GitHub. Sans le code service, le fichier est illisible.
+     sans passer par GitHub. Sans le code maître, le fichier est illisible.
    • « Verser ma liste » : le même fichier, photos réduites (240 × 300), pour l'importer dans SERVICE 2.0 (Diffusions › Importer).
    • v3.1.1 : les photos de la liste commune (fichiers chiffrés à part dans SERVICE 2.0) sont téléchargées une fois et gardées chiffrées. */
 try {
@@ -77,11 +77,11 @@ html.jour #comBox{background:rgba(0,0,0,.03)} html.jour #comBox .cb button{backg
   });
   window.cifDiffChanged = () => { paint(); syncPhotos(); (window.cifDiffLists || []).forEach(f => { try { f(); } catch {} }); try { if (typeof KEY !== 'undefined' && KEY) render(); } catch {} };
 
-  // clé capable de chiffrer : une liaison faite avant la v3.1.0 demande le code service une fois
+  // clé capable de chiffrer : une liaison faite avant la v3.1.0 demande le code maître une fois
   async function ensureEnc(){
     if (!linked()) { toast('Relie d\'abord CIF à SERVICE 2.0 (menu › SERVICE 2.0)'); return false; }
     if (window.cifS2CanEnc()) return true;
-    const code = prompt('Code service (demandé une seule fois) pour chiffrer les fiches que tu partages :');
+    const code = prompt('Code maître (demandé une seule fois) pour chiffrer les fiches que tu partages :');
     if (!code) return false;
     try { await window.cifS2Upgrade(code); return true; }
     catch (e) { toast(/incorrect|essai/.test(e.message) ? e.message : 'Vérification impossible (réseau ?)'); return false; }
@@ -163,7 +163,7 @@ html.jour #comBox{background:rgba(0,0,0,.03)} html.jour #comBox .cb button{backg
     const f = e.target.files[0]; e.target.value = ''; if (!f || !KEY) return;
     let data;
     try { data = await window.cifS2Dec(JSON.parse(await f.text())); if (!data || data.kind !== 'cif-diffusion') throw 0; }
-    catch { return toast('Fiche illisible : pas une fiche diffusion, ou autre code service'); }
+    catch { return toast('Fiche illisible : pas une fiche diffusion, ou autre code maître'); }
     let np = 0, nv = 0, nph = 0;
     const L = LEARN.diff ||= [];
     for (const x of data.p || []) {

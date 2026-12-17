@@ -6,11 +6,11 @@ try {
    v2.1.16 : type de mission OPS / Ronde / Point fixe à choisir d'un toucher.
    Affiche la feuille de service du jour dans le carré « Service du jour » de l'écran du code.
    - Lecture seule : un simple téléchargement du planning publié (chiffré) sur GitHub ; rien de CIF n'est envoyé.
-   - Le code service n'est jamais gardé : seule une clé de déchiffrement non exportable est rangée sur ce téléphone.
+   - Le code maître n'est jamais gardé : seule une clé de déchiffrement non exportable est rangée sur ce téléphone.
    - Sans liaison réglée : rien ne s'affiche et rien n'est téléchargé. */
 (()=>{
   /* v3.1.6 : les données de SERVICE 2.0 sont dans un dépôt GitHub PRIVÉ. Il faut le jeton d'accès, remis par un gradé
-     en QR code (chiffré avec le code service) ; il est gardé ici chiffré avec la clé de la liaison. */
+     en QR code (chiffré avec le code maître) ; il est gardé ici chiffré avec la clé de la liaison. */
   const API = 'https://api.github.com/repos/Raz0rLegend/SERVICE2.0-data/contents/';
   const TKPRE = 'S2T1:';
   async function gh(path, tk){
@@ -23,11 +23,11 @@ try {
     try { return new TextDecoder().decode(await crypto.subtle.decrypt({name:'AES-GCM', iv:L.tk.iv}, L.key2, L.tk.ct)); } catch { return ''; }
   }
   async function tkSeal(tk, key2){ const iv = crypto.getRandomValues(new Uint8Array(12)); return {iv, ct: await crypto.subtle.encrypt({name:'AES-GCM', iv}, key2, new TextEncoder().encode(tk))}; }
-  async function tkFromQr(txt, key2){   // texte du QR → jeton (le QR ne s'ouvre qu'avec le bon code service)
+  async function tkFromQr(txt, key2){   // texte du QR → jeton (le QR ne s'ouvre qu'avec le bon code maître)
     if (!String(txt || '').startsWith(TKPRE)) throw new Error('Ce QR code n\'est pas l\'accès SERVICE 2.0');
     const all = b2u(txt.slice(TKPRE.length));
     try { return new TextDecoder().decode(await crypto.subtle.decrypt({name:'AES-GCM', iv:all.slice(0,12)}, key2, all.slice(12))); }
-    catch { throw new Error('code service incorrect'); }
+    catch { throw new Error('code maître incorrect'); }
   }
   /* v3.2.0 : CIF écrit directement dans la liste commune (dépôt privé) : ajout et retrait de personnes et de véhicules, photos
      réduites et chiffrées. Lecture du planning, modification de la seule liste de diffusion, réécriture avec contrôle de version
@@ -41,13 +41,22 @@ try {
   }
   async function decDoc(doc){
     if (!doc.enc) return doc;
-    const key = keyFor(doc.v === 2 ? 2 : 1); if (!key) throw new Error('code service à ressaisir (menu › SERVICE 2.0)');
+    const key = keyFor(doc.v === 2 ? 2 : 1); if (!key) throw new Error('code maître à ressaisir (menu › SERVICE 2.0)');
     return JSON.parse(new TextDecoder().decode(await crypto.subtle.decrypt({name:'AES-GCM', iv:b2u(doc.iv)}, key, b2u([].concat(doc.ct).join('')))));
   }
   async function encBytes(u8){ const iv = crypto.getRandomValues(new Uint8Array(12)); return {iv:u8b(iv), ct:u8b(new Uint8Array(await crypto.subtle.encrypt({name:'AES-GCM', iv}, LINK.key2, u8)))}; }
   const canWrite = () => !!(LINK?.key2 && LINK?.tk);
   window.cifComCanWrite = canWrite;
-  async function comEdit(fn){
+  /* v3.7.0 : ce que le téléphone garde des données communes : diffusions, campagnes qui le concernent et ses propres déclarations */
+  function sharedFrom(st){
+    const me = LINK.id, day = iso(new Date()), lim = addD(day, -10);
+    const c = (Array.isArray(st.campaigns) ? st.campaigns : []).filter(x => (!x.agents || !x.agents.length || x.agents.includes(me)) && x.to >= lim)
+      .map(x => ({id:x.id, title:x.title, from:x.from, to:x.to, places:x.places || [], infr:x.infr || [], closed:!!x.closed, by:x.by}));
+    const r = (Array.isArray(st.campReports) ? st.campReports : []).filter(x => x.by === me || (x.with || []).includes(me)).filter(x => c.some(y => y.id === x.camp))
+      .map(x => ({id:x.id, camp:x.camp, by:x.by, with:x.with || [], date:x.date, counts:x.counts || {}, status:x.status, note:x.note || ''}));
+    return {p: Array.isArray(st.diffP) ? st.diffP : [], v: Array.isArray(st.diffV) ? st.diffV : [], c, r, ts: Date.now()};
+  }
+  async function comEdit(fn, what){   // what : « Campagne » pour une déclaration de PV (v3.7.0), sinon diffusions
     if (!canWrite()) throw new Error('liaison SERVICE 2.0 à activer (menu › SERVICE 2.0)');
     const tk = await tkOpen(); if (!tk) throw new Error('jeton d\'accès illisible : rescanne le QR code d\'accès');
     for (let i = 0; i < 4; i++) {
@@ -57,11 +66,11 @@ try {
       const st = await decDoc(JSON.parse(txt));
       st.diffP = Array.isArray(st.diffP) ? st.diffP : []; st.diffV = Array.isArray(st.diffV) ? st.diffV : [];
       const msg = fn(st); if (!msg) return st;
-      if (Array.isArray(st.log)) { st.log.push({at:new Date().toISOString(), by:LINK.id, action:'Diffusion', detail:msg + ' (depuis CIF 2.0)'}); if (st.log.length > 2000) st.log.splice(0, st.log.length - 2000); }
+      if (Array.isArray(st.log)) { st.log.push({at:new Date().toISOString(), by:LINK.id, action:what || 'Diffusion', detail:msg + ' (depuis CIF 2.0)'}); if (st.log.length > 2000) st.log.splice(0, st.log.length - 2000); }
       const e = await encBytes(new TextEncoder().encode(JSON.stringify(st)));
       const doc = {enc:'AES-GCM', v:2, iv:e.iv, ct:e.ct};
-      const put = await ghReq('planning.json', tk, {method:'PUT', body:JSON.stringify({message:`Diffusions de recherche mises à jour — ${LINK.id} (CIF)`, content:u8b(new TextEncoder().encode(JSON.stringify(doc))), sha:j.sha, branch:'main'})});
-      if (put.ok) { LINK.shared = {p:st.diffP, v:st.diffV, ts:Date.now()}; await save(); return st; }
+      const put = await ghReq('planning.json', tk, {method:'PUT', body:JSON.stringify({message:`${what === 'Campagne' ? 'Campagne : déclaration de PV' : 'Diffusions de recherche mises à jour'} — ${LINK.id} (CIF)`, content:u8b(new TextEncoder().encode(JSON.stringify(doc))), sha:j.sha, branch:'main'})});
+      if (put.ok) { LINK.shared = sharedFrom(st); await save(); return st; }
       if (put.status !== 409 && put.status !== 422) throw new Error('enregistrement refusé (HTTP ' + put.status + ')');
     }
     throw new Error('liste modifiée en même temps ailleurs : réessaie');
@@ -76,7 +85,7 @@ try {
     try { const tk = await tkOpen(), r = await ghReq(`diff/${id}.json?ref=main`, tk); if (!r.ok) return;
       await ghReq(`diff/${id}.json`, tk, {method:'DELETE', body:JSON.stringify({message:`Diffusions : photo retirée — ${LINK.id} (CIF)`, sha:(await r.json()).sha, branch:'main'})}); } catch {}
   }
-  /* v3.3.5 : photos jointes à un dossier (stationnements abusifs) : octets JPEG chiffrés avec la clé du code service,
+  /* v3.3.5 : photos jointes à un dossier (stationnements abusifs) : octets JPEG chiffrés avec la clé du code maître,
      un fichier par photo dans le dépôt privé, supprimé quand le dossier est clôturé. Intitulés sans plaque ni nom. */
   const blobOk = p => /^abus\/[a-z0-9]{6,40}\.json$/.test(p || '');
   window.cifBlobPut = async (path, bytes, msg) => {
@@ -98,7 +107,7 @@ try {
   };
   const nk = s => String(s || '').normalize('NFD').replace(/[̀-ͯ]/g, '').toUpperCase().replace(/[^A-Z0-9]/g, '');
   const today = () => { const d = new Date(); return `${String(d.getDate()).padStart(2,'0')}/${String(d.getMonth()+1).padStart(2,'0')}/${d.getFullYear()}`; };
-  /* v3.3.0 : fichiers chiffrés à part dans le dépôt privé (ex. stationnements abusifs), même clé que le planning (code service).
+  /* v3.3.0 : fichiers chiffrés à part dans le dépôt privé (ex. stationnements abusifs), même clé que le planning (code maître).
      cifRepoRead(path) → contenu, ou null s'il n'existe pas ; cifRepoEdit(path, fn, msg) → lecture, fn(contenu) modifie, réécriture
      avec contrôle de version (si un collègue a écrit entre-temps : on relit et on recommence). */
   window.cifRepoRead = async path => {
@@ -277,10 +286,10 @@ try {
     sheetUrl = URL.createObjectURL(blob); sheetKey = key; return sheetUrl;
   }
 
-  /* ----- clé : dérivée du code service comme dans SERVICE 2.0 (PBKDF2, 150 000 itérations), non exportable ----- */
+  /* ----- clé : dérivée du code maître comme dans SERVICE 2.0 (PBKDF2, 150 000 itérations), non exportable ----- */
   /* v3.1.5 : SERVICE 2.0 (v2.1.9) chiffre maintenant avec une clé plus lente à attaquer (v2 : 600 000 itérations).
      CIF garde les deux clés : v1 pour les anciens fichiers (répertoire des infractions, anciennes photos), v2 pour le reste.
-     Une liaison faite avant demande une seule fois le code service pour fabriquer la clé v2. */
+     Une liaison faite avant demande une seule fois le code maître pour fabriquer la clé v2. */
   const KDF = {1:{salt:'SERVICE2.0|planning|v1', it:150000}, 2:{salt:'SERVICE2.0|planning|v2', it:600000}};
   const keyFor = v => v === 2 ? LINK?.key2 : LINK?.key;
   async function derive(code, v = 1){
@@ -296,9 +305,9 @@ try {
     const doc = await r.json();
     if (!doc.enc) return doc;
     const key = keys[doc.v === 2 ? 2 : 1];
-    if (!key) throw new Error('sécurité renforcée : ressaisis le code service (menu › SERVICE 2.0)');
+    if (!key) throw new Error('sécurité renforcée : ressaisis le code maître (menu › SERVICE 2.0)');
     try { const pt = await crypto.subtle.decrypt({name:'AES-GCM', iv:b2u(doc.iv)}, key, b2u([].concat(doc.ct).join(''))); return JSON.parse(new TextDecoder().decode(pt)); }
-    catch { throw new Error('code service incorrect'); }
+    catch { throw new Error('code maître incorrect'); }
   }
   const bothKeys = async code => ({1: await derive(code, 1), 2: await derive(code, 2)});
   /* v3.2.2 : la liste commune des diffusions et les noms des fonctionnaires ne sont gardés sur le téléphone que chiffrés avec la
@@ -329,8 +338,9 @@ try {
     try {
       const st = await fetchPlanning({1: LINK.key, 2: LINK.key2});
       /* v3.1.0 : diffusions de recherche communes (saisies dans SERVICE 2.0), gardées sur le téléphone pour les alertes hors réseau */
-      LINK.shared = { p: Array.isArray(st.diffP) ? st.diffP : [], v: Array.isArray(st.diffV) ? st.diffV : [], ts: Date.now() };
+      LINK.shared = sharedFrom(st);
       try { window.cifDiffChanged?.(); } catch {}
+      try { window.cifCampChanged?.(); } catch {}
       if (!(st.order?.A || []).concat(st.order?.B || []).includes(LINK.id)) throw new Error(`indicatif ${LINK.id} absent du planning`);
       const sd = sheetDate(), lines = sheetLines(st, sd);
       // semaines publiées où figure l'indicatif : pour dire précisément ce qui manque
@@ -339,6 +349,9 @@ try {
       /* v3.2.2 : noms des fonctionnaires gardés à part, chiffrés avec la clé des fiches (jamais sur l'écran du code) */
       const nm = {}; (lines || []).forEach(l => { const n = l.id && st.info?.[l.id]?.nom; if (n) nm[l.id] = n; });
       LINK.names = { map: nm, ts: Date.now() };
+      let mates = []; try { const W = monday(today), wk = st.weeks?.[W], d = Math.round((P(today) - P(W)) / 864e5), mine = wk?.cells?.[LINK.id]?.[d];
+        if (mine && !ABS[mine]) mates = Object.keys(wk.cells).filter(id => id !== LINK.id && wk.cells[id][d] === mine); } catch {}
+      LINK.mates = { date: today, ids: mates };
       LINK.last = { date: today, ts: Date.now(), today: dayText(st, LINK.id, today), tomorrow: dayText(st, LINK.id, addD(today, 1)), err: '', sheet: lines ? { date: sd, lines } : null, wks };
     } catch (e) { LINK.last = Object.assign({}, LINK.last, { err: e.message, ts: Date.now() }); }
     busy = false; await save(); paint(); paintSec();
@@ -389,14 +402,35 @@ try {
   /* ----- réglages : rubrique « SERVICE 2.0 » (une entrée du menu) ----- */
   window.cifS2Id = () => LINK?.key ? LINK.id : '';
   window.cifS2Key = v => keyFor(v === 2 ? 2 : 1) || null;
-  /* v3.1.0 : diffusions communes + chiffrement des fiches partagées d'appli à appli (clé du code service) */
+  /* v3.1.0 : diffusions communes + chiffrement des fiches partagées d'appli à appli (clé du code maître) */
   window.cifShared = () => LINK?.key && LINK.shared ? LINK.shared : { p: [], v: [], ts: 0 };
   window.cifS2Refresh = () => refresh(true);
+  /* v3.7.0 : campagnes (créées par les gradés dans SERVICE 2.0) ; l'agent déclare ses PV depuis CIF, un gradé valide dans SERVICE */
+  window.cifCamp = () => LINK?.key ? { me: LINK.id, c: LINK.shared?.c || [], r: LINK.shared?.r || [], mates: LINK.mates?.date === iso(new Date()) ? LINK.mates.ids : [] } : null;
+  window.cifCampDeclare = async rep => {
+    const r = Object.assign({id: comId(), by: LINK.id, at: new Date().toISOString(), status: 'wait', from: 'CIF'}, rep);
+    await comEdit(st => {
+      const c = (st.campaigns || []).find(x => x.id === r.camp);
+      if (!c) throw new Error('campagne introuvable (retirée entre-temps ?)');
+      if (c.closed) throw new Error('campagne clôturée');
+      if (c.agents && c.agents.length && !c.agents.includes(LINK.id)) throw new Error('cette campagne ne te concerne pas');
+      if (r.date < c.from || r.date > c.to) throw new Error('jour hors de la période de la campagne');
+      const n = Object.values(r.counts).reduce((a, x) => a + x, 0);
+      (st.campReports ||= []).push(r);
+      return `${c.title} : participation ${r.date} (${n} PV)`;
+    }, 'Campagne');
+    try { window.cifCampChanged?.(); } catch {}
+    return r;
+  };
+  window.cifCampCancel = async id => {
+    await comEdit(st => { const L = st.campReports || [], x = L.find(y => y.id === id && y.by === LINK.id && y.status === 'wait'); if (!x) throw new Error('déclaration déjà traitée par un gradé'); st.campReports = L.filter(y => y !== x); return `déclaration ${x.date} annulée`; }, 'Campagne');
+    try { window.cifCampChanged?.(); } catch {}
+  };
   window.cifS2CanEnc = () => !!(LINK?.key2 || (LINK?.key && LINK.key.usages && LINK.key.usages.includes('encrypt')));
-  /* v3.1.6 : (re)liaison complète. Code service → clés ; jeton d'accès : celui déjà gardé, sinon scan du QR montré par un gradé.
-     Le QR ne s'ouvre qu'avec le bon code service, puis le planning privé est lu pour tout vérifier. */
+  /* v3.1.6 : (re)liaison complète. Code maître → clés ; jeton d'accès : celui déjà gardé, sinon scan du QR montré par un gradé.
+     Le QR ne s'ouvre qu'avec le bon code maître, puis le planning privé est lu pour tout vérifier. */
   /* v3.2.3 : accès par scan du QR (téléphone), par image du QR (PC sans caméra : capture d'écran du QR), ou par saisie du jeton GitHub
-     (administrateur). Dans les trois cas le code service est vérifié sur le planning privé avant d'enregistrer. */
+     (administrateur). Dans les trois cas le code maître est vérifié sur le planning privé avant d'enregistrer. */
   async function activate(id, code, src = {}){
     const G = window.cifGuard, w = G ? await G.wait('svc') : 0;
     if (w) throw new Error(`Trop d'essais : réessaie dans ${G.fmt(w)}`);
@@ -445,16 +479,16 @@ try {
       el = document.getElementById('s2Sec');
     }
     const L = LINK?.last;
-    el.innerHTML = `<p class="hint">La feuille de service du jour, tirée du planning publié dans SERVICE 2.0, s'affiche dans le carré « Service du jour » de l'écran du code (toucher pour l'agrandir). À partir de 22 h, c'est celle du lendemain. Lecture seule ; aucune donnée de CIF n'est envoyée. Le code service n'est pas gardé, seulement une clé de lecture sur ce téléphone.</p>
+    el.innerHTML = `<p class="hint">La feuille de service du jour, tirée du planning publié dans SERVICE 2.0, s'affiche dans le carré « Service du jour » de l'écran du code (toucher pour l'agrandir). À partir de 22 h, c'est celle du lendemain. Lecture seule ; aucune donnée de CIF n'est envoyée. Le code maître n'est pas gardé, seulement une clé de lecture sur ce téléphone.</p>
       ${LINK?.key ? `<p class="hint">Relié : <b>${esc(LINK.id)}</b>${L ? ` · ${L.err ? '' + esc(L.err) : (L.today ? 'Auj. : ' + esc(L.today) : esc(missTxt(L)))}` : ''}</p>
-        ${LINK.key2 && LINK.tk ? '' : `<p class="hint" style="color:#ff9f43">Les données de SERVICE 2.0 sont maintenant dans un espace privé. Saisis le code service, puis scanne le <b>QR code d'accès</b> qu'un gradé affiche sur son téléphone (SERVICE 2.0 › Réglages › Accès aux données).</p>
-        <label class="f">Code service</label><input id="s2Re" type="password" inputmode="text" autocapitalize="off" autocorrect="off" spellcheck="false" autocomplete="off"><div class="row2"><button class="btn" id="s2ReOk">Scanner le QR code d'accès</button><span></span></div>
+        ${LINK.key2 && LINK.tk ? '' : `<p class="hint" style="color:#ff9f43">Les données de SERVICE 2.0 sont maintenant dans un espace privé. Saisis le code maître, puis scanne le <b>QR code d'accès</b> qu'un gradé affiche sur son téléphone (SERVICE 2.0 › Réglages › Accès aux données).</p>
+        <label class="f">Code maître</label><input id="s2Re" type="password" inputmode="text" autocapitalize="off" autocorrect="off" spellcheck="false" autocomplete="off"><div class="row2"><button class="btn" id="s2ReOk">Scanner le QR code d'accès</button><span></span></div>
         <div class="row2" style="margin-top:6px"><button class="btn sec" id="s2Img">Image du QR (PC)</button><button class="btn sec" id="s2TkBtn">Jeton (administrateur)</button></div>
         <div id="s2TkBox" hidden><label class="f">Jeton GitHub</label><input id="s2TkIn" type="password" autocomplete="off" placeholder="github_pat_…"><div class="row2"><button class="btn" id="s2TkOk">Valider le jeton</button><span></span></div></div>
         <input type="file" id="s2File" accept="image/*" hidden>`}
         <div class="row2"><button class="btn sec" id="s2Now">Relire maintenant</button><button class="btn sec" id="s2Off">Retirer la liaison</button></div>`
       : `<label class="f">Indicatif SERVICE 2.0</label><input id="s2Id" placeholder="ex. A29" autocapitalize="characters" autocomplete="off">
-        <label class="f">Code service</label><input id="s2Code" type="password" inputmode="text" autocapitalize="off" autocorrect="off" spellcheck="false" autocomplete="off">
+        <label class="f">Code maître</label><input id="s2Code" type="password" inputmode="text" autocapitalize="off" autocorrect="off" spellcheck="false" autocomplete="off">
         <p class="hint">Un gradé doit ensuite te montrer le QR code d'accès (SERVICE 2.0 › Réglages › Accès aux données).</p>
         <div class="row2"><button class="btn" id="s2Ok">Relier (scanner le QR)</button><span></span></div>
         <div class="row2" style="margin-top:6px"><button class="btn sec" id="s2Img">Image du QR (PC)</button><button class="btn sec" id="s2TkBtn">Jeton (administrateur)</button></div>
@@ -462,12 +496,12 @@ try {
         <input type="file" id="s2File" accept="image/*" hidden>`}`;
     el.querySelector('#s2Ok')?.addEventListener('click', async ()=>{
       const id = (el.querySelector('#s2Id').value || '').trim().toUpperCase().replace(/[\s-]+/g,'').replace(/^([A-Z]+)0+(\d)/,'$1$2'), code = el.querySelector('#s2Code').value;
-      if (!id || !code) return toast('Indicatif et code service nécessaires');
+      if (!id || !code) return toast('Indicatif et code maître nécessaires');
       try { await activate(id, code); await refresh(true); paintSec(); toast('Liaison SERVICE 2.0 active'); }
       catch (e) { toast(/essai|incorrect|absent|annulé/.test(e.message) ? e.message : 'Liaison impossible : ' + e.message); }
     });
     el.querySelector('#s2ReOk')?.addEventListener('click', async ()=>{
-      const code = el.querySelector('#s2Re').value; if (!code) return toast('Code service nécessaire');
+      const code = el.querySelector('#s2Re').value; if (!code) return toast('Code maître nécessaire');
       try { await window.cifS2Upgrade(code); await refresh(true); paintSec(); toast('Accès SERVICE 2.0 activé'); } catch (e) { toast(e.message); }
     });
     /* PC : image du QR, ou jeton saisi par l'administrateur */
@@ -475,7 +509,7 @@ try {
       const nw = !!el.querySelector('#s2Id');
       const id = nw ? (el.querySelector('#s2Id').value || '').trim().toUpperCase().replace(/[\s-]+/g,'').replace(/^([A-Z]+)0+(\d)/,'$1$2') : LINK?.id;
       const code = (el.querySelector(nw ? '#s2Code' : '#s2Re')?.value) || '';
-      if (!id || !code) return toast(nw ? 'Indicatif et code service nécessaires' : 'Code service nécessaire');
+      if (!id || !code) return toast(nw ? 'Indicatif et code maître nécessaires' : 'Code maître nécessaire');
       toast('Vérification…');
       try { await activate(id, code, src); await refresh(true); paintSec(); toast(nw ? 'Liaison SERVICE 2.0 active' : 'Accès SERVICE 2.0 activé'); }
       catch (e) { toast(/essai|incorrect|absent|annulé|lisible/.test(e.message) ? e.message : 'Liaison impossible : ' + e.message); }

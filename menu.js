@@ -29,6 +29,7 @@ try {
   const P = {
     scan:'<rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><path d="M14 14h3v3M21 14v.5M14 21h3M21 17v4"/>',
     adr:'<path d="M12 3 2 20h20L12 3z"/><path d="M12 10v4M12 17v.5"/>',
+    flag:'<path d="M5 21V4"/><path d="M5 4h11l-2 4 2 4H5"/>',
     park:'<rect x="3" y="3" width="18" height="18" rx="4"/><path d="M9.5 17V7h3.5a3 3 0 0 1 0 6H9.5"/>',
     search:'<circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/>',
     mail:'<rect x="3" y="5" width="18" height="14" rx="2"/><path d="m4 7 8 6 8-6"/>',
@@ -92,7 +93,7 @@ html.jour .btn.sec{color:#141414}
   /* Entrées du menu. page : rubrique des réglages (titre h3) ou liste d'éléments ; act : bouton existant à toucher. */
   const SECTIONS = [
     ['Outils', [
-      {act:'#t_scan', icon:'scan'}, {act:'#t_adr', icon:'adr'}, {act:'#t_diff', icon:'search', label:'Diffusions de recherche'}, {act:'#t_s2sheet', icon:'cal', label:'Feuille du jour'}, {act:'#t_abus', icon:'park', label:'Stationnements abusifs', tag:()=>window.cifAbusDue?.() || ''}, {act:'#t_infr', icon:'book', label:'Rechercher une infraction'}
+      {act:'#t_scan', icon:'scan'}, {act:'#t_adr', icon:'adr'}, {act:'#t_diff', icon:'search', label:'Diffusions de recherche'}, {act:'#t_camp', icon:'flag', label:'Campagnes', tag:()=>window.cifCampTag?.() || '', show:()=>!!window.cifCamp?.()}, {act:'#t_s2sheet', icon:'cal', label:'Feuille du jour'}, {act:'#t_abus', icon:'park', label:'Stationnements abusifs', tag:()=>window.cifAbusDue?.() || ''}, {act:'#t_infr', icon:'book', label:'Rechercher une infraction'}
     ]],
     ['Transfert vers le PC', [
       {act:'#exportOutlook', icon:'mail', label:'Fiches en cours par Outlook'},
@@ -135,6 +136,7 @@ html.jour .btn.sec{color:#141414}
     const el = it.act && $(it.act);
     if (it.act && !el) return '';
     if (it.page && !h3s().includes(it.page)) return '';
+    if (it.show && !it.show()) return '';   // v3.7.0 : entrée affichée sous condition (ex. Campagnes : liaison SERVICE 2.0 faite)
     const label = it.label || (el ? el.textContent.trim() : it.page);
     let tag = ''; try { tag = it.tag ? it.tag() : ''; } catch (e) {}
     return `<button class="mitem ${it.cls || ''}" data-mi="${i}">${ico(it.icon)}<span>${esc2(label)}</span>${tag ? `<span class="tagv">${esc2(tag)}</span>` : ''}</button>`;
