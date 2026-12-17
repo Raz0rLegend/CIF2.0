@@ -271,16 +271,18 @@ document.addEventListener('visibilitychange', ()=>{
 });
 
 /* ---------- Contrôles groupés (même créneau, réglable) ---------- */
-let GROUPS = new Map(); // id -> {n, ids}
+let GROUPS = new Map(), CHRONO = new Map(); // id -> {n, ids} ; id -> voisins chronologiques
 function computeGroups(){
   GROUPS = new Map();
-  const win = +SETTINGS.groupMin; if (!win) return;
+  const win = +SETTINGS.groupMin;
   const list = FICHES.filter(f=>f.dateHeure && !isNaN(new Date(f.dateHeure))).sort((a,b)=>a.dateHeure.localeCompare(b.dateHeure));
+  /* v3.6.1 : voisins dans le temps (tous onglets) : sert au maillon « relier » discret entre deux contrôles qui se suivent */
+  CHRONO = new Map(); list.forEach((f, i) => CHRONO.set(f.id, {prev: list[i-1] || null, next: list[i+1] || null}));
   let cur = [], start = 0;
   const flush = () => { if (cur.length > 1) { const g = {n:cur.length, ids:cur.map(f=>f.id)}; cur.forEach(f=>GROUPS.set(f.id, g)); } };
   for (const f of list) {
     const t = new Date(f.dateHeure).getTime();
-    if (cur.length && !f.gCut && t - start <= win*6e4) cur.push(f);          // v3.3.4 : gCut = délié à la main du contrôle précédent
+    if (cur.length && !f.gCut && ((win && t - start <= win*6e4) || f.gLink)) { cur.push(f); if (f.gLink) start = t; }   // v3.3.4 : gCut = délié à la main ; v3.6.1 : gLink = relié à la main
     else { flush(); cur = [f]; start = t; }
   }
   flush();
@@ -299,6 +301,7 @@ const ICON_LINK = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" st
 const ICON_UNLINK = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M15.7 14l3-3a4 4 0 0 0-5.7-5.7l-1 1"/><path d="M8.3 10l-3 3a4 4 0 0 0 5.7 5.7l1-1"/><path d="M8 3v2M3 8h2M16 21v-2M21 16h-2"/></svg>';
 /* v3.3.4 : deux contrôles distincts mais rapprochés dans le temps peuvent être déliés (appui long sur le maillon), et reliés à nouveau */
 /* v3.3.6 : l'icône barrée ne reste que 5 minutes après le déliage (le temps de se raviser), puis disparaît ; les contrôles restent déliés */
+const close3h = (p, f) => CHRONO.get(p.id)?.prev === f && (p.dateHeure||'').slice(0, 10) === (f.dateHeure||'').slice(0, 10) && new Date(p.dateHeure) - new Date(f.dateHeure) <= 3*3600e3;
 const CUT_SHOW = 5 * 60e3, cutRecent = f => typeof f.gCut === 'number' && Date.now() - f.gCut < CUT_SHOW;
 const gNear = (a, b) => { const w = +SETTINGS.groupMin; return !!w && Math.abs(new Date(a.dateHeure) - new Date(b.dateHeure)) <= w*6e4; };
 (()=>{
@@ -306,10 +309,13 @@ const gNear = (a, b) => { const w = +SETTINGS.groupMin; return !!w && Math.abs(n
   const stop = () => { clearTimeout(tm); tm = null; document.querySelector('.glink.press')?.classList.remove('press'); };
   async function toggle(el){
     stop(); const f = FICHES.find(x=>x.id === el.dataset.up); if (!f) return;
-    if (el.classList.contains('cut')) delete f.gCut; else { f.gCut = Date.now(); setTimeout(()=>render(), CUT_SHOW + 1000); }   /* v3.3.6 : heure du déliage */
+    const add = el.classList.contains('add');
+    if (add) { f.gLink = true; delete f.gCut; }   /* v3.6.1 : relier à la main deux contrôles qui se suivent, même espacés */
+    else if (el.classList.contains('cut')) { delete f.gCut; const p = CHRONO.get(f.id)?.prev; if (p && !gNear(p, f)) f.gLink = true; }
+    else { f.gCut = Date.now(); delete f.gLink; setTimeout(()=>render(), CUT_SHOW + 1000); }   /* v3.3.6 : heure du déliage */
     try { navigator.vibrate?.(30); } catch {}
     await saveFiche(f); render();
-    toast(f.gCut ? 'Contrôles déliés : ce sont deux contrôles distincts' : 'Contrôles reliés à nouveau');
+    toast(f.gCut ? 'Contrôles déliés : ce sont deux contrôles distincts' : add ? 'Contrôles reliés : ils sont groupés ensemble' : 'Contrôles reliés à nouveau');
   }
   const list = $('#list');
   list.addEventListener('touchstart', e=>{ const el = e.target.closest('.glink'); if (!el || SEL || e.touches.length !== 1) return;
@@ -317,7 +323,7 @@ const gNear = (a, b) => { const w = +SETTINGS.groupMin; return !!w && Math.abs(n
   list.addEventListener('touchmove', e=>{ if (tm && Math.hypot(e.touches[0].clientX - sx, e.touches[0].clientY - sy) > 10) stop(); }, {passive:true});
   ['touchend','touchcancel'].forEach(ev=>list.addEventListener(ev, stop));
   list.addEventListener('contextmenu', e=>{ const el = e.target.closest('.glink'); if (!el) return; e.preventDefault(); if (!('ontouchstart' in window)) toggle(el); });   // PC : clic droit
-  list.addEventListener('click', e=>{ const el = e.target.closest('.glink'); if (el && !SEL) toast(el.classList.contains('cut') ? 'Appui long sur le maillon pour relier ces contrôles' : 'Appui long sur le maillon pour délier ces contrôles'); });
+  list.addEventListener('click', e=>{ const el = e.target.closest('.glink'); if (el && !SEL) toast(el.classList.contains('cut') || el.classList.contains('add') ? 'Appui long sur le maillon pour relier ces deux contrôles' : 'Appui long sur le maillon pour délier ces contrôles'); });
 })();
 
 /* ---------- Liste ---------- */
@@ -353,7 +359,9 @@ function render(){
     const purgeInfo = f.status==='archived' ? `Archivée le ${fmtD(f.archivedAt)}${+SETTINGS.purgeDays ? ` · suppression le ${fmtD(f.archivedAt + SETTINGS.purgeDays*DAY)}` : ''}` : '';
     const g = GROUPS.get(f.id), prev = items[i-1];
     const link = g && prev && GROUPS.get(prev.id) === g ? `<div class="glink" data-up="${prev.id}" title="Contrôlés ensemble — appui long pour délier">${ICON_LINK}</div>`
-      : prev && cutRecent(prev) && gNear(prev, f) ? `<div class="glink cut" data-up="${prev.id}" title="Délié — appui long pour relier">${ICON_UNLINK}</div>` : '';
+      : prev && cutRecent(prev) && (gNear(prev, f) || close3h(prev, f)) ? `<div class="glink cut" data-up="${prev.id}" title="Délié — appui long pour relier">${ICON_UNLINK}</div>`
+      /* v3.6.1 : maillon pâle entre deux contrôles qui se suivent le même jour, à moins de 3 h : appui long pour les relier */
+      : prev && TAB !== 'archived' && !SEL && close3h(prev, f) ? `<div class="glink add" data-up="${prev.id}" title="Appui long pour relier ces deux contrôles">${ICON_LINK}</div>` : '';
     return `${link}<article class="card${SEL&&SEL.has(f.id)?' sel':''}${effRes(f)==='Non contrôlé'?' nc':''}${f.accident?' t-acc':f.at?' t-at':f.ceea?' t-ceea':f.ipm?' t-ipm':f.vif?' t-vif':''}" data-id="${f.id}">
       ${SEL ? `<div class="chk">${SEL.has(f.id)?ICON.check:''}</div>` : ''}
       ${n ? `<img class="thumb" data-ph="${f.photos[0]}" alt="">` : ''}
@@ -1757,6 +1765,8 @@ document.head.insertAdjacentHTML('beforeend', `<style>
 .glink svg{-webkit-touch-callout:none;-webkit-user-select:none;user-select:none;transition:transform .15s}
 .glink.press svg{transform:scale(1.35);background:#1f4fbf;border-color:#fff}
 .glink.cut svg{opacity:.55;border-style:dashed}
+.glink.add svg{width:24px;height:24px;padding:4px;margin-top:-12px;opacity:.28;background:transparent;border:1.5px dashed currentColor;color:var(--muted,#999);box-shadow:none}
+.glink.add.press svg{opacity:1;background:#1f4fbf;border:2px solid #fff;color:#fff}
 .card.nc{opacity:.5;padding-top:7px;padding-bottom:3px}
 .card.nc .name{font-size:15px}
 .card.nc .sub{font-size:13px;margin-top:2px}
