@@ -125,19 +125,44 @@ try {
   window.cifS2Me = () => LINK?.id || '';
 
   /* personne : { nom, prenom, dn, motif } ; photo : JPEG 240 × 300 en base64, ou rien. Renvoie { id, ph, added } */
-  window.cifComAddP = async (x, photoB64) => {
-    const ph = photoB64 ? await comPhotoPut(photoB64) : '';
+  /* v3.6.0 : plusieurs photos (ph = la 1re, phs = les suivantes) ; personne inconnue (sans nom) : un intitulé (motif) suffit,
+     jamais fusionnée avec une autre. Renvoie { id, ph, ids : identifiants des photos gardées (dans l'ordre envoyé), added, dup } */
+  const lbl = x => [x.nom, x.prenom].filter(Boolean).join(' ') || 'personne inconnue';
+  window.cifComAddP = async (x, photos) => {
+    const B = (Array.isArray(photos) ? photos : [photos]).filter(Boolean), ids = [];
+    try { for (const b of B) ids.push(await comPhotoPut(b)); } catch (e) { ids.forEach(comPhotoDel); throw e; }
     let out = null;
     try {
       await comEdit(st => {
-        const d = st.diffP.find(y => nk(y.nom) === nk(x.nom) && nk(y.prenom) === nk(x.prenom));
-        if (d) { if (ph && !d.ph) { d.ph = ph; d.mod = LINK.id; d.modAt = new Date().toISOString(); out = {id:d.id, ph, added:false}; return `photo ajoutée à ${d.nom} ${d.prenom}`; } out = {id:d.id, ph:'', added:false, dup:true}; return ''; }
-        const id = comId(); st.diffP.push({id, nom:x.nom, prenom:x.prenom, dn:x.dn || '', le:x.le || today(), motif:x.motif || '', ph, by:LINK.id, at:new Date().toISOString(), from:'CIF'});
-        out = {id, ph, added:true}; return `${x.nom} ${x.prenom} ajouté(e)`;
+        const d = x.nom && x.prenom ? st.diffP.find(y => y.nom && nk(y.nom) === nk(x.nom) && nk(y.prenom) === nk(x.prenom)) : null;
+        if (d) {
+          if (!ids.length) { out = {id:d.id, ph:'', ids:[], added:false, dup:true}; return ''; }
+          const all = [d.ph, ...(d.phs || []), ...ids].filter(Boolean); d.ph = all[0]; d.phs = all.slice(1); if (x.motif && !d.motif) d.motif = x.motif;
+          d.mod = LINK.id; d.modAt = new Date().toISOString(); out = {id:d.id, ph:ids[0], ids, added:false}; return `photo ajoutée à ${lbl(d)}`;
+        }
+        const id = comId(); st.diffP.push({id, nom:x.nom || '', prenom:x.prenom || '', dn:x.dn || '', le:x.le || today(), motif:x.motif || '', ph:ids[0] || '', phs:ids.slice(1), by:LINK.id, at:new Date().toISOString(), from:'CIF'});
+        out = {id, ph:ids[0] || '', ids, added:true}; return `${lbl(x)} ajouté(e)`;
       });
-    } catch (e) { if (ph) comPhotoDel(ph); throw e; }
-    if (ph && out && !out.ph) comPhotoDel(ph);
+    } catch (e) { ids.forEach(comPhotoDel); throw e; }
+    if (out && !out.ids.length) ids.forEach(comPhotoDel);
     return out;
+  };
+  /* v3.6.0 : modifier une fiche de la liste commune : identité, intitulé, photos ajoutées (base64) ou retirées (identifiants communs) */
+  window.cifComUpdP = async (id, x, addB64, delIds) => {
+    const ids = [];
+    try { for (const b of addB64 || []) ids.push(await comPhotoPut(b)); } catch (e) { ids.forEach(comPhotoDel); throw e; }
+    let gone = [];
+    try {
+      await comEdit(st => {
+        const d = st.diffP.find(y => y.id === id); if (!d) throw new Error('fiche retirée entre-temps');
+        const del = new Set(delIds || []), all = [d.ph, ...(d.phs || [])].filter(Boolean);
+        gone = all.filter(p => del.has(p)); const keep = all.filter(p => !del.has(p)).concat(ids);
+        Object.assign(d, {nom:x.nom || '', prenom:x.prenom || '', dn:x.dn || '', motif:x.motif || '', ph:keep[0] || '', phs:keep.slice(1), mod:LINK.id, modAt:new Date().toISOString()});
+        return `${lbl(d)} modifié(e)`;
+      });
+    } catch (e) { ids.forEach(comPhotoDel); throw e; }
+    gone.forEach(comPhotoDel);
+    return {ids};
   };
   window.cifComAddV = async x => {
     let out = null;
@@ -150,13 +175,13 @@ try {
   };
   /* retrait pour tout le monde (personne 'p' ou véhicule 'v', identifiant de la liste commune) */
   window.cifComDel = async (kind, id) => {
-    let ph = '';
+    let ph = [];
     await comEdit(st => {
       const L = kind === 'v' ? st.diffV : st.diffP, d = L.find(y => y.id === id); if (!d) return '';
-      ph = d.ph || ''; if (kind === 'v') st.diffV = L.filter(y => y !== d); else st.diffP = L.filter(y => y !== d);
-      return `${kind === 'v' ? d.plaque : d.nom + ' ' + d.prenom} retiré${kind === 'v' ? '' : '(e)'}`;
+      ph = [d.ph, ...(d.phs || [])].filter(Boolean); if (kind === 'v') st.diffV = L.filter(y => y !== d); else st.diffP = L.filter(y => y !== d);
+      return `${kind === 'v' ? d.plaque : lbl(d)} retiré${kind === 'v' ? '' : '(e)'}`;
     });
-    if (ph) comPhotoDel(ph);
+    ph.forEach(comPhotoDel);
   };
   window.cifS2Get = async path => { const tk = await tkOpen(); if (!tk) return null; const r = await gh(path, tk); return r.ok ? r.text() : null; };
   const META = 's2link';   // { id, key: CryptoKey, last: { at, today, tomorrow, date } }

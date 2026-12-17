@@ -56,7 +56,7 @@ html.jour #comBox{background:rgba(0,0,0,.03)} html.jour #comBox .cb button{backg
     if (phBusy || typeof KEY === 'undefined' || !KEY || !window.cifS2Photo) return;
     phBusy = true;
     try {
-      const S = window.cifShared(), want = new Set(S.p.map(x => x.ph).filter(Boolean)), map = LEARN.comPh ||= {}; let ch = false;
+      const S = window.cifShared(), want = new Set(S.p.flatMap(x => [x.ph, ...(x.phs || [])]).filter(Boolean)), map = LEARN.comPh ||= {}; let ch = false;
       for (const id of Object.keys(map)) if (!want.has(id) && S.ts) { await removePhoto(map[id]).catch(()=>{}); delete map[id]; ch = true; }
       for (const id of want) {
         if (map[id]) continue;
@@ -100,8 +100,9 @@ html.jour #comBox{background:rgba(0,0,0,.03)} html.jour #comBox .cb button{backg
     if (!await ensureEnc()) return;
     const p = [];
     for (const d of list) {
-      const x = {nom:d.nom||'', prenom:d.prenom||'', dn:d.dn||''};
-      if (d.photo) { try { const b = await photoBuf(d.photo); if (b) x.photo = u8b64(new Uint8Array(b)); } catch {} }
+      const x = {nom:d.nom||'', prenom:d.prenom||'', dn:d.dn||'', motif:d.motif||''}, P = d.photos && d.photos.length ? d.photos : d.photo ? [d.photo] : [];
+      x.photos = []; for (const id of P) { try { const b = await photoBuf(id); if (b) x.photos.push(u8b64(new Uint8Array(b))); } catch {} }
+      if (x.photos.length) x.photo = x.photos[0]; else delete x.photos;   // « photo » : lisible par les CIF plus anciens
       p.push(x);
     }
     const doc = await window.cifS2Enc({kind:'cif-diffusion', v:1, at:Date.now(), by:window.cifS2Id(), p, v:[]});
@@ -109,13 +110,24 @@ html.jour #comBox{background:rgba(0,0,0,.03)} html.jour #comBox .cb button{backg
   };
 
   /* v3.2.0 : une personne vers la liste commune, photo réduite (240 × 300) ; la photo locale sert de copie de la photo commune */
-  async function comSaveP(d, localPh, own){   // own : la photo locale n'appartient à aucune fiche locale → elle devient la copie de la photo commune
-    let b64 = null; if (localPh) { try { const b = await photoBuf(localPh); if (b) b64 = await shrink(b); } catch {} }
-    const r = await window.cifComAddP({nom:d.nom, prenom:d.prenom, dn:d.dn || '', motif:d.motif || ''}, b64);
-    if (r && r.ph && localPh && own) { (LEARN.comPh ||= {})[r.ph] = localPh; await saveLearn().catch(()=>{}); }
+  /* v3.6.0 : plusieurs photos ; r.kept : photos locales devenues la copie d'une photo commune (own) */
+  async function b64s(locals){ const L = [], B = []; for (const id of locals) { try { const b = await photoBuf(id); const x = b && await shrink(b); if (x) { L.push(id); B.push(x); } } catch {} } return {L, B}; }
+  async function comSaveP(d, localPh, own){   // own : les photos locales n'appartiennent à aucune fiche locale → elles deviennent la copie des photos communes
+    const {L, B} = await b64s((Array.isArray(localPh) ? localPh : [localPh]).filter(Boolean));
+    const r = await window.cifComAddP({nom:d.nom || '', prenom:d.prenom || '', dn:d.dn || '', motif:d.motif || ''}, B);
+    if (r) r.kept = [];
+    if (r && r.ids && own) { const map = LEARN.comPh ||= {}; r.ids.forEach((ph, i) => { if (L[i]) { map[ph] = L[i]; r.kept.push(L[i]); } }); await saveLearn().catch(()=>{}); }
     return r;
   }
   window.cifComSaveP = comSaveP;
+  window.cifComSavePUpd = async (id, x, addLocal, delPh) => {
+    const {L, B} = await b64s(addLocal || []);
+    const r = await window.cifComUpdP(id, x, B, delPh);
+    const map = LEARN.comPh ||= {}; r.ids.forEach((ph, i) => { if (L[i]) map[ph] = L[i]; });
+    for (const id2 of addLocal || []) if (!L.includes(id2)) await removePhoto(id2).catch(()=>{});
+    await saveLearn().catch(()=>{});
+    return r;
+  };
   box.addEventListener('click', async e => {
     const a = e.target.closest('[data-cm]')?.dataset.cm; if (!a) return;
     if (a === 'open') { window.open(SVC_URL, '_blank'); return; }
@@ -131,7 +143,7 @@ html.jour #comBox{background:rgba(0,0,0,.03)} html.jour #comBox .cb button{backg
       if (window.cifComCanWrite?.()) {
         if (!await ask(`Envoyer ${P0.length} personne${P0.length > 1 ? 's' : ''}${nph ? ` (dont ${nph} avec photo réduite)` : ''} et ${v.length} véhicule${v.length > 1 ? 's' : ''} dans la liste commune ?`, 'Envoyer', false)) return;
         let n = 0, err = 0;
-        for (const d of P0) { try { toast(`Envoi… ${++n}/${P0.length + v.length}`); await comSaveP(d, d.photo); } catch { err++; } }
+        for (const d of P0) { try { toast(`Envoi… ${++n}/${P0.length + v.length}`); await comSaveP(d, d.photos && d.photos.length ? d.photos : d.photo); } catch { err++; } }
         for (const x of v) { try { toast(`Envoi… ${++n}/${P0.length + v.length}`); await window.cifComAddV(x); } catch { err++; } }
         window.cifDiffChanged?.(); toast(err ? `${err} envoi${err > 1 ? 's' : ''} en échec (réseau ?) : réessaie` : 'Liste commune mise à jour'); return;
       }
@@ -154,10 +166,13 @@ html.jour #comBox{background:rgba(0,0,0,.03)} html.jour #comBox .cb button{backg
     let np = 0, nv = 0, nph = 0;
     const L = LEARN.diff ||= [];
     for (const x of data.p || []) {
-      if (!x.nom) continue;
-      let d = L.find(l => sameP(l, x));
-      if (!d) { d = {id:uid(), nom:String(x.nom).toUpperCase(), prenom:x.prenom||'', dn:x.dn||'', photo:null, at:Date.now()}; L.push(d); np++; }
-      if (x.photo && !d.photo) { try { d.photo = await savePhoto(new Blob([b64u8(x.photo)], {type:'image/jpeg'})); nph++; } catch {} }
+      if (!x.nom && !x.prenom && !x.motif) continue;
+      let d = x.nom ? L.find(l => sameP(l, x)) : L.find(l => !l.nom && !l.prenom && l.motif === x.motif);
+      if (!d) { d = {id:uid(), nom:String(x.nom||'').toUpperCase(), prenom:x.prenom||'', dn:x.dn||'', motif:x.motif||'', photo:null, photos:[], at:Date.now()}; L.push(d); np++; }
+      if (!d.motif && x.motif) d.motif = x.motif;
+      /* v3.6.0 : toutes les photos de la fiche reçue (si ma fiche n'en a pas encore) */
+      const got = x.photos || (x.photo ? [x.photo] : []);
+      if (got.length && !(d.photos && d.photos.length) && !d.photo) { d.photos = []; for (const b of got.slice(0, 4)) { try { d.photos.push(await savePhoto(new Blob([b64u8(b)], {type:'image/jpeg'}))); nph++; } catch {} } d.photo = d.photos[0] || null; }
     }
     const V = LEARN.diffVeh ||= [];
     for (const x of data.v || []) {
