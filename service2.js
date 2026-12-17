@@ -352,6 +352,7 @@ try {
       let mates = []; try { const W = monday(today), wk = st.weeks?.[W], d = Math.round((P(today) - P(W)) / 864e5), mine = wk?.cells?.[LINK.id]?.[d];
         if (mine && !ABS[mine]) mates = Object.keys(wk.cells).filter(id => id !== LINK.id && wk.cells[id][d] === mine); } catch {}
       LINK.mates = { date: today, ids: mates };
+      LINK.agents = { A: (st.order?.A || []).slice(), B: (st.order?.B || []).slice() };   // v3.7.1 : indicatifs seuls, pour « Ajouter un collègue »
       LINK.last = { date: today, ts: Date.now(), today: dayText(st, LINK.id, today), tomorrow: dayText(st, LINK.id, addD(today, 1)), err: '', sheet: lines ? { date: sd, lines } : null, wks };
     } catch (e) { LINK.last = Object.assign({}, LINK.last, { err: e.message, ts: Date.now() }); }
     busy = false; await save(); paint(); paintSec();
@@ -406,7 +407,7 @@ try {
   window.cifShared = () => LINK?.key && LINK.shared ? LINK.shared : { p: [], v: [], ts: 0 };
   window.cifS2Refresh = () => refresh(true);
   /* v3.7.0 : campagnes (créées par les gradés dans SERVICE 2.0) ; l'agent déclare ses PV depuis CIF, un gradé valide dans SERVICE */
-  window.cifCamp = () => LINK?.key ? { me: LINK.id, c: LINK.shared?.c || [], r: LINK.shared?.r || [], mates: LINK.mates?.date === iso(new Date()) ? LINK.mates.ids : [] } : null;
+  window.cifCamp = () => LINK?.key ? { me: LINK.id, c: LINK.shared?.c || [], r: LINK.shared?.r || [], mates: LINK.mates?.date === iso(new Date()) ? LINK.mates.ids : [], agents: LINK.agents || {A: [], B: []} } : null;
   window.cifCampDeclare = async rep => {
     const r = Object.assign({id: comId(), by: LINK.id, at: new Date().toISOString(), status: 'wait', from: 'CIF'}, rep);
     await comEdit(st => {
