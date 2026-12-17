@@ -128,7 +128,7 @@ try {
   /* v3.6.0 : plusieurs photos (ph = la 1re, phs = les suivantes) ; personne inconnue (sans nom) : un intitulé (motif) suffit,
      jamais fusionnée avec une autre. Renvoie { id, ph, ids : identifiants des photos gardées (dans l'ordre envoyé), added, dup } */
   const lbl = x => [x.nom, x.prenom].filter(Boolean).join(' ') || 'personne inconnue';
-  window.cifComAddP = async (x, photos) => {
+  window.cifComAddP = async (x, photos, iaFlags) => {   /* v3.6.3 : iaFlags[i] : photo i retravaillée par IA → liste ia */
     const B = (Array.isArray(photos) ? photos : [photos]).filter(Boolean), ids = [];
     try { for (const b of B) ids.push(await comPhotoPut(b)); } catch (e) { ids.forEach(comPhotoDel); throw e; }
     let out = null;
@@ -138,9 +138,10 @@ try {
         if (d) {
           if (!ids.length) { out = {id:d.id, ph:'', ids:[], added:false, dup:true}; return ''; }
           const all = [d.ph, ...(d.phs || []), ...ids].filter(Boolean); d.ph = all[0]; d.phs = all.slice(1); if (x.motif && !d.motif) d.motif = x.motif;
+          const nia = ids.filter((p, i) => iaFlags && iaFlags[i]); if (nia.length) d.ia = [...(d.ia || []), ...nia];
           d.mod = LINK.id; d.modAt = new Date().toISOString(); out = {id:d.id, ph:ids[0], ids, added:false}; return `photo ajoutée à ${lbl(d)}`;
         }
-        const id = comId(); st.diffP.push({id, nom:x.nom || '', prenom:x.prenom || '', dn:x.dn || '', le:x.le || today(), motif:x.motif || '', ph:ids[0] || '', phs:ids.slice(1), by:LINK.id, at:new Date().toISOString(), from:'CIF'});
+        const id = comId(), ia = ids.filter((p, i) => iaFlags && iaFlags[i]); st.diffP.push({id, nom:x.nom || '', prenom:x.prenom || '', dn:x.dn || '', le:x.le || today(), motif:x.motif || '', ph:ids[0] || '', phs:ids.slice(1), ...(ia.length ? {ia} : {}), by:LINK.id, at:new Date().toISOString(), from:'CIF'});
         out = {id, ph:ids[0] || '', ids, added:true}; return `${lbl(x)} ajouté(e)`;
       });
     } catch (e) { ids.forEach(comPhotoDel); throw e; }
@@ -148,7 +149,7 @@ try {
     return out;
   };
   /* v3.6.0 : modifier une fiche de la liste commune : identité, intitulé, photos ajoutées (base64) ou retirées (identifiants communs) */
-  window.cifComUpdP = async (id, x, addB64, delIds) => {
+  window.cifComUpdP = async (id, x, addB64, delIds, iaKeep, iaAdd) => {   /* v3.6.3 : iaKeep : photos déjà en ligne marquées IA ; iaAdd[i] : photo ajoutée i marquée IA */
     const ids = [];
     try { for (const b of addB64 || []) ids.push(await comPhotoPut(b)); } catch (e) { ids.forEach(comPhotoDel); throw e; }
     let gone = [];
@@ -157,7 +158,8 @@ try {
         const d = st.diffP.find(y => y.id === id); if (!d) throw new Error('fiche retirée entre-temps');
         const del = new Set(delIds || []), all = [d.ph, ...(d.phs || [])].filter(Boolean);
         gone = all.filter(p => del.has(p)); const keep = all.filter(p => !del.has(p)).concat(ids);
-        Object.assign(d, {nom:x.nom || '', prenom:x.prenom || '', dn:x.dn || '', motif:x.motif || '', ph:keep[0] || '', phs:keep.slice(1), mod:LINK.id, modAt:new Date().toISOString()});
+        const ia = keep.filter(p => (iaKeep || []).includes(p) || ids.some((q, i) => q === p && iaAdd && iaAdd[i]));
+        Object.assign(d, {nom:x.nom || '', prenom:x.prenom || '', dn:x.dn || '', motif:x.motif || '', ph:keep[0] || '', phs:keep.slice(1), ia, mod:LINK.id, modAt:new Date().toISOString()});
         return `${lbl(d)} modifié(e)`;
       });
     } catch (e) { ids.forEach(comPhotoDel); throw e; }
