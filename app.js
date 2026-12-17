@@ -941,6 +941,8 @@ async function applyUpdate(){
     for (const f of ['./index.html','./app.js','./data.js','./style.css','./sw.js','./version.js', ...((window.CIF && CIF.modules) || []).map(m=>'./' + m)]) await fetch(f, {cache:'reload'});
     const reg = await navigator.serviceWorker?.getRegistration(); await reg?.update();
     for (const k of await caches.keys()) await caches.delete(k);
+    /* v3.5.7 : le service hors ligne est désinscrit : le rechargement vient forcément d'internet, puis il se réinstalle */
+    if (reg) await reg.unregister();
   } catch {}
   setTimeout(()=>location.reload(), 500);
 }
