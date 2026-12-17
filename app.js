@@ -2144,14 +2144,16 @@ function mcExtra(f){
 const diffLocal = () => LEARN.diff || [];
 const normK = s => norm(s).replace(/[^a-z]/g, '');
 const sameP = (a, b) => normK(a.nom) === normK(b.nom) && normK(a.prenom) === normK(b.prenom) && (!a.dn || !b.dn || a.dn === b.dn);
-const diffShared = () => ((window.cifShared && window.cifShared().p) || []).filter(x => x && x.nom && !diffLocal().some(l => sameP(l, x))).map(x => ({...x, id: 'c:' + x.id, shared: true, photo: (x.ph && LEARN.comPh && LEARN.comPh[x.ph]) || null}));   /* photo commune gardée chiffrée sur le téléphone (commune.js) */
+const comPhs = x => [x.ph, ...(x.phs || [])].filter(Boolean);   /* v3.6.0 : photos d'une fiche commune (1re + suivantes) */
+const diffShared = () => ((window.cifShared && window.cifShared().p) || []).filter(x => x && (x.nom || x.prenom || x.motif) && !(x.nom && diffLocal().some(l => sameP(l, x)))).map(x => { const photos = comPhs(x).map(id => LEARN.comPh && LEARN.comPh[id]).filter(Boolean); return {...x, id: 'c:' + x.id, shared: true, photos, photo: photos[0] || null}; });   /* photo commune gardée chiffrée sur le téléphone (commune.js) */
 const diffList = () => diffLocal().concat(diffShared());
 function diffMatches(f){
   const n = norm(f.nom); if (!n) return [];
   return diffList().filter(d=>norm(d.nom) === n).map(d=>({d, full: !!norm(d.prenom) && norm(d.prenom) === norm(f.prenom) && (!d.dn || !f.dateNaissance || d.dn === f.dateNaissance)})).sort((a,b)=>b.full - a.full);
 }
 const diffMatch = f => diffMatches(f)[0] || null;
-const diffName = d => [(d.nom||'').toUpperCase(), d.prenom].filter(Boolean).join(' ');
+const diffName = d => [(d.nom||'').toUpperCase(), d.prenom].filter(Boolean).join(' ') || (d.motif ? 'Inconnu — ' + d.motif : 'Inconnu');
+const diffPhotos = d => (d.photos && d.photos.length ? d.photos : d.photo ? [d.photo] : []);
 const WANTED_BADGE = '<span class="badge" style="background:#e01b1b;color:#fff;letter-spacing:.04em">RECHERCHÉ</span>';
 const WANTED2_BADGE = '<span class="badge" style="background:transparent;color:#ff6b6b;border:1px solid #e01b1b">NOM DIFFUSÉ</span>';
 document.head.insertAdjacentHTML('beforeend', `<style>
@@ -2167,6 +2169,14 @@ document.head.insertAdjacentHTML('beforeend', `<style>
 #diffList .drow small{color:var(--muted)}
 #diffList .drow button{border:0;background:none;color:inherit;opacity:.7;padding:8px}
 #diffList .drow button svg{width:22px;height:22px}
+#diffList .drow .phs{display:flex;gap:4px;flex:none}
+#diffList .drow .phs img{flex:0 0 44px;width:44px;height:52px}
+#diffList .drow .dmot{display:block;color:inherit;font-size:13.5px;margin-top:2px;white-space:normal}
+#d_phs{display:flex;flex-wrap:wrap;gap:8px;margin-top:14px}
+#d_phs .dph{position:relative;width:64px;height:76px;border-radius:10px;overflow:hidden;background:#000}
+#d_phs .dph img{width:100%;height:100%;object-fit:cover}
+#d_phs .dph button{position:absolute;top:2px;right:2px;width:24px;height:24px;border-radius:12px;border:0;background:rgba(0,0,0,.7);color:#fff;font-size:14px;line-height:24px;padding:0}
+#d_mot{min-height:64px;resize:vertical}
 </style>`);
 function diffAlertHTML(list){
   return list.map(({d, full})=>`<div class="dalert${full?'':' part'}">${d.photo ? `<img data-dph="${d.photo}" alt="">` : ''}<span>${full ? '<b>PERSONNE RECHERCHÉE</b>' : '<b>NOM DIFFUSÉ</b> — vérifier l\'identité'}<br>${esc(diffName(d))}${d.dn ? ` · né(e) le ${esc(d.dn)}` : ''}</span></div>`).join('');
@@ -2201,8 +2211,10 @@ function diffAlertShow(){
     <label class="f" for="d_nom">Nom</label><input id="d_nom" autocomplete="off" autocorrect="off" spellcheck="false" autocapitalize="characters">
     <label class="f" for="d_prenom">Prénom</label><input id="d_prenom" autocomplete="off" spellcheck="false">
     <label class="f" for="d_dn">Date de naissance</label><input id="d_dn" inputmode="numeric" placeholder="JJ/MM/AAAA" autocomplete="off">
-    <div style="display:flex;align-items:center;gap:10px;margin-top:14px"><div id="d_prev" style="flex:0 0 64px;width:64px;height:64px;border-radius:10px;background:#000;overflow:hidden;display:flex;align-items:center;justify-content:center;font-size:24px">${PERSON_SVG}</div>
-      <button type="button" class="addveh" id="d_photo" style="margin:0;flex:1">Photo</button></div>
+    <label class="f" for="d_mot">Intitulé / motif</label><textarea id="d_mot" rows="2" autocomplete="off" spellcheck="true" placeholder="ex. Auteur d'un vol à l'arraché le 16/12 bd des Moulins — homme 25-30 ans, blouson noir"></textarea>
+    <p class="hint" style="color:var(--muted);font-size:12.5px;margin:4px 0 0">Personne inconnue : laisse nom et prénom vides, l'intitulé suffit.</p>
+    <div id="d_phs"></div>
+    <button type="button" class="addveh" id="d_photo" style="margin-top:10px">Ajouter une photo</button>
     <input type="file" id="d_file" accept="image/*" hidden>
     <div id="d_destBox" style="display:none;margin-top:14px"><label class="f" style="margin-top:0">Enregistrer dans</label><div class="vtyp" id="d_dest"><button type="button" data-dest="com" class="on">Liste commune</button><button type="button" data-dest="loc">Ce téléphone seulement</button></div></div>
     <div style="display:flex;gap:8px;margin-top:14px"><button type="button" class="btn" id="d_save" style="flex:1">Ajouter</button><button type="button" class="btn" id="d_cancel" style="flex:0 0 110px;background:#333;color:#fff;display:none">Annuler</button></div>
@@ -2212,19 +2224,31 @@ function diffAlertShow(){
   document.body.appendChild(sh);
   const h = [...document.querySelectorAll('#settings h3')].find(x=>x.textContent==='Outils');
   h?.insertAdjacentHTML('afterend', `<button class="btn sec" id="t_diff" style="display:flex;align-items:center;justify-content:center;gap:10px;margin-bottom:8px"><span style="display:inline-block;width:12px;height:12px;border-radius:50%;background:#e01b1b"></span>Diffusion (personnes recherchées)</button>`);
-  let editId = null, photo = null, photoNew = false;
-  const prev = async () => { $('#d_prev').style.display = photo ? '' : 'none'; $('#d_prev').innerHTML = photo ? `<img src="${await photoURL(photo)}" alt="" style="width:100%;height:100%;object-fit:cover">` : PERSON_SVG; };
-  const dropNew = async () => { if (photo && photoNew) await removePhoto(photo).catch(()=>{}); };
+  /* v3.6.0 : intitulé (motif) ; nom et prénom facultatifs (personne inconnue) ; jusqu'à 4 photos (ex. photo + portrait reconstitué) */
+  const MAXPH = 4;
+  let editId = null, phs = [], fresh = new Set(), gone = [];   // phs : photos (identifiants locaux) ; fresh : ajoutées ici ; gone : photos communes retirées
+  const prev = async () => {
+    $('#d_phs').innerHTML = phs.map((id, i)=>`<div class="dph"><img data-dph="${id}" alt=""><button type="button" data-rm="${i}" aria-label="Retirer la photo">✕</button></div>`).join('');
+    diffLoadImgs($('#d_phs'));
+    $('#d_photo').textContent = phs.length ? `Ajouter une photo (${phs.length}/${MAXPH})` : 'Ajouter une photo';
+    $('#d_photo').disabled = phs.length >= MAXPH;
+  };
+  const dropNew = async () => { for (const id of fresh) await removePhoto(id).catch(()=>{}); fresh = new Set(); };
   /* v3.2.0 : destination de l'ajout — liste commune (partagée avec SERVICE 2.0 et tous les CIF) ou ce téléphone seulement */
   let dest = 'com';
   const destCom = () => !editId && dest === 'com' && !!window.cifComCanWrite?.();
   const destUi = () => { $('#d_destBox').style.display = !editId && window.cifComCanWrite?.() ? '' : 'none'; $('#d_dest').querySelectorAll('button').forEach(b=>b.classList.toggle('on', b.dataset.dest === dest)); };
-  const reset = () => { editId = null; photo = null; photoNew = false; for (const id of ['d_nom','d_prenom','d_dn']) $('#'+id).value = ''; $('#d_save').textContent = 'Ajouter'; $('#d_cancel').style.display = 'none'; prev(); destUi(); };
+  const reset = () => { editId = null; phs = []; fresh = new Set(); gone = []; for (const id of ['d_nom','d_prenom','d_dn','d_mot']) $('#'+id).value = ''; $('#d_save').textContent = 'Ajouter'; $('#d_cancel').style.display = 'none'; prev(); destUi(); };
   function list(){
-    const L = [...diffList()].sort((a,b)=>diffName(a).localeCompare(diffName(b), 'fr'));
+    const L = [...diffList()].sort((a,b)=>(!a.nom && !a.prenom) - (!b.nom && !b.prenom) || diffName(a).localeCompare(diffName(b), 'fr'));
     $('#diffCount').textContent = `Répertoire (${L.length})`;
     const com = (window.cifShared && window.cifShared().p) || [];
-    $('#diffList').innerHTML = L.length ? L.map(d=>`<div class="drow${d.shared?' com':''}" data-id="${d.id}">${d.photo ? `<img data-dph="${d.photo}" alt="">` : ''}<div class="dn"><b>${esc((d.nom||'').toUpperCase())}</b> ${esc(d.prenom||'')}<br><small>${d.dn ? 'né(e) le ' + esc(d.dn) : 'date de naissance inconnue'}</small>${d.shared ? `<br><small class="ctag">Liste commune · ${esc(d.by||'?')}${d.motif ? ' · ' + esc(d.motif) : ''}</small>` : com.some(x=>sameP(d, x)) ? '<br><small class="ctag">Ma fiche · aussi dans la liste commune</small>' : '<br><small class="ctag">Seulement sur ce téléphone</small>'}</div>${d.shared ? (window.cifComCanWrite?.() ? `<button type="button" data-da="del" aria-label="Retirer de la liste commune">${ICON.trash}</button>` : '') : `<button type="button" data-da="share" aria-label="Partager la fiche complète">${ICON.share || 'Partager'}</button><button type="button" data-da="edit" aria-label="Modifier">${ICON.edit}</button><button type="button" data-da="del" aria-label="Supprimer">${ICON.trash}</button>`}</div>`).join('') : '<p class="hint" style="color:var(--muted);font-size:14px;margin:10px 0">Aucune personne en diffusion.</p>';
+    const canCom = !!window.cifComCanWrite?.();
+    $('#diffList').innerHTML = L.length ? L.map(d=>{ const P = diffPhotos(d), anon = !d.nom && !d.prenom;
+      const tag = d.shared ? `Liste commune · ${esc(d.by||'?')}` : d.nom && com.some(x=>sameP(d, x)) ? 'Ma fiche · aussi dans la liste commune' : 'Seulement sur ce téléphone';
+      const btns = d.shared ? (canCom ? `<button type="button" data-da="edit" aria-label="Modifier">${ICON.edit}</button><button type="button" data-da="del" aria-label="Retirer de la liste commune">${ICON.trash}</button>` : '')
+        : `<button type="button" data-da="share" aria-label="Partager la fiche complète">${ICON.share || 'Partager'}</button><button type="button" data-da="edit" aria-label="Modifier">${ICON.edit}</button><button type="button" data-da="del" aria-label="Supprimer">${ICON.trash}</button>`;
+      return `<div class="drow${d.shared?' com':''}" data-id="${d.id}">${P.length ? `<span class="phs">${P.slice(0, 2).map(id=>`<img data-dph="${id}" alt="">`).join('')}</span>` : ''}<div class="dn"><b>${anon ? 'INCONNU' : esc((d.nom||'').toUpperCase())}</b> ${esc(d.prenom||'')}${P.length > 2 ? ` <small>· ${P.length} photos</small>` : ''}${d.motif ? `<span class="dmot">${esc(d.motif)}</span>` : ''}${anon ? '' : `<small style="display:block">${d.dn ? 'né(e) le ' + esc(d.dn) : 'date de naissance inconnue'}</small>`}<small class="ctag" style="display:block">${tag}</small></div>${btns}</div>`; }).join('') : '<p class="hint" style="color:var(--muted);font-size:14px;margin:10px 0">Aucune personne en diffusion.</p>';
     diffLoadImgs($('#diffList'));
   }
   (window.cifDiffLists ||= []).push(()=>{ if (!sh.classList.contains('hidden')) list(); });
@@ -2234,32 +2258,45 @@ function diffAlertShow(){
   $('#d_dn').addEventListener('input', dateMask);
   $('#d_dn').addEventListener('blur', e=>{ const m = /^(\d{2})\/(\d{2})\/(\d{2})$/.exec(e.target.value.trim()); if (m) e.target.value = `${m[1]}/${m[2]}/${fullYear(m[3])}`; });
   $('#d_dest').addEventListener('click', e=>{ const b = e.target.closest('[data-dest]'); if (b) { dest = b.dataset.dest; destUi(); } });
-  $('#d_photo').onclick = ()=>$('#d_file').click();
+  $('#d_photo').onclick = ()=>{ if (phs.length < MAXPH) $('#d_file').click(); };
   $('#d_file').onchange = async e=>{
-    const file = e.target.files[0]; e.target.value = ''; if (!file || !KEY) return;
-    try { const id = await savePhoto(await shrink(file, 1200, .82)); await dropNew(); photo = id; photoNew = true; prev(); } catch { toast('La photo n’a pas pu être lue'); }
+    const file = e.target.files[0]; e.target.value = ''; if (!file || !KEY || phs.length >= MAXPH) return;
+    try { const id = await savePhoto(await shrink(file, 1200, .82)); phs.push(id); fresh.add(id); prev(); } catch { toast('La photo n’a pas pu être lue'); }
   };
+  $('#d_phs').addEventListener('click', async e=>{
+    const rm = e.target.closest('[data-rm]');
+    if (rm) { const id = phs[+rm.dataset.rm]; phs.splice(+rm.dataset.rm, 1); if (fresh.has(id)) { fresh.delete(id); await removePhoto(id).catch(()=>{}); } else gone.push(id); prev(); return; }
+    const img = e.target.closest('img[data-dph]'); if (img) { $('#viewer img').src = await photoURL(img.dataset.dph); $('#viewer').classList.remove('hidden'); }
+  });
   $('#d_cancel').onclick = async ()=>{ await dropNew(); reset(); };
   $('#d_save').onclick = async ()=>{
-    const nom = $('#d_nom').value.trim().toUpperCase(), prenom = $('#d_prenom').value.trim(), dn = $('#d_dn').value.trim();
-    if (!nom) return toast('Le nom est obligatoire');
-    if (destCom()) {
-      if (!prenom) return toast('Nom et prénom obligatoires pour la liste commune');
-      const btn = $('#d_save'); if (btn.disabled) return; btn.disabled = true; toast('Envoi dans la liste commune…');
+    const nom = $('#d_nom').value.trim().toUpperCase(), prenom = $('#d_prenom').value.trim(), dn = $('#d_dn').value.trim(), motif = $('#d_mot').value.trim().replace(/\s+/g, ' ');
+    if (!nom && !prenom && !motif) return toast('Indique un nom, ou un intitulé pour une personne inconnue');
+    const shared = editId && editId.startsWith('c:');
+    if (destCom() || shared) {
+      if (!shared && !(nom && prenom) && !motif) return toast('Liste commune : nom et prénom, ou un intitulé');
+      const btn = $('#d_save'); if (btn.disabled) return; btn.disabled = true; toast(shared ? 'Mise à jour de la liste commune…' : 'Envoi dans la liste commune…');
       try {
-        const r = await window.cifComSaveP({nom, prenom, dn}, photo, true);
-        if (photo && photoNew && !(r && r.ph)) await removePhoto(photo).catch(()=>{});
-        photoNew = false;
-        toast(r?.dup ? 'Déjà dans la liste commune' : r?.added ? 'Ajouté à la liste commune' : 'Photo ajoutée à la fiche commune');
+        if (shared) {
+          const cd = diffList().find(x=>x.id===editId), map = LEARN.comPh || {}, inv = id => Object.keys(map).find(k => map[k] === id);
+          await window.cifComSavePUpd(editId.slice(2), {nom, prenom, dn, motif}, phs.filter(id=>fresh.has(id)), gone.map(inv).filter(Boolean));
+          fresh = new Set(); toast('Fiche commune mise à jour');
+        } else {
+          const r = await window.cifComSaveP({nom, prenom, dn, motif}, phs, true);
+          for (const id of phs) if (!(r && r.kept && r.kept.includes(id))) await removePhoto(id).catch(()=>{});
+          fresh = new Set();
+          toast(r?.dup ? 'Déjà dans la liste commune' : r?.added ? 'Ajouté à la liste commune' : 'Photos ajoutées à la fiche commune');
+        }
         reset(); window.cifDiffChanged?.(); list();
       } catch (e) { toast('Envoi impossible : ' + e.message); }
       finally { btn.disabled = false; }
       return;
     }
     const L = LEARN.diff ||= [], old = editId && L.find(x=>x.id===editId);
-    if (old) { if (old.photo && old.photo !== photo) await removePhoto(old.photo).catch(()=>{}); Object.assign(old, {nom, prenom, dn, photo}); }
-    else L.push({id:uid(), nom, prenom, dn, photo, at:Date.now()});
-    photoNew = false;
+    for (const id of gone) await removePhoto(id).catch(()=>{});
+    const rec = {nom, prenom, dn, motif, photos: phs.slice(), photo: phs[0] || null};
+    if (old) Object.assign(old, rec); else L.push({id:uid(), ...rec, at:Date.now()});
+    fresh = new Set();
     try { await saveLearn(); toast(old ? 'Diffusion modifiée' : 'Ajouté à la diffusion'); } catch { toast('Enregistrement impossible'); }
     reset(); list();
   };
@@ -2271,11 +2308,10 @@ function diffAlertShow(){
       try { toast('Retrait…'); await window.cifComDel('p', d.id.slice(2)); toast('Retiré de la liste commune'); window.cifDiffChanged?.(); list(); } catch (er) { toast('Retrait impossible : ' + er.message); }
       return;
     }
-    if (d.shared && a === 'edit') return;
     if (a === 'share') return window.cifDiffShare?.([d]);
-    if (a === 'del') { if (!await ask(`Retirer ${diffName(d)} de ta liste sur ce téléphone ?`, 'Retirer')) return; if (d.photo) await removePhoto(d.photo).catch(()=>{}); LEARN.diff = diffLocal().filter(x=>x.id!==d.id); await saveLearn().catch(()=>{}); if (editId === d.id) reset(); return list(); }
-    if (a === 'edit') { await dropNew(); editId = d.id; photo = d.photo || null; photoNew = false; $('#d_nom').value = d.nom||''; $('#d_prenom').value = d.prenom||''; $('#d_dn').value = d.dn||''; $('#d_save').textContent = 'Enregistrer'; $('#d_cancel').style.display = ''; prev(); sh.querySelector('.body').scrollTop = 0; return; }
-    if (e.target.closest('img') && d.photo) { $('#viewer img').src = await photoURL(d.photo); $('#viewer').classList.remove('hidden'); }
+    if (a === 'del') { if (!await ask(`Retirer ${diffName(d)} de ta liste sur ce téléphone ?`, 'Retirer')) return; for (const id of diffPhotos(d)) await removePhoto(id).catch(()=>{}); LEARN.diff = diffLocal().filter(x=>x.id!==d.id); await saveLearn().catch(()=>{}); if (editId === d.id) reset(); return list(); }
+    if (a === 'edit') { await dropNew(); editId = d.id; phs = diffPhotos(d).slice(); gone = []; $('#d_nom').value = d.nom||''; $('#d_prenom').value = d.prenom||''; $('#d_dn').value = d.dn||''; $('#d_mot').value = d.motif||''; $('#d_save').textContent = d.shared ? 'Enregistrer dans la liste commune' : 'Enregistrer'; $('#d_cancel').style.display = ''; prev(); destUi(); sh.querySelector('.body').scrollTop = 0; return; }
+    const img = e.target.closest('img[data-dph]'); if (img) { $('#viewer img').src = await photoURL(img.dataset.dph); $('#viewer').classList.remove('hidden'); }
   });
   { const _lk = lock; lock = function(){ sh.classList.add('hidden'); _lk(); }; }
 })();
