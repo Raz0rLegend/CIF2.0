@@ -5,7 +5,10 @@
 //  - modules en « ?v=x.y.z » : servis depuis le cache (une nouvelle version change l'adresse, donc ils sont rechargés).
 //  - autres fichiers (index.html, app.js, style.css, images) : cache tout de suite, mise à jour en arrière-plan.
 //  - « Mettre à jour » dans les réglages (cache:'reload') va toujours au réseau.
-const CACHE = 'cif-v5';
+// v3.5.7 : cache renommé (cif-v6) : à l'installation de ce fichier, chaque téléphone jette tout l'ancien cache et recharge
+//   l'appli depuis internet (débloque les appareils restés sur une ancienne version, ex. 3.0.0 sur Android).
+//   Un fichier qui ne peut pas être mis en cache (mémoire pleine…) est quand même servi à jour depuis internet.
+const CACHE = 'cif-v6';
 const CORE = ['./', './index.html', './app.js', './data.js', './style.css', './version.js', './manifest.webmanifest',
   './logo.png', './logo-controle.png', './icon-180.png', './icon-192.png', './icon-512.png'];
 
@@ -21,12 +24,15 @@ self.addEventListener('activate', e => {
 // Met en cache ; pour un module versionné, retire les anciennes versions du même fichier.
 async function store(req, res) {
   if (!res || !res.ok || res.type === 'opaque') return;
-  const c = await caches.open(CACHE), u = new URL(req.url);
-  await c.put(req, res);
-  if (u.search) for (const k of await c.keys()) { const ku = new URL(k.url); if (ku.pathname === u.pathname && ku.search !== u.search) await c.delete(k); }
+  try {
+    const c = await caches.open(CACHE), u = new URL(req.url);
+    if (u.search) for (const k of await c.keys()) { const ku = new URL(k.url); if (ku.pathname === u.pathname && ku.search !== u.search) await c.delete(k); }
+    await c.put(req, res);
+  } catch (e) {}   // cache plein ou refusé : le fichier reste servi depuis internet
 }
 async function net(req) {
-  const res = await fetch(req, { cache: 'no-cache' });
+  /* page (navigation) : certains navigateurs Android refusent de recopier une requête de navigation avec des options */
+  const res = await fetch(req.mode === 'navigate' ? new Request(req.url, { credentials: 'same-origin' }) : req, { cache: 'no-cache' });
   await store(req, res.clone());
   return res;
 }
@@ -42,7 +48,7 @@ async function gotVersion(res) {
   if (!res.ok) return;
   const c = await caches.open(CACHE), prev = await c.match('./version.js');
   const old = prev ? await prev.text() : null, txt = await res.clone().text();
-  await c.put('./version.js', res.clone());
+  try { await c.put('./version.js', res.clone()); } catch (e) {}
   if (old !== null && txt !== old) await refreshCore();
 }
 async function versionFirst(req, e, reload) {
