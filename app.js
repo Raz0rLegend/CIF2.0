@@ -205,7 +205,7 @@ function lock(){
   KEY = null; PIN = null; FICHES = []; EDIT = null; SEL = null; LEARN = {}; sgHide();
   for (const u of urlCache.values()) URL.revokeObjectURL(u); urlCache.clear();
   DETAIL = null;
-  ['#form','#detail','#settings','#viewer','#modal','#shareSheet'].forEach(s=>$(s).classList.add('hidden'));
+  ['#form','#detail','#settings','#viewer','#modal','#shareSheet'].forEach(s=>$(s).classList.add('hidden')); if ($('#viewerCap')) $('#viewerCap').hidden = true;
   $('#list').innerHTML = ''; $('#q').value=''; QUERY='';
   showLock(false);
 }
@@ -698,9 +698,9 @@ $('#photos').addEventListener('click', async e=>{
     EDIT.f.photos = EDIT.f.photos.filter(x=>x!==id);
     if (EDIT.added.includes(id)) { EDIT.added = EDIT.added.filter(x=>x!==id); await removePhoto(id); } else EDIT.removed.push(id);
     renderPhotos();
-  } else { $('#viewer img').src = await photoURL(id); $('#viewer').classList.remove('hidden'); }
+  } else { $('#viewer img').src = await photoURL(id); if ($('#viewerCap')) $('#viewerCap').hidden = true; $('#viewer').classList.remove('hidden'); }
 });
-$('#viewer').onclick = ()=>$('#viewer').classList.add('hidden');
+$('#viewer').onclick = ()=>{ $('#viewer').classList.add('hidden'); const c = $('#viewerCap'); if (c) c.hidden = true; };
 $('#phInput').onchange = async e=>{
   const files = [...e.target.files]; e.target.value = '';
   if (!files.length) return;
@@ -2190,7 +2190,7 @@ const diffLocal = () => LEARN.diff || [];
 const normK = s => norm(s).replace(/[^a-z]/g, '');
 const sameP = (a, b) => normK(a.nom) === normK(b.nom) && normK(a.prenom) === normK(b.prenom) && (!a.dn || !b.dn || a.dn === b.dn);
 const comPhs = x => [x.ph, ...(x.phs || [])].filter(Boolean);   /* v3.6.0 : photos d'une fiche commune (1re + suivantes) */
-const diffShared = () => ((window.cifShared && window.cifShared().p) || []).filter(x => x && (x.nom || x.prenom || x.motif) && !(x.nom && diffLocal().some(l => sameP(l, x)))).map(x => { const photos = comPhs(x).map(id => LEARN.comPh && LEARN.comPh[id]).filter(Boolean); return {...x, id: 'c:' + x.id, shared: true, photos, photo: photos[0] || null}; });   /* photo commune gardée chiffrée sur le téléphone (commune.js) */
+const diffShared = () => ((window.cifShared && window.cifShared().p) || []).filter(x => x && (x.nom || x.prenom || x.motif) && !(x.nom && diffLocal().some(l => sameP(l, x)))).map(x => { const photos = comPhs(x).map(id => LEARN.comPh && LEARN.comPh[id]).filter(Boolean), ia = (x.ia || []).map(id => LEARN.comPh && LEARN.comPh[id]).filter(Boolean); return {...x, id: 'c:' + x.id, shared: true, photos, ia, photo: photos[0] || null}; });   /* photo commune gardée chiffrée sur le téléphone (commune.js) */
 const diffList = () => diffLocal().concat(diffShared());
 function diffMatches(f){
   const n = norm(f.nom); if (!n) return [];
@@ -2199,6 +2199,13 @@ function diffMatches(f){
 const diffMatch = f => diffMatches(f)[0] || null;
 const diffName = d => [(d.nom||'').toUpperCase(), d.prenom].filter(Boolean).join(' ') || (d.motif ? 'Inconnu — ' + d.motif : 'Inconnu');
 const diffPhotos = d => (d.photos && d.photos.length ? d.photos : d.photo ? [d.photo] : []);
+/* v3.6.3 : photo IA : bandeau « ressemblance indicative » dans la visionneuse */
+async function diffView(img){
+  $('#viewer img').src = await photoURL(img.dataset.dph);
+  let cap = $('#viewerCap'); if (!cap) { $('#viewer').insertAdjacentHTML('beforeend', '<div id="viewerCap" hidden></div>'); cap = $('#viewerCap'); }
+  cap.textContent = 'Image retravaillée par IA — ressemblance indicative, ne suffit pas à identifier la personne'; cap.hidden = !img.dataset.ia;
+  $('#viewer').classList.remove('hidden');
+}
 const WANTED_BADGE = '<span class="badge" style="background:#e01b1b;color:#fff;letter-spacing:.04em">RECHERCHÉ</span>';
 const WANTED2_BADGE = '<span class="badge" style="background:transparent;color:#ff6b6b;border:1px solid #e01b1b">NOM DIFFUSÉ</span>';
 document.head.insertAdjacentHTML('beforeend', `<style>
@@ -2222,6 +2229,20 @@ document.head.insertAdjacentHTML('beforeend', `<style>
 #d_phs .dph img{width:100%;height:100%;object-fit:cover}
 #d_phs .dph button{position:absolute;top:2px;right:2px;width:24px;height:24px;border-radius:12px;border:0;background:rgba(0,0,0,.7);color:#fff;font-size:14px;line-height:24px;padding:0}
 #d_mot{min-height:64px;resize:vertical}
+/* v3.6.3 : photo retravaillée par IA (défloutage, portrait reconstitué) : ressemblance indicative */
+#d_phs .dph{height:auto;display:flex;flex-direction:column;background:none}
+#d_phs .dph img{height:76px;border-radius:10px}
+#d_phs .dph .dia{display:block;margin-top:5px}
+#d_phs .dph .dia input{position:absolute;opacity:0;pointer-events:none}
+#d_phs .dph .dia span{display:block;text-align:center;font-size:12px;font-weight:700;padding:4px 0;border-radius:8px;border:1.5px dashed var(--muted,#999);color:var(--muted,#999)}
+#d_phs .dph .dia input:checked + span{background:#8a4fff;border:1.5px solid #8a4fff;color:#fff}
+#d_iaRow{display:flex;align-items:center;gap:8px;margin-top:12px;font-size:14px}
+#d_iaRow input{width:20px;height:20px;accent-color:#8a4fff;flex:none}
+.phw{position:relative;display:inline-block;flex:none}
+.iab{position:absolute;left:2px;bottom:2px;padding:1px 4px;border-radius:5px;background:#8a4fff;color:#fff;font:700 10px/1.3 system-ui;font-style:normal;letter-spacing:.03em}
+#d_phs .dph .iab{bottom:auto;top:56px}
+#viewerCap{position:absolute;left:12px;right:12px;bottom:calc(20px + env(safe-area-inset-bottom));padding:10px 12px;border-radius:12px;background:rgba(90,40,180,.88);color:#fff;font-size:14px;line-height:1.35;text-align:center}
+#viewerCap[hidden]{display:none}
 </style>`);
 function diffAlertHTML(list){
   return list.map(({d, full})=>`<div class="dalert${full?'':' part'}">${d.photo ? `<img data-dph="${d.photo}" alt="">` : ''}<span>${full ? '<b>PERSONNE RECHERCHÉE</b>' : '<b>NOM DIFFUSÉ</b> — vérifier l\'identité'}<br>${esc(diffName(d))}${d.dn ? ` · né(e) le ${esc(d.dn)}` : ''}</span></div>`).join('');
@@ -2259,6 +2280,7 @@ function diffAlertShow(){
     <label class="f" for="d_mot">Intitulé / motif</label><textarea id="d_mot" rows="2" autocomplete="off" spellcheck="true" placeholder="ex. Auteur d'un vol à l'arraché le 16/12 bd des Moulins — homme 25-30 ans, blouson noir"></textarea>
     <p class="hint" style="color:var(--muted);font-size:12.5px;margin:4px 0 0">Personne inconnue : laisse nom et prénom vides, l'intitulé suffit.</p>
     <div id="d_phs"></div>
+    <label id="d_iaRow"><input type="checkbox" id="d_iaNext"><span>La photo que j'ajoute est retravaillée par IA (défloutage, portrait reconstitué)</span></label>
     <button type="button" class="addveh" id="d_photo" style="margin-top:10px">Ajouter une photo</button>
     <input type="file" id="d_file" accept="image/*" hidden>
     <div id="d_destBox" style="display:none;margin-top:14px"><label class="f" style="margin-top:0">Enregistrer dans</label><div class="vtyp" id="d_dest"><button type="button" data-dest="com" class="on">Liste commune</button><button type="button" data-dest="loc">Ce téléphone seulement</button></div></div>
@@ -2271,9 +2293,9 @@ function diffAlertShow(){
   h?.insertAdjacentHTML('afterend', `<button class="btn sec" id="t_diff" style="display:flex;align-items:center;justify-content:center;gap:10px;margin-bottom:8px"><span style="display:inline-block;width:12px;height:12px;border-radius:50%;background:#e01b1b"></span>Diffusion (personnes recherchées)</button>`);
   /* v3.6.0 : intitulé (motif) ; nom et prénom facultatifs (personne inconnue) ; jusqu'à 4 photos (ex. photo + portrait reconstitué) */
   const MAXPH = 4;
-  let editId = null, phs = [], fresh = new Set(), gone = [];   // phs : photos (identifiants locaux) ; fresh : ajoutées ici ; gone : photos communes retirées
+  let editId = null, phs = [], fresh = new Set(), gone = [], ia = new Set();   // ia : photos retravaillées par IA   // phs : photos (identifiants locaux) ; fresh : ajoutées ici ; gone : photos communes retirées
   const prev = async () => {
-    $('#d_phs').innerHTML = phs.map((id, i)=>`<div class="dph"><img data-dph="${id}" alt=""><button type="button" data-rm="${i}" aria-label="Retirer la photo">✕</button></div>`).join('');
+    $('#d_phs').innerHTML = phs.map((id, i)=>`<div class="dph"><img data-dph="${id}"${ia.has(id) ? ' data-ia="1"' : ''} alt=""><button type="button" data-rm="${i}" aria-label="Retirer la photo">✕</button>${ia.has(id) ? '<i class="iab">IA</i>' : ''}<label class="dia"><input type="checkbox" data-iat="${id}"${ia.has(id) ? ' checked' : ''}><span>${ia.has(id) ? 'IA ✓' : 'IA ?'}</span></label></div>`).join('');
     diffLoadImgs($('#d_phs'));
     $('#d_photo').textContent = phs.length ? `Ajouter une photo (${phs.length}/${MAXPH})` : 'Ajouter une photo';
     $('#d_photo').disabled = phs.length >= MAXPH;
@@ -2283,7 +2305,7 @@ function diffAlertShow(){
   let dest = 'com';
   const destCom = () => !editId && dest === 'com' && !!window.cifComCanWrite?.();
   const destUi = () => { $('#d_destBox').style.display = !editId && window.cifComCanWrite?.() ? '' : 'none'; $('#d_dest').querySelectorAll('button').forEach(b=>b.classList.toggle('on', b.dataset.dest === dest)); };
-  const reset = () => { editId = null; phs = []; fresh = new Set(); gone = []; for (const id of ['d_nom','d_prenom','d_dn','d_mot']) $('#'+id).value = ''; $('#d_save').textContent = 'Ajouter'; $('#d_cancel').style.display = 'none'; prev(); destUi(); };
+  const reset = () => { editId = null; phs = []; fresh = new Set(); gone = []; ia = new Set(); $('#d_iaNext').checked = false; for (const id of ['d_nom','d_prenom','d_dn','d_mot']) $('#'+id).value = ''; $('#d_save').textContent = 'Ajouter'; $('#d_cancel').style.display = 'none'; prev(); destUi(); };
   function list(){
     const L = [...diffList()].sort((a,b)=>(!a.nom && !a.prenom) - (!b.nom && !b.prenom) || diffName(a).localeCompare(diffName(b), 'fr'));
     $('#diffCount').textContent = `Répertoire (${L.length})`;
@@ -2293,7 +2315,7 @@ function diffAlertShow(){
       const tag = d.shared ? `Liste commune · ${esc(d.by||'?')}` : d.nom && com.some(x=>sameP(d, x)) ? 'Ma fiche · aussi dans la liste commune' : 'Seulement sur ce téléphone';
       const btns = d.shared ? (canCom ? `<button type="button" data-da="edit" aria-label="Modifier">${ICON.edit}</button><button type="button" data-da="del" aria-label="Retirer de la liste commune">${ICON.trash}</button>` : '')
         : `<button type="button" data-da="share" aria-label="Partager la fiche complète">${ICON.share || 'Partager'}</button><button type="button" data-da="edit" aria-label="Modifier">${ICON.edit}</button><button type="button" data-da="del" aria-label="Supprimer">${ICON.trash}</button>`;
-      return `<div class="drow${d.shared?' com':''}" data-id="${d.id}">${P.length ? `<span class="phs">${P.slice(0, 2).map(id=>`<img data-dph="${id}" alt="">`).join('')}</span>` : ''}<div class="dn"><b>${anon ? 'INCONNU' : esc((d.nom||'').toUpperCase())}</b> ${esc(d.prenom||'')}${P.length > 2 ? ` <small>· ${P.length} photos</small>` : ''}${d.motif ? `<span class="dmot">${esc(d.motif)}</span>` : ''}${anon ? '' : `<small style="display:block">${d.dn ? 'né(e) le ' + esc(d.dn) : 'date de naissance inconnue'}</small>`}<small class="ctag" style="display:block">${tag}</small></div>${btns}</div>`; }).join('') : '<p class="hint" style="color:var(--muted);font-size:14px;margin:10px 0">Aucune personne en diffusion.</p>';
+      return `<div class="drow${d.shared?' com':''}" data-id="${d.id}">${P.length ? `<span class="phs">${P.slice(0, 2).map(id=>(d.ia || []).includes(id) ? `<span class="phw"><img data-dph="${id}" data-ia="1" alt=""><i class="iab">IA</i></span>` : `<img data-dph="${id}" alt="">`).join('')}</span>` : ''}<div class="dn"><b>${anon ? 'INCONNU' : esc((d.nom||'').toUpperCase())}</b> ${esc(d.prenom||'')}${P.length > 2 ? ` <small>· ${P.length} photos</small>` : ''}${d.motif ? `<span class="dmot">${esc(d.motif)}</span>` : ''}${anon ? '' : `<small style="display:block">${d.dn ? 'né(e) le ' + esc(d.dn) : 'date de naissance inconnue'}</small>`}<small class="ctag" style="display:block">${tag}</small></div>${btns}</div>`; }).join('') : '<p class="hint" style="color:var(--muted);font-size:14px;margin:10px 0">Aucune personne en diffusion.</p>';
     diffLoadImgs($('#diffList'));
   }
   (window.cifDiffLists ||= []).push(()=>{ if (!sh.classList.contains('hidden')) list(); });
@@ -2306,12 +2328,14 @@ function diffAlertShow(){
   $('#d_photo').onclick = ()=>{ if (phs.length < MAXPH) $('#d_file').click(); };
   $('#d_file').onchange = async e=>{
     const file = e.target.files[0]; e.target.value = ''; if (!file || !KEY || phs.length >= MAXPH) return;
-    try { const id = await savePhoto(await shrink(file, 1200, .82)); phs.push(id); fresh.add(id); prev(); } catch { toast('La photo n’a pas pu être lue'); }
+    try { const id = await savePhoto(await shrink(file, 1200, .82)); phs.push(id); fresh.add(id); if ($('#d_iaNext').checked) { ia.add(id); $('#d_iaNext').checked = false; } prev(); } catch { toast('La photo n’a pas pu être lue'); }
   };
+  $('#d_phs').addEventListener('change', e=>{ const c = e.target.closest('[data-iat]'); if (!c) return; if (c.checked) ia.add(c.dataset.iat); else ia.delete(c.dataset.iat); prev(); });
   $('#d_phs').addEventListener('click', async e=>{
+    if (e.target.closest('.dia')) return;
     const rm = e.target.closest('[data-rm]');
     if (rm) { const id = phs[+rm.dataset.rm]; phs.splice(+rm.dataset.rm, 1); if (fresh.has(id)) { fresh.delete(id); await removePhoto(id).catch(()=>{}); } else gone.push(id); prev(); return; }
-    const img = e.target.closest('img[data-dph]'); if (img) { $('#viewer img').src = await photoURL(img.dataset.dph); $('#viewer').classList.remove('hidden'); }
+    const img = e.target.closest('img[data-dph]'); if (img) diffView(img);
   });
   $('#d_cancel').onclick = async ()=>{ await dropNew(); reset(); };
   $('#d_save').onclick = async ()=>{
@@ -2324,10 +2348,11 @@ function diffAlertShow(){
       try {
         if (shared) {
           const cd = diffList().find(x=>x.id===editId), map = LEARN.comPh || {}, inv = id => Object.keys(map).find(k => map[k] === id);
-          await window.cifComSavePUpd(editId.slice(2), {nom, prenom, dn, motif}, phs.filter(id=>fresh.has(id)), gone.map(inv).filter(Boolean));
+          const add = phs.filter(id=>fresh.has(id));
+          await window.cifComSavePUpd(editId.slice(2), {nom, prenom, dn, motif}, add, gone.map(inv).filter(Boolean), phs.filter(id=>!fresh.has(id) && ia.has(id)).map(inv).filter(Boolean), add.map(id=>ia.has(id)));
           fresh = new Set(); toast('Fiche commune mise à jour');
         } else {
-          const r = await window.cifComSaveP({nom, prenom, dn, motif}, phs, true);
+          const r = await window.cifComSaveP({nom, prenom, dn, motif}, phs, true, phs.map(id=>ia.has(id)));
           for (const id of phs) if (!(r && r.kept && r.kept.includes(id))) await removePhoto(id).catch(()=>{});
           fresh = new Set();
           toast(r?.dup ? 'Déjà dans la liste commune' : r?.added ? 'Ajouté à la liste commune' : 'Photos ajoutées à la fiche commune');
@@ -2339,7 +2364,7 @@ function diffAlertShow(){
     }
     const L = LEARN.diff ||= [], old = editId && L.find(x=>x.id===editId);
     for (const id of gone) await removePhoto(id).catch(()=>{});
-    const rec = {nom, prenom, dn, motif, photos: phs.slice(), photo: phs[0] || null};
+    const rec = {nom, prenom, dn, motif, photos: phs.slice(), photo: phs[0] || null, ia: phs.filter(id=>ia.has(id))};
     if (old) Object.assign(old, rec); else L.push({id:uid(), ...rec, at:Date.now()});
     fresh = new Set();
     try { await saveLearn(); toast(old ? 'Diffusion modifiée' : 'Ajouté à la diffusion'); } catch { toast('Enregistrement impossible'); }
@@ -2355,8 +2380,8 @@ function diffAlertShow(){
     }
     if (a === 'share') return window.cifDiffShare?.([d]);
     if (a === 'del') { if (!await ask(`Retirer ${diffName(d)} de ta liste sur ce téléphone ?`, 'Retirer')) return; for (const id of diffPhotos(d)) await removePhoto(id).catch(()=>{}); LEARN.diff = diffLocal().filter(x=>x.id!==d.id); await saveLearn().catch(()=>{}); if (editId === d.id) reset(); return list(); }
-    if (a === 'edit') { await dropNew(); editId = d.id; phs = diffPhotos(d).slice(); gone = []; $('#d_nom').value = d.nom||''; $('#d_prenom').value = d.prenom||''; $('#d_dn').value = d.dn||''; $('#d_mot').value = d.motif||''; $('#d_save').textContent = d.shared ? 'Enregistrer dans la liste commune' : 'Enregistrer'; $('#d_cancel').style.display = ''; prev(); destUi(); sh.querySelector('.body').scrollTop = 0; return; }
-    const img = e.target.closest('img[data-dph]'); if (img) { $('#viewer img').src = await photoURL(img.dataset.dph); $('#viewer').classList.remove('hidden'); }
+    if (a === 'edit') { await dropNew(); editId = d.id; phs = diffPhotos(d).slice(); gone = []; ia = new Set(d.ia || []); $('#d_nom').value = d.nom||''; $('#d_prenom').value = d.prenom||''; $('#d_dn').value = d.dn||''; $('#d_mot').value = d.motif||''; $('#d_save').textContent = d.shared ? 'Enregistrer dans la liste commune' : 'Enregistrer'; $('#d_cancel').style.display = ''; prev(); destUi(); sh.querySelector('.body').scrollTop = 0; return; }
+    const img = e.target.closest('img[data-dph]'); if (img) diffView(img);
   });
   { const _lk = lock; lock = function(){ sh.classList.add('hidden'); _lk(); }; }
 })();
