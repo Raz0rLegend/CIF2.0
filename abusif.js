@@ -312,6 +312,7 @@ $a('#abSave').onclick = async () => {
   /* (création) */
   if (pend.length) { try { rec.ph = await upload(pend.map(p => p.b)); } catch (e) { $a('#abSave').disabled = false; return toast('Photos non envoyées : ' + e.message); } toast('Enregistrement…'); }
   const ok = await edit(d => { d.items.push(rec); }, 'Stationnements abusifs : nouveau constat');
+  if (ok) { const due = Date.parse(rec.at) + DELAY; if (due > Date.now()) window.cifPush?.later('ab:' + rec.id, due, window.cifAllAgents?.() || [], 'abus'); }   // v3.8.0 : tout le monde prévenu à 48 h
   $a('#abSave').disabled = false;
   if (!ok && rec.ph) await dropPhotos(rec.ph);
   if (ok) { clearPend(); toast(Date.now() >= dueAt(rec) ? 'Enregistré — 48 h déjà écoulées : à vérifier' : `Enregistré — à vérifier à partir du ${fmt(new Date(dueAt(rec)).toISOString())}`); $a('#abForm').hidden = true; $a('#abNew').hidden = false; }
@@ -348,6 +349,7 @@ $a('#abList').addEventListener('click', async e => {
   let gone = [];
   const ok = await edit(d => { const y = d.items.find(z => z.id === id); if (!y || y.closed) return false; gone = y.ph || [];
     if (t === 'annule') d.items = d.items.filter(z => z.id !== id); else { y.closed = { type: t, at, by: me }; delete y.ph; } }, 'Stationnements abusifs : constat mis à jour');
+  if (ok) window.cifPush?.cancel('ab:' + id);   // v3.8.0 : plus de notification à 48 h
   if (ok && gone.length) await dropPhotos(gone);   /* dossier archivé : les photos sont effacées du dépôt */
   if (ok) toast(t === 'enleve' ? 'Noté : verbalisé et enlevé' : t === 'parti' ? 'Noté : véhicule parti' : 'Constat supprimé');
 });

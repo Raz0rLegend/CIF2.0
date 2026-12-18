@@ -79,3 +79,16 @@ self.addEventListener('fetch', e => {
     catch { return (await fromCache(req)) || Response.error(); }
   })());
 });
+
+// v3.8.0 (préparé) : notifications envoyées par le relais (texte neutre, chiffré de bout en bout ; aucune donnée de fiche)
+self.addEventListener('push', e => {
+  let d = {}; try { d = e.data ? e.data.json() : {}; } catch (x) {}
+  e.waitUntil(self.registration.showNotification(d.title || 'CIF 2.0', { body: d.body || 'Nouvelle notification', tag: 'cif-' + (d.kind || 'info'), icon: './icon-192.png', badge: './icon-192.png', data: { kind: d.kind || '' } }));
+});
+self.addEventListener('notificationclick', e => {
+  e.notification.close();
+  e.waitUntil(self.clients.matchAll({ type: 'window', includeUncontrolled: true }).then(cs => {
+    const c = cs.find(x => new URL(x.url).pathname.startsWith(new URL(self.registration.scope).pathname));
+    return c ? c.focus() : self.clients.openWindow('./');
+  }));
+});
