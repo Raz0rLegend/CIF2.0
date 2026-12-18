@@ -41,6 +41,7 @@ css.textContent = `
 #sig .body{padding:12px 14px calc(30px + env(safe-area-inset-bottom))}
 #sig .seg{margin-bottom:12px}
 #sig .grid{display:grid;grid-template-columns:1fr 1fr;gap:8px 10px}
+#sig .grid[hidden]{display:none}
 #sig label{display:block;font-size:12.5px;color:var(--muted);margin:0}
 #sig label select,#sig label textarea,#sig label input{margin-top:4px;width:100%;box-sizing:border-box}
 #sig .wide{grid-column:1 / -1}
