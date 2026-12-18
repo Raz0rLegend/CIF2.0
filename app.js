@@ -1982,16 +1982,26 @@ const svcDay = ts => { const d = new Date(ts); return `${d.getFullYear()}-${Stri
 const svcPub = it => ({sid:it.sid, d:it.d, f:it.f||'', t:it.t, ts:it.ts, te:it.te, st:it.st||'', stAt:it.stAt||0, by:it.by, at:it.at, del:!!it.del});
 function svcShare(it){   // nouvelle mission : partagée si je suis dans un secteur ce jour-là
   const M = window.cifMis, dt = it.ts ? svcDay(it.ts) : '', k = M && dt ? M.key(dt) : null; if (!k) return;
-  it.sid = Date.now().toString(36) + Math.random().toString(36).slice(2, 7); it.sk = dt + '|' + k; it.by = M.me();
+  it.sid = Date.now().toString(36) + Math.random().toString(36).slice(2, 7); it.sk = dt + '|' + k; it.by = M.me(); it.fresh = 1;
 }
 const svcTag = it => { const me = window.cifMis?.me(), m = window.cifMis?.mates(it.sk.split('|')[0]) || [];
   return it.by && it.by !== me ? `de ${esc(it.by)}` : `partagée${m.length ? ' avec ' + esc(m.join(', ')) : ''}`; };
+/* v3.8.0 : rappel 15 min avant une mission (moi et, si elle est partagée, mon secteur) ; annulé si faite, annulée ou supprimée */
+function svcRemind(it, off){
+  const P = window.cifPush; if (!P?.on()) return;
+  if (!it.rid) it.rid = it.sid || Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
+  const ref = 'm:' + it.rid, at = (it.ts || 0) - 15 * 60e3;
+  if (off || it.st || at <= Date.now()) return P.cancel(ref);
+  P.later(ref, at, [window.cifS2Me?.()].concat(it.sid ? window.cifMis?.mates(it.sk.split('|')[0]) || [] : []), 'soon');
+}
 let svcSyncing = false;
 async function svcSync(){   // envoie mes changements en attente, puis reprend ceux des collègues
   const M = window.cifMis; if (!M || svcSyncing || !navigator.onLine) return; svcSyncing = true;
   try {
     const dirty = SVC.items.filter(it => it.sid && it.dirty).concat((SVC.gone || []).filter(x => x.dirty));
-    if (dirty.length && await M.push(dirty.map(it => { const [date, key] = it.sk.split('|'); return {date, key, item:svcPub(it)}; }))) { dirty.forEach(it => { delete it.dirty; }); SVC.gone = (SVC.gone || []).filter(x => x.dirty); }
+    if (dirty.length && await M.push(dirty.map(it => { const [date, key] = it.sk.split('|'); return {date, key, item:svcPub(it)}; }))) {
+      dirty.forEach(it => { window.cifPush?.ping(M.mates(it.sk.split('|')[0]), it.fresh ? 'mis' : 'mist'); delete it.fresh; delete it.dirty; });
+      SVC.gone = (SVC.gone || []).filter(x => x.dirty); }
     const rem = await M.pull(); if (!rem) return;
     let ch = !!dirty.length;
     for (const {date, key, items} of rem) for (const r of items) {
@@ -2070,7 +2080,7 @@ function renderSvcEd(){
 function openSvcEd(){ svcEditI = -1; renderSvcEd(); $('#svcEd').classList.remove('hidden'); }
 /* v3.7.5 : état d'une mission (faite / annulée / impossibilité) : elle quitte l'écran du code, reste grisée dans « Modifier » */
 async function svcSetSt(it, st){
-  it.st = st; it.stAt = Date.now(); await svcSave(); renderLockSvc(); svcChanged(it);
+  it.st = st; it.stAt = Date.now(); await svcSave(); renderLockSvc(); svcChanged(it); svcRemind(it, true);
   if (!$('#svcEd').classList.contains('hidden')) renderSvcEd();
   toast(`${it.t} : ${({ok:'faite', ann:'annulée', imp:'impossibilité de faire'})[st]}`);
 }
@@ -2106,7 +2116,7 @@ $('#svcEd').addEventListener('click', async e=>{
   if (a === 'del') { const it = SVC.items[+b.dataset.i]; if (!it) return;
     if (it.sid) { const who = (window.cifMis?.mates(it.sk.split('|')[0]) || []).join(', ');
       if (!await ask(`Cette mission est partagée${who ? ' avec ' + who : ''} : elle sera supprimée aussi chez ${who ? 'eux' : 'tes collègues du secteur'}.`, 'Supprimer')) return; }
-    SVC.items.splice(SVC.items.indexOf(it), 1); svcEditI = -1; await svcSave(); if (it.sid) svcChanged(it, true); return renderSvcEd(); }
+    SVC.items.splice(SVC.items.indexOf(it), 1); svcEditI = -1; svcRemind(it, true); await svcSave(); if (it.sid) svcChanged(it, true); return renderSvcEd(); }
   /* v3.0.1 : modifier une mission déjà ajoutée (heures, texte) sans la supprimer */
   if (a === 'edit') {
     const i = +b.dataset.i, it = SVC.items[i]; if (!it) return;
@@ -2120,8 +2130,8 @@ $('#svcEd').addEventListener('click', async e=>{
   if (a === 'add') {
     const d = $('#svcD').value, f = $('#svcF').value, t = $('#svcT').value.trim();
     if (!d || !t) return toast('Indique au moins l\'heure de début et la mission');
-    if (svcEditI >= 0 && SVC.items[svcEditI]) { const o = SVC.items[svcEditI], nw = {...o, d, f, t}; svcStamp(nw, o.ts || Date.now());   /* même jour que la mission d'origine */ SVC.items[svcEditI] = nw; svcEditI = -1; await svcSave(); svcChanged(nw); renderSvcEd(); return toast(`Mission modifiée : ${hm(d)}${f ? ' – ' + hm(f) : ''}`); }
-    const it = {d, f, t}; svcStamp(it, Date.now()); svcShare(it); svcEditI = -1; SVC.items.push(it); svcTouch(); await svcSave(); if (it.sid) svcChanged(it); renderSvcEd(); if (it.sid) toast(`Mission partagée avec ${window.cifMis.mates(it.sk.split('|')[0]).join(', ') || 'ton secteur'}`); return;
+    if (svcEditI >= 0 && SVC.items[svcEditI]) { const o = SVC.items[svcEditI], nw = {...o, d, f, t}; svcStamp(nw, o.ts || Date.now());   /* même jour que la mission d'origine */ SVC.items[svcEditI] = nw; svcEditI = -1; svcRemind(nw); await svcSave(); svcChanged(nw); renderSvcEd(); return toast(`Mission modifiée : ${hm(d)}${f ? ' – ' + hm(f) : ''}`); }
+    const it = {d, f, t}; svcStamp(it, Date.now()); svcShare(it); svcRemind(it); svcEditI = -1; SVC.items.push(it); svcTouch(); await svcSave(); if (it.sid) svcChanged(it); renderSvcEd(); if (it.sid) toast(`Mission partagée avec ${window.cifMis.mates(it.sk.split('|')[0]).join(', ') || 'ton secteur'}`); return;
   }
   if (a === 'reset') { if (!await ask('Effacer la feuille et toutes les missions du service ?', 'Effacer')) return; svcEditI = -1; await svcReset(); renderSvcEd(); }
 });
