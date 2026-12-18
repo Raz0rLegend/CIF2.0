@@ -1915,6 +1915,24 @@ document.head.insertAdjacentHTML('beforeend', `<style>
 html.jour #lsvc .mi.next{background:#fdecec}
 @media (prefers-reduced-motion:reduce){#lsvc .mi.next,#lsvc .mi.next.soon,#lsvc .mi.next.soon .nx{animation:none}}
 #lsvc .none{font-size:12px;color:var(--muted);margin:auto 0}
+/* v3.7.5 : mission finie : 3 h « à confirmer » ; un toucher → ✓ faite, ✕ pas faite (annulée / impossibilité), ↩ retour */
+#lsvc .mi{position:relative;cursor:pointer}
+#lsvc .mi.wait{background:none;box-shadow:inset 0 0 0 1.5px #5a5a60;outline:1.5px dashed #5a5a60;outline-offset:-1.5px;box-shadow:none;color:#b4b4ba}
+#lsvc .mi.wait .wt{display:block;margin-top:2px;font-size:11px;font-weight:700;letter-spacing:.04em;color:#d9a440;text-transform:uppercase}
+html.jour #lsvc .mi.wait{color:#555;outline-color:#9a9aa0}html.jour #lsvc .mi.wait .wt{color:#a16207}
+#lsvc .mi.open>span,#lsvc .mi.open>small{opacity:.3}
+#lsvc .mi .mact{position:absolute;inset:0;border-radius:7px;background:rgba(40,40,44,.6);display:flex;align-items:center;justify-content:center;gap:12px}
+#lsvc .mact button{width:38px;height:38px;border:0;border-radius:19px;display:grid;place-items:center;color:#fff;box-shadow:0 2px 6px rgba(0,0,0,.4);padding:0}
+#lsvc .mact svg{width:19px;height:19px}
+#lsvc .mact .ok{background:#16a34a}#lsvc .mact .ko{background:#d80f26}#lsvc .mact .bk{background:#3a3a3f;color:#ddd}
+#svcWhy{position:fixed;inset:0;z-index:70;display:flex;align-items:flex-end;background:rgba(0,0,0,.55)}
+#svcWhy .sh{width:100%;box-sizing:border-box;padding:16px 18px calc(22px + env(safe-area-inset-bottom));border-radius:22px 22px 0 0;background:#1c1c1e;color:#eee;display:flex;flex-direction:column;gap:10px}
+#svcWhy .sh::before{content:'';width:40px;height:4px;border-radius:2px;background:#48484d;align-self:center}
+#svcWhy h3{margin:0;font-size:18px}#svcWhy p{margin:0;font-size:13.5px;color:#a7a7ad}
+#svcWhy button{min-height:54px;border:1.5px solid #d80f26;border-radius:14px;background:#2a1114;color:#fff;font-weight:700;font-size:15.5px;text-align:left;padding:8px 16px}
+#svcWhy button small{display:block;font-weight:400;font-size:12px;color:#c9a3a8}
+#svcWhy button.bk{border:0;background:#2c2c2f;color:#ddd;text-align:center;font-weight:600}
+html.jour #svcWhy .sh{background:#fff;color:#111}html.jour #svcWhy button{background:#fdecee;color:#111}html.jour #svcWhy button small{color:#7a3a42}html.jour #svcWhy button.bk{background:#eee;color:#111}
 #svcEd,#svcView{position:fixed;inset:0;z-index:60;background:var(--bg)}
 #svcView{background:#000;display:flex;align-items:center;justify-content:center}
 #svcView img{max-width:100%;max-height:100%}
@@ -1952,6 +1970,13 @@ function svcStamp(it, ref){
 }
 const isNow = it => !!it.ts && Date.now() >= it.ts && Date.now() < it.te;
 const svcDone = it => !!it.te && Date.now() >= it.te;
+/* v3.7.5 : état d'une mission — st : 'ok' faite, 'ann' annulée, 'imp' impossibilité de faire ; sans réponse 3 h après la fin : non renseignée */
+const SVC_WAIT = 3 * 3600e3;
+const svcWait = it => !it.st && svcDone(it) && Date.now() - it.te < SVC_WAIT;
+const svcGone = it => !!it.st || (svcDone(it) && !svcWait(it));
+const SVC_ST = {ok:['Faite','#14532d','#bbf7d0'], ann:['Annulée','#3b1216','#fecdd3'], imp:['Impossible','#3b1216','#fecdd3'], nr:['Non renseignée','#2c2c2f','#bbb']};
+const svcStOf = it => it.st || (svcGone(it) ? 'nr' : '');
+let svcOpen = null;   // mission ouverte (ses 3 boutons affichés) sur l'écran du code
 const svcSorted = () => [...SVC.items].sort((a,b)=>(a.ts||0) - (b.ts||0) || (a.d||'').localeCompare(b.d||''));
 /* v3.1.2 : prochaine mission = celle qui commence le plus tôt dans les 12 h à venir (passe minuit pour le service de nuit) */
 const hmMin = t => { const [h, m] = String(t||'').split(':').map(Number); return h * 60 + (m || 0); };
@@ -1979,14 +2004,19 @@ function svcExpired(){
 async function svcReset(){ SVC = {items:[], type:SVC.type}; svcSetUrl(); await svcSave(); }
 async function renderLockSvc(){
   if (svcExpired()) await svcReset();
-  const el = $('#lsvc'), items = svcSorted().filter(it => !svcDone(it)), cur = items.find(it=>isNow(it));
-  /* Au plus 3 missions affichées : la mission en cours puis les suivantes (les missions finies ne s'affichent plus) */
-  const nx = svcNext(items, cur);
-  const shown = (cur ? [cur] : []).concat(items.filter(x => x !== cur)).slice(0, 3);
+  const el = $('#lsvc'), items = svcSorted().filter(it => !svcGone(it)), cur = items.find(it=>isNow(it));
+  /* Au plus 3 missions affichées : celles finies à confirmer (3 h), la mission en cours puis les suivantes */
+  const nx = svcNext(items, cur), wait = items.filter(svcWait);
+  const shown = wait.concat(cur ? [cur] : [], items.filter(x => x !== cur && !svcWait(x))).slice(0, 3);
+  if (svcOpen && !shown.includes(svcOpen)) svcOpen = null;
+  const ICK = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="m5 12.5 4.5 4.5L19 7.5"/></svg>';
+  const IKO = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round"><path d="M6 6l12 12M18 6 6 18"/></svg>';
+  const IBK = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M9 14 4 9l5-5"/><path d="M4 9h10.5a5.5 5.5 0 0 1 0 11H11"/></svg>';
+  const act = it => it === svcOpen ? `<div class="mact"><button type="button" class="ok" data-ls="ok" aria-label="Mission faite">${ICK}</button><button type="button" class="ko" data-ls="ko" aria-label="Mission pas faite">${IKO}</button><button type="button" class="bk" data-ls="back" aria-label="Retour">${IBK}</button></div>` : '';
   const lbl = SVC.type === 'SN' ? 'DPU / SN' : SVC.type === 'SPG' ? 'DPU / SPG' : 'Missions du jour';
   el.innerHTML = `<button type="button" class="sq" data-ls="photo">${svcUrl ? `<img src="${svcUrl}" alt="Service du jour">` : 'Service<br>du jour'}</button>
     <div class="ms"><div class="mh"><span>${lbl}</span><button type="button" data-ls="edit">✎ Modifier</button></div>
-    ${shown.length ? shown.map(it=>`<div class="mi${it===cur?' now':''}${nx && it===nx.it?' next' + (nx.min <= 30 ? ' soon' : ''):''}"><span>${svcLine(it)}</span>${nx && it===nx.it ? `<small class="nx">Prochaine · ${inTxt(nx.min)}</small>` : ''}</div>`).join('') : '<div class="none">Aucune mission. Touche « Modifier » pour les ajouter.</div>'}</div>`;
+    ${shown.length ? shown.map(it=>`<div class="mi${svcWait(it)?' wait':''}${it===svcOpen?' open':''}${it===cur?' now':''}${nx && it===nx.it?' next' + (nx.min <= 30 ? ' soon' : ''):''}" data-ls="mi" data-i="${SVC.items.indexOf(it)}"><span>${svcLine(it)}</span>${svcWait(it) ? '<small class="wt">Terminée · à confirmer</small>' : ''}${nx && it===nx.it ? `<small class="nx">Prochaine · ${inTxt(nx.min)}</small>` : ''}${act(it)}</div>`).join('') : '<div class="none">Aucune mission. Touche « Modifier » pour les ajouter.</div>'}</div>`;
   $('#lock').classList.add('svcOn');
 }
 function renderSvcEd(){
@@ -1997,16 +2027,38 @@ function renderSvcEd(){
     ${svcUrl ? `<img src="${svcUrl}" alt="" data-se="view" style="display:block;width:100%;max-height:260px;object-fit:contain;margin-top:8px;border-radius:10px;background:#000">` : ''}
     <div class="btns"><button type="button" data-se="photo">${svcUrl ? 'Changer la photo' : 'Prendre la feuille en photo'}</button>${svcUrl ? '<button type="button" data-se="rmphoto">Retirer</button>' : ''}</div>
     <div class="sect">Missions</div>
-    ${items.map(it=>{ const i = SVC.items.indexOf(it); return `<div class="row${i===svcEditI?' editing':''}"${isNow(it)&&i!==svcEditI?' style="background:#f2f2f2;color:#111"':svcDone(it)?' style="opacity:.45"':''}><span data-se="edit" data-i="${i}"><b>${esc(hm(it.d))}${it.f ? ' – ' + esc(hm(it.f)) : ''}</b> : ${esc(it.t)}</span><button type="button" data-se="edit" data-i="${i}" aria-label="Modifier">✎</button><button type="button" data-se="del" data-i="${i}" aria-label="Supprimer">✕</button></div>`; }).join('')}
+    ${items.map(it=>{ const i = SVC.items.indexOf(it); return `<div class="row${i===svcEditI?' editing':''}"${isNow(it)&&!it.st&&i!==svcEditI?' style="background:#f2f2f2;color:#111"':svcDone(it)||it.st?' style="opacity:.55"':''}><span data-se="edit" data-i="${i}"><b>${esc(hm(it.d))}${it.f ? ' – ' + esc(hm(it.f)) : ''}</b> : ${esc(it.t)}</span>${(k => k ? `<small style="flex:none;font-size:11px;font-weight:700;padding:3px 8px;border-radius:999px;background:${SVC_ST[k][1]};color:${SVC_ST[k][2]}">${SVC_ST[k][0]}</small>` : svcWait(it) ? '<small style="flex:none;font-size:11px;font-weight:700;color:#d9a440">À confirmer</small>' : '')(svcStOf(it))}<button type="button" data-se="edit" data-i="${i}" aria-label="Modifier">✎</button><button type="button" data-se="del" data-i="${i}" aria-label="Supprimer">✕</button></div>`; }).join('')}
     ${items.length ? '<div class="hint" style="margin-top:6px;font-size:12px;color:var(--muted)">Touche une mission (ou ✎) pour changer ses heures ou son texte.</div>' : ''}
     <div class="add"><input type="time" id="svcD" aria-label="Heure de début"><input type="time" id="svcF" aria-label="Heure de fin"><input id="svcT" placeholder="Mission (ex. ronde secteur X)" autocomplete="off"></div>
     <div class="btns">${svcEditI >= 0 ? '<button type="button" data-se="editno">Annuler</button><button type="button" data-se="add"><b>✓ Enregistrer la modification</b></button>' : '<button type="button" data-se="add"><b>+ Ajouter la mission</b></button>'}</div>
     <div class="btns" style="margin-top:22px"><button type="button" data-se="reset" style="color:#ff8a80">Nouveau service (tout effacer)</button></div>`;
 }
 function openSvcEd(){ svcEditI = -1; renderSvcEd(); $('#svcEd').classList.remove('hidden'); }
-$('#lsvc').addEventListener('click', e=>{
-  const b = e.target.closest('[data-ls]'); if (!b) return;
-  if (b.dataset.ls === 'edit') return openSvcEd();
+/* v3.7.5 : état d'une mission (faite / annulée / impossibilité) : elle quitte l'écran du code, reste grisée dans « Modifier » */
+async function svcSetSt(it, st){
+  it.st = st; it.stAt = Date.now(); await svcSave(); renderLockSvc();
+  if (!$('#svcEd').classList.contains('hidden')) renderSvcEd();
+  toast(`${it.t} : ${({ok:'faite', ann:'annulée', imp:'impossibilité de faire'})[st]}`);
+}
+function svcWhy(it){
+  document.getElementById('svcWhy')?.remove();
+  const w = document.createElement('div'); w.id = 'svcWhy';
+  w.innerHTML = `<div class="sh" role="dialog" aria-label="Mission pas faite"><h3>Mission pas faite</h3><p>${svcLine(it)}</p>
+    <button type="button" data-w="ann">Mission annulée<small>par le PC ou la hiérarchie</small></button>
+    <button type="button" data-w="imp">Intervention · impossibilité de faire<small>appelés ailleurs, urgence, effectif…</small></button>
+    <button type="button" class="bk" data-w="back">Retour</button></div>`;
+  w.onclick = e => { const b = e.target.closest('[data-w]'); if (!b && e.target !== w) return; w.remove(); if (b && b.dataset.w !== 'back') svcSetSt(it, b.dataset.w); };
+  document.body.appendChild(w);
+}
+$('#lsvc').addEventListener('click', async e=>{
+  const b = e.target.closest('[data-ls]'); if (!b) { if (svcOpen) { svcOpen = null; renderLockSvc(); } return; }
+  const ls = b.dataset.ls;
+  if (ls === 'mi') { const it = SVC.items[+b.dataset.i]; svcOpen = svcOpen === it ? null : it; return renderLockSvc(); }
+  if (ls === 'back') { svcOpen = null; return renderLockSvc(); }
+  if (ls === 'ok') { const it = svcOpen; svcOpen = null; if (it) await svcSetSt(it, 'ok'); return; }
+  if (ls === 'ko') { const it = svcOpen; svcOpen = null; renderLockSvc(); if (it) svcWhy(it); return; }
+  if (svcOpen) { svcOpen = null; renderLockSvc(); }
+  if (ls === 'edit') return openSvcEd();
   if (svcUrl) { $('#svcView img').src = svcUrl; $('#svcView').classList.remove('hidden'); } else $('#svcFile').click();
 });
 $('#svcView').onclick = ()=>$('#svcView').classList.add('hidden');
