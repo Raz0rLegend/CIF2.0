@@ -182,7 +182,7 @@ try {
           const nia = ids.filter((p, i) => iaFlags && iaFlags[i]); if (nia.length) d.ia = [...(d.ia || []), ...nia];
           d.mod = LINK.id; d.modAt = new Date().toISOString(); out = {id:d.id, ph:ids[0], ids, added:false}; return `photo ajoutée à ${lbl(d)}`;
         }
-        const id = comId(), ia = ids.filter((p, i) => iaFlags && iaFlags[i]); st.diffP.push({id, nom:x.nom || '', prenom:x.prenom || '', dn:x.dn || '', le:x.le || today(), motif:x.motif || '', ph:ids[0] || '', phs:ids.slice(1), ...(ia.length ? {ia} : {}), by:LINK.id, at:new Date().toISOString(), from:'CIF'});
+        const id = comId(), ia = ids.filter((p, i) => iaFlags && iaFlags[i]); st.diffP.push({id, nom:x.nom || '', prenom:x.prenom || '', dn:x.dn || '', le:x.le || today(), motif:x.motif || '', ...(x.sig ? {sig:String(x.sig).slice(0, 600)} : {}), ph:ids[0] || '', phs:ids.slice(1), ...(ia.length ? {ia} : {}), by:LINK.id, at:new Date().toISOString(), from:'CIF'});
         out = {id, ph:ids[0] || '', ids, added:true}; return `${lbl(x)} ajouté(e)`;
       });
     } catch (e) { ids.forEach(comPhotoDel); throw e; }
