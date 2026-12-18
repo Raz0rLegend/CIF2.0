@@ -43,6 +43,7 @@ try {
     disk:'<path d="M5 3h11l3 3v13a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2z"/><path d="M7 3v5h8V3M7 21v-7h10v7"/>',
     refresh:'<path d="M21 12a9 9 0 1 1-2.6-6.4L21 8M21 3v5h-5"/>',
     info:'<circle cx="12" cy="12" r="9"/><path d="M12 11v6M12 7.5v.5"/>',
+    qr:'<rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><path d="M14 14h3v3M21 14v.5M17 21h4v-4M14 21v-3"/>',
     code:'<path d="m8 8-5 4 5 4M16 8l5 4-5 4M14 5l-4 14"/>',
     trash:'<path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13M10 11v6M14 11v6"/>',
     cal:'<rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M8 3v4M16 3v4M7 14h3M14 14h3M7 17h3"/>',
@@ -75,6 +76,10 @@ try {
 .mfbody[hidden]{display:none}
 .mitem{display:flex;align-items:center;gap:14px;width:calc(100% - 16px);margin:1px 8px;border:0;background:none;padding:11px 12px;border-radius:12px;text-align:left;font-size:15.5px;color:var(--text)}
 .mitem:active{background:rgba(127,127,127,.18)}
+.mitem.mqr{width:calc(100% - 24px);margin:14px 12px 8px;background:#d80f26;color:#fff;font-weight:600;box-shadow:0 2px 8px rgba(0,0,0,.25)}
+.mitem.mqr svg,html.jour .mitem.mqr svg{color:#fff;width:26px;height:26px}
+.mitem.mqr span small{display:block;font-weight:400;font-size:12px;opacity:.85}
+.mitem.mqr:active{background:#b40c20}
 .mitem svg{width:21px;height:21px;color:var(--muted);flex:none}
 .mitem .tagv{margin-left:auto;color:var(--muted);font-size:12px;background:rgba(127,127,127,.16);padding:2px 8px;border-radius:10px;white-space:nowrap}
 .mitem.dev,.mitem.dev svg{color:#f5a524}
@@ -157,6 +162,8 @@ html.jour .btn.sec{color:#141414}
         h += `<button class="msect mfold${open ? ' open' : ''}" data-fold="${esc2(title)}" aria-expanded="${open}"><span>${esc2(title)}</span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M9 6l6 6-6 6"/></svg></button><div class="mfbody"${open ? '' : ' hidden'}>${s}</div>`; }
       else h += `<div class="msect">${esc2(title)}</div>` + s;
     }
+    /* v3.7.4 : QR code d'accès (administrateur), bouton rouge tout en bas du menu — même présentation que dans SERVICE 2.0 */
+    if (window.cifS2QrOk?.()) h += `<button class="mitem mqr" data-mqr>${ico('qr')}<span>QR code d'accès<small>à faire scanner par un agent</small></span></button>`;
     return h;
   }
 
@@ -189,6 +196,7 @@ html.jour .btn.sec{color:#141414}
     drawer.querySelector('aside').onclick = e => { const f = e.target.closest('[data-fold]');
       if (f) { const b = f.nextElementSibling, open = b.hidden; b.hidden = !open; f.classList.toggle('open', open); f.setAttribute('aria-expanded', open); foldSet(f.dataset.fold, open);
         if (open) setTimeout(()=>b.lastElementChild?.scrollIntoView({block:'nearest', behavior:'smooth'}), 30); return; }
+      if (e.target.closest('[data-mqr]')) { closeDrawer(); return window.cifS2ShowQr?.(); }
       const t = e.target.closest('[data-tm]'); if (t) return setTheme(t.dataset.tm); const b = e.target.closest('[data-mi]'); if (b) choose(ITEMS[+b.dataset.mi]); };
   }
   function closeDrawer(now){
