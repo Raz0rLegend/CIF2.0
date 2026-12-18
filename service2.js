@@ -12,7 +12,7 @@ try {
   /* v3.1.6 : les données de SERVICE 2.0 sont dans un dépôt GitHub PRIVÉ. Il faut le jeton d'accès, remis par un gradé
      en QR code (chiffré avec le code maître) ; il est gardé ici chiffré avec la clé de la liaison. */
   const API = 'https://api.github.com/repos/Raz0rLegend/SERVICE2.0-data/contents/';
-  const TKPRE = 'S2T1:';
+  const TKPRE = 'S2T2:';
   async function gh(path, tk){
     const r = await fetch(API + path + '?ref=main', {cache:'no-store', headers:{Accept:'application/vnd.github.raw', Authorization:'Bearer ' + tk, 'X-GitHub-Api-Version':'2022-11-28'}});
     if (r.status === 401 || (r.status === 403 && r.headers.get('x-ratelimit-remaining') !== '0')) { const e = new Error('jeton d\'accès refusé : scanne le QR code d\'accès à jour (menu › SERVICE 2.0)'); e.code = 'NOTOKEN'; throw e; }
@@ -23,12 +23,30 @@ try {
     try { return new TextDecoder().decode(await crypto.subtle.decrypt({name:'AES-GCM', iv:L.tk.iv}, L.key2, L.tk.ct)); } catch { return ''; }
   }
   async function tkSeal(tk, key2){ const iv = crypto.getRandomValues(new Uint8Array(12)); return {iv, ct: await crypto.subtle.encrypt({name:'AES-GCM', iv}, key2, new TextEncoder().encode(tk))}; }
+  /* v3.7.2 : QR daté (S2T2), valable 5 minutes ; l'ancien format sans heure (S2T1) est refusé. Jeton et code maître inchangés. */
+  const TKOLD = 'S2T1:', TKTTL = 5*60e3, TKSKEW = 2*60e3;
   async function tkFromQr(txt, key2){   // texte du QR → jeton (le QR ne s'ouvre qu'avec le bon code maître)
-    if (!String(txt || '').startsWith(TKPRE)) throw new Error('Ce QR code n\'est pas l\'accès SERVICE 2.0');
+    txt = String(txt || '');
+    if (txt.startsWith(TKOLD)) throw new Error('QR code d\'une ancienne version : le gradé doit mettre à jour SERVICE 2.0, puis l\'afficher à nouveau');
+    if (!txt.startsWith(TKPRE)) throw new Error('Ce QR code n\'est pas l\'accès SERVICE 2.0');
     const all = b2u(txt.slice(TKPRE.length));
-    try { return new TextDecoder().decode(await crypto.subtle.decrypt({name:'AES-GCM', iv:all.slice(0,12)}, key2, all.slice(12))); }
+    let o;
+    try { o = JSON.parse(new TextDecoder().decode(await crypto.subtle.decrypt({name:'AES-GCM', iv:all.slice(0,12)}, key2, all.slice(12)))); }
     catch { throw new Error('code maître incorrect'); }
+    const age = Date.now() - (+o.at || 0);
+    if (age > TKTTL) throw new Error('QR code expiré (valable 5 minutes) : demande qu\'on l\'affiche à nouveau');
+    if (age < -TKSKEW) throw new Error('l\'heure du téléphone est fausse : règle l\'heure automatique, puis scanne à nouveau');
+    return String(o.k || '');
   }
+  async function tkToQr(){   // administrateur : QR d'accès daté, comme celui des gradés dans SERVICE 2.0
+    const tk = await tkOpen(); if (!tk) throw new Error('ce téléphone n\'a pas d\'accès à partager');
+    const iv = crypto.getRandomValues(new Uint8Array(12));
+    const ct = new Uint8Array(await crypto.subtle.encrypt({name:'AES-GCM', iv}, LINK.key2, new TextEncoder().encode(JSON.stringify({k:tk, at:Date.now()}))));
+    const all = new Uint8Array(12 + ct.length); all.set(iv); all.set(ct, 12);
+    return TKPRE + u8b(all);
+  }
+  /* v3.7.2 : administrateur = A29 (développeur) ou compte « admin » de SERVICE 2.0 */
+  const isAdm = (st, id) => id === 'A29' || (st?.users || []).some(u => String(u.login || '').toUpperCase().replace(/[\s-]+/g,'') === id && u.role === 'admin');
   /* v3.2.0 : CIF écrit directement dans la liste commune (dépôt privé) : ajout et retrait de personnes et de véhicules, photos
      réduites et chiffrées. Lecture du planning, modification de la seule liste de diffusion, réécriture avec contrôle de version
      (si SERVICE 2.0 a enregistré entre-temps, on relit et on recommence ; SERVICE fusionne de son côté). */
@@ -352,6 +370,7 @@ try {
       let mates = []; try { const W = monday(today), wk = st.weeks?.[W], d = Math.round((P(today) - P(W)) / 864e5), mine = wk?.cells?.[LINK.id]?.[d];
         if (mine && !ABS[mine]) mates = Object.keys(wk.cells).filter(id => id !== LINK.id && wk.cells[id][d] === mine); } catch {}
       LINK.mates = { date: today, ids: mates };
+      LINK.adm = isAdm(st, LINK.id);
       LINK.agents = { A: (st.order?.A || []).slice(), B: (st.order?.B || []).slice() };   // v3.7.1 : indicatifs seuls, pour « Ajouter un collègue »
       LINK.last = { date: today, ts: Date.now(), today: dayText(st, LINK.id, today), tomorrow: dayText(st, LINK.id, addD(today, 1)), err: '', sheet: lines ? { date: sd, lines } : null, wks };
     } catch (e) { LINK.last = Object.assign({}, LINK.last, { err: e.message, ts: Date.now() }); }
@@ -448,7 +467,7 @@ try {
     try { st = await fetchPlanning(k, tk); } catch (e) { if (G && /incorrect/.test(e.message)) throw new Error(await G.fail('svc')); throw e; }
     G && await G.ok('svc');
     if (!(st.order?.A || []).concat(st.order?.B || []).includes(id)) throw new Error(`Indicatif ${id} absent du planning`);
-    LINK = Object.assign({}, LINK && LINK.id === id ? LINK : {}, { id, key: k[1], key2: k[2], tk: await tkSeal(tk, k[2]) });
+    LINK = Object.assign({}, LINK && LINK.id === id ? LINK : {}, { id, key: k[1], key2: k[2], tk: await tkSeal(tk, k[2]), adm: isAdm(st, id) });
     await save(); return true;
   }
   window.cifS2Upgrade = async (code, src) => {   // liaison ancienne (clé de lecture seule, ou sans jeton d'accès) : on la refait une fois
@@ -487,6 +506,7 @@ try {
         <div class="row2" style="margin-top:6px"><button class="btn sec" id="s2Img">Image du QR (PC)</button><button class="btn sec" id="s2TkBtn">Jeton (administrateur)</button></div>
         <div id="s2TkBox" hidden><label class="f">Jeton GitHub</label><input id="s2TkIn" type="password" autocomplete="off" placeholder="github_pat_…"><div class="row2"><button class="btn" id="s2TkOk">Valider le jeton</button><span></span></div></div>
         <input type="file" id="s2File" accept="image/*" hidden>`}
+        ${LINK.adm && LINK.key2 && LINK.tk ? '<div class="row2"><button class="btn" id="s2Qr">Afficher le QR code d\'accès</button><span></span></div>' : ''}
         <div class="row2"><button class="btn sec" id="s2Now">Relire maintenant</button><button class="btn sec" id="s2Off">Retirer la liaison</button></div>`
       : `<label class="f">Indicatif SERVICE 2.0</label><input id="s2Id" placeholder="ex. A29" autocapitalize="characters" autocomplete="off">
         <label class="f">Code maître</label><input id="s2Code" type="password" inputmode="text" autocapitalize="off" autocorrect="off" spellcheck="false" autocomplete="off">
@@ -519,6 +539,10 @@ try {
     el.querySelector('#s2File')?.addEventListener('change', e=>{ const f = e.target.files[0]; e.target.value = ''; if (f) go({file:f}); });
     el.querySelector('#s2TkBtn')?.addEventListener('click', ()=>{ const b = el.querySelector('#s2TkBox'); b.hidden = !b.hidden; if (!b.hidden) el.querySelector('#s2TkIn').focus(); });
     el.querySelector('#s2TkOk')?.addEventListener('click', ()=>{ const t = el.querySelector('#s2TkIn').value.trim(); if (!t) return toast('Colle le jeton GitHub'); el.querySelector('#s2TkIn').value = ''; go({token:t}); });
+    el.querySelector('#s2Qr')?.addEventListener('click', async ()=>{
+      try { await window.QRS.showText(await tkToQr(), 'QR code d\'accès', 'À scanner par l\'agent, devant toi (CIF › menu › SERVICE 2.0, ou SERVICE 2.0 › Accès aux données), après avoir saisi le code maître. Valable 5 minutes. Ne le photographie pas et ne l\'envoie pas.', 60); }
+      catch (e) { toast(e.message); }
+    });
     el.querySelector('#s2Now')?.addEventListener('click', async ()=>{ await refresh(true); toast(LINK?.last?.err ? '' + LINK.last.err : 'Planning relu'); });
     el.querySelector('#s2Off')?.addEventListener('click', async ()=>{ LINK = null; await save(); paintSec(); paint(); toast('Liaison retirée'); });
   }

@@ -228,5 +228,20 @@ async function imageText(file){
     return null;
   } catch { return null; } finally { URL.revokeObjectURL(u); }
 }
-window.QRS = {show:showFiches, scan:openScan, scanText, imageText, encode, decode};
+/* v3.7.2 : QR d'un texte (accès SERVICE 2.0, administrateur), fermé seul après ttl secondes */
+const tq = mkSheet('qrTk', 'QR code d\'accès', `<div id="tqBox" style="margin-top:12px"></div><p id="tqTtl" style="text-align:center;color:var(--muted);font-size:14px;margin:12px 0 0"></p><p id="tqNote" class="hint" style="color:var(--muted);font-size:13px;margin-top:12px;line-height:1.45"></p>`);
+let tqT = null;
+function closeTq(){ clearInterval(tqT); tq.classList.add('hidden'); tq.querySelector('#tqBox').innerHTML = ''; }
+tq.querySelector('[data-close]').onclick = closeTq;
+async function showText(txt, title, note, ttl){
+  try { await ensureLibs(); } catch { return libErr(); }
+  const c = qrCanvas(te.encode(txt)); if (!c) return toast('QR impossible');
+  tq.querySelector('h2').textContent = title; tq.querySelector('#tqNote').textContent = note || '';
+  const box = tq.querySelector('#tqBox'); box.innerHTML = ''; box.appendChild(c);
+  tq.classList.remove('hidden');
+  clearInterval(tqT); const end = Date.now() + (ttl || 60) * 1e3, t = tq.querySelector('#tqTtl');
+  const tick = ()=>{ const left = Math.ceil((end - Date.now()) / 1e3); if (left <= 0) return closeTq(); t.textContent = `Se ferme dans ${left} s`; };
+  tick(); tqT = setInterval(tick, 500);
+}
+window.QRS = {show:showFiches, showText, scan:openScan, scanText, imageText, encode, decode};
 })();
