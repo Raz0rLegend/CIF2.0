@@ -190,13 +190,17 @@ try {
 } catch (e) { console.error('[CIF] scandebug.js', e); setTimeout(()=>{ throw e; }); }
 /* ===== devmode.js ===== */
 try {
-/* CIF 2.0 — v1.2.4 : mode développeur (Réglages › Zone sensible › Mode développeur, code 3110).
+/* CIF 2.0 — v1.2.4 : mode développeur (Réglages › Zone sensible › Mode développeur).
+   v3.7.3 : plus aucun code dans l'appli. C'est le code développeur de SERVICE 2.0 (12 caractères minimum) : son empreinte arrive
+   avec la liaison SERVICE 2.0 (données chiffrées) et le code saisi est comparé à cette empreinte. Sans liaison, ou tant que
+   le code n'a pas été changé dans SERVICE 2.0, le mode développeur reste fermé. Essais limités comme les autres codes.
    Regroupe les outils de dépannage : mode test de lecture des pièces, bandeau de diagnostic du clavier,
    informations techniques, vérification des modules, journal d'erreurs, rapport à copier, remises à zéro.
    Le rapport ne contient aucune donnée de fiche (ni nom, ni plaque, ni photo). */
 (()=>{
   const LS = (k, v) => { try { if (v === undefined) return localStorage.getItem(k); if (v === null) localStorage.removeItem(k); else localStorage.setItem(k, v); } catch {} };
-  const isDev = () => LS('cifDev') === '1';
+  if (LS('cifDev') === '1' && LS('cifDev2') !== '1') { LS('cifDev', null); LS('cifScanDbg', null); LS('cifKbDbg', null); }   // v3.7.3 : ancien accès refermé une fois
+  const isDev = () => LS('cifDev') === '1' && LS('cifDev2') === '1';
   window.cifIsDev = isDev;
 
   /* ----- Journal d'erreurs (messages techniques seulement, 60 derniers) ----- */
@@ -246,7 +250,7 @@ try {
 #devCode{display:flex;gap:8px;margin-top:8px}#devCode input{flex:1;min-width:0}#devCode .btn{width:auto;margin:0;padding:0 16px}
 </style>`);
   const wipe = document.getElementById('wipe');
-  wipe?.insertAdjacentHTML('afterend', `<button class="btn sec" id="devBtn" style="margin-top:8px">Mode développeur</button><div id="devCode" class="hidden"><input id="devPin" type="password" inputmode="numeric" maxlength="8" placeholder="Code développeur" autocomplete="off"><button class="btn" id="devOk">Valider</button></div><div id="devSec" class="hidden"></div>`);
+  wipe?.insertAdjacentHTML('afterend', `<button class="btn sec" id="devBtn" style="margin-top:8px">Mode développeur</button><div id="devCode" class="hidden"><input id="devPin" type="password" autocapitalize="off" autocorrect="off" spellcheck="false" placeholder="Code développeur" autocomplete="off"><button class="btn" id="devOk">Valider</button></div><div id="devSec" class="hidden"></div>`);
   const sec = document.getElementById('devSec');
   function build(){
     sec.innerHTML = `<h3>Mode développeur</h3>
@@ -275,7 +279,7 @@ try {
       setTimeout(()=>location.reload(), 400);
     };
     document.getElementById('dvOcr').onclick = async ()=>{ await dbDel('meta','mrzlib').catch(()=>{}); await dbDel('meta','ocrfra').catch(()=>{}); toast('Module de lecture retiré : il sera retéléchargé au prochain scan (réseau nécessaire)'); refresh(); };
-    document.getElementById('dvOut').onclick = ()=>{ LS('cifDev', null); LS('cifScanDbg', null); LS('cifKbDbg', null); window.cifScanSync?.(); window.cifKbSync?.(); show(); toast('Mode développeur désactivé'); };
+    document.getElementById('dvOut').onclick = ()=>{ LS('cifDev', null); LS('cifDev2', null); LS('cifScanDbg', null); LS('cifKbDbg', null); window.cifScanSync?.(); window.cifKbSync?.(); show(); toast('Mode développeur désactivé'); };
   }
   function showErrs(){ const p = document.getElementById('dvErr'); if (p) p.textContent = errText(); }
   async function refresh(){ const p = document.getElementById('dvInfo'); if (p) p.textContent = await info(); showErrs(); }
@@ -287,9 +291,15 @@ try {
     if (on) { if (!sec.firstChild) build(); refresh(); } else sec.innerHTML = '';
   }
   document.getElementById('devBtn').onclick = ()=>{ const c = document.getElementById('devCode'); c.classList.remove('hidden'); const p = document.getElementById('devPin'); p.value = ''; p.focus(); };
-  const tryCode = ()=>{ const p = document.getElementById('devPin');
-    if (p.value === '3110') { LS('cifDev', '1'); show(); toast('Mode développeur activé'); setTimeout(()=>sec.scrollIntoView({block:'start', behavior:'smooth'}), 100); }
-    else { p.value = ''; toast('Code incorrect'); navigator.vibrate?.(150); } };
+  const tryCode = async ()=>{ const p = document.getElementById('devPin'), G = window.cifGuard, v = p.value;
+    if (!window.cifDevCheck) return toast('Module SERVICE 2.0 indisponible');
+    const w = G ? await G.wait('dev') : 0; if (w) return toast(`Trop d'essais : réessaie dans ${G.fmt(w)}`);
+    if (!v) return;
+    toast('Vérification…');
+    const r = await window.cifDevCheck(v);
+    if (r === null) { p.value = ''; return toast('Mode développeur : relie d\'abord CIF à SERVICE 2.0 (menu › SERVICE 2.0), avec un code développeur changé dans SERVICE 2.0'); }
+    if (r) { G && await G.ok('dev'); LS('cifDev', '1'); LS('cifDev2', '1'); show(); toast('Mode développeur activé'); setTimeout(()=>sec.scrollIntoView({block:'start', behavior:'smooth'}), 100); }
+    else { p.value = ''; toast(G ? await G.fail('dev') : 'Code incorrect'); navigator.vibrate?.(150); } };
   document.getElementById('devOk').onclick = tryCode;
   document.getElementById('devPin').addEventListener('keydown', e=>{ if (e.key === 'Enter') tryCode(); });
   document.getElementById('btnSettings')?.addEventListener('click', ()=>setTimeout(show, 0));
