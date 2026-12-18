@@ -97,12 +97,19 @@ try {
       const txt = j.content ? new TextDecoder().decode(b2u(j.content.replace(/\s/g, ''))) : await (await gh('planning.json', tk)).text();
       const st = await decDoc(JSON.parse(txt));
       st.diffP = Array.isArray(st.diffP) ? st.diffP : []; st.diffV = Array.isArray(st.diffV) ? st.diffV : [];
+      const known = new Set(st.diffP.concat(st.diffV).map(x => x.id)), nRep = (st.campReports || []).length;   // v3.8.0 : pour les notifications
       const msg = fn(st); if (!msg) return st;
       if (Array.isArray(st.log)) { st.log.push({at:new Date().toISOString(), by:LINK.id, action:what || 'Diffusion', detail:msg + ' (depuis CIF 2.0)'}); if (st.log.length > 2000) st.log.splice(0, st.log.length - 2000); }
       const e = await encBytes(new TextEncoder().encode(JSON.stringify(st)));
       const doc = {enc:'AES-GCM', v:2, iv:e.iv, ct:e.ct};
       const put = await ghReq('planning.json', tk, {method:'PUT', body:JSON.stringify({message:`${what === 'Campagne' ? 'Campagne : déclaration de PV' : 'Diffusions de recherche mises à jour'} — ${LINK.id} (CIF)`, content:u8b(new TextEncoder().encode(JSON.stringify(doc))), sha:j.sha, branch:'main'})});
-      if (put.ok) { LINK.shared = sharedFrom(st); await save(); return st; }
+      if (put.ok) { LINK.shared = sharedFrom(st); await save();
+        try { const P = window.cifPush;
+          if (st.diffP.concat(st.diffV).some(x => x.id && !known.has(x.id))) P?.ping((st.order?.A || []).concat(st.order?.B || []), 'diff');
+          if ((st.campReports || []).length > nRep) { const g = (st.order?.A || []).includes(LINK.id) ? 'A' : 'B';
+            P?.ping((st.users || []).filter(u => u.role === 'admin' || (st.order?.[g] || []).includes(String(u.login || '').toUpperCase())).map(u => String(u.login || '').toUpperCase()), 'camp'); }
+        } catch {}
+        return st; }
       if (put.status !== 409 && put.status !== 422) throw new Error('enregistrement refusé (HTTP ' + put.status + ')');
     }
     throw new Error('liste modifiée en même temps ailleurs : réessaie');
@@ -164,6 +171,8 @@ try {
     throw new Error('modifié en même temps ailleurs : réessaie');
   };
   window.cifS2Me = () => LINK?.id || '';
+  window.cifPushCfg = () => LINK?.key2 ? LINK.push || null : null;
+  window.cifAllAgents = () => (LINK?.agents?.A || []).concat(LINK?.agents?.B || []);
 
   /* personne : { nom, prenom, dn, motif } ; photo : JPEG 240 × 300 en base64, ou rien. Renvoie { id, ph, added } */
   /* v3.6.0 : plusieurs photos (ph = la 1re, phs = les suivantes) ; personne inconnue (sans nom) : un intitulé (motif) suffit,
@@ -386,6 +395,7 @@ try {
       LINK.mates = { date: today, ids: mates };
       LINK.sect = sectFrom(st, today);   // v3.7.6 : secteur et équipiers d'hier, aujourd'hui et demain (missions partagées)
       LINK.adm = isAdm(st, LINK.id); LINK.dev = devFp(st);
+      { const pc = st.cfg?.push; LINK.push = pc && pc.url && pc.vapid && pc.key ? {url:String(pc.url), vapid:String(pc.vapid), key:String(pc.key)} : null; }   // v3.8.0 : relais de notifications
       LINK.agents = { A: (st.order?.A || []).slice(), B: (st.order?.B || []).slice() };   // v3.7.1 : indicatifs seuls, pour « Ajouter un collègue »
       LINK.last = { date: today, ts: Date.now(), today: dayText(st, LINK.id, today), tomorrow: dayText(st, LINK.id, addD(today, 1)), err: '', sheet: lines ? { date: sd, lines } : null, wks };
     } catch (e) { LINK.last = Object.assign({}, LINK.last, { err: e.message, ts: Date.now() }); }
@@ -586,6 +596,7 @@ try {
         <div class="row2" style="margin-top:6px"><button class="btn sec" id="s2Img">Image du QR (PC)</button><button class="btn sec" id="s2TkBtn">Jeton (administrateur)</button></div>
         <div id="s2TkBox" hidden><label class="f">Jeton GitHub</label><input id="s2TkIn" type="password" autocomplete="off" placeholder="github_pat_…"><div class="row2"><button class="btn" id="s2TkOk">Valider le jeton</button><span></span></div></div>
         <input type="file" id="s2File" accept="image/*" hidden>`}
+        ${window.cifPush?.on() ? `<div class="row2"><button class="btn sec" id="s2Push">Notifications sur ce téléphone : ${window.cifPush.active() ? 'activées' : 'désactivées'}</button><span></span></div>` : ''}
         <div class="row2"><button class="btn sec" id="s2Now">Relire maintenant</button><button class="btn sec" id="s2Off">Retirer la liaison</button></div>`
       : `<label class="f">Indicatif SERVICE 2.0</label><input id="s2Id" placeholder="ex. A29" autocapitalize="characters" autocomplete="off">
         <label class="f">Code maître</label><input id="s2Code" type="password" inputmode="text" autocapitalize="off" autocorrect="off" spellcheck="false" autocomplete="off">
@@ -618,6 +629,7 @@ try {
     el.querySelector('#s2File')?.addEventListener('change', e=>{ const f = e.target.files[0]; e.target.value = ''; if (f) go({file:f}); });
     el.querySelector('#s2TkBtn')?.addEventListener('click', ()=>{ const b = el.querySelector('#s2TkBox'); b.hidden = !b.hidden; if (!b.hidden) el.querySelector('#s2TkIn').focus(); });
     el.querySelector('#s2TkOk')?.addEventListener('click', ()=>{ const t = el.querySelector('#s2TkIn').value.trim(); if (!t) return toast('Colle le jeton GitHub'); el.querySelector('#s2TkIn').value = ''; go({token:t}); });
+    el.querySelector('#s2Push')?.addEventListener('click', async ()=>{ await window.cifPush.toggle(); paintSec(); });
     el.querySelector('#s2Now')?.addEventListener('click', async ()=>{ await refresh(true); toast(LINK?.last?.err ? '' + LINK.last.err : 'Planning relu'); });
     el.querySelector('#s2Off')?.addEventListener('click', async ()=>{ LINK = null; await save(); paintSec(); paint(); toast('Liaison retirée'); });
   }
