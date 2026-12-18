@@ -45,6 +45,14 @@ try {
     const all = new Uint8Array(12 + ct.length); all.set(iv); all.set(ct, 12);
     return TKPRE + u8b(all);
   }
+  /* v3.7.3 : empreinte du code développeur de SERVICE 2.0 (seulement s'il a été changé : 12 caractères minimum, v ≥ 2) */
+  const devFp = st => { const d = st?.cfg?.dev; return d && d.v >= 2 && d.s && d.h ? { s: String(d.s), h: String(d.h) } : null; };
+  window.cifDevCheck = async code => {   // null : pas d'empreinte (pas de liaison, ou code pas encore changé dans SERVICE 2.0)
+    const d = LINK?.dev; if (!d) return null;
+    const base = await crypto.subtle.importKey('raw', new TextEncoder().encode(String(code)), 'PBKDF2', false, ['deriveBits']);
+    const b = new Uint8Array(await crypto.subtle.deriveBits({name:'PBKDF2', salt:new TextEncoder().encode(d.s), iterations:600000, hash:'SHA-256'}, base, 256));
+    let x = ''; for (const c of b) x += String.fromCharCode(c); return btoa(x) === d.h;
+  };
   /* v3.7.2 : administrateur = A29 (développeur) ou compte « admin » de SERVICE 2.0 */
   const isAdm = (st, id) => id === 'A29' || (st?.users || []).some(u => String(u.login || '').toUpperCase().replace(/[\s-]+/g,'') === id && u.role === 'admin');
   /* v3.2.0 : CIF écrit directement dans la liste commune (dépôt privé) : ajout et retrait de personnes et de véhicules, photos
@@ -370,7 +378,7 @@ try {
       let mates = []; try { const W = monday(today), wk = st.weeks?.[W], d = Math.round((P(today) - P(W)) / 864e5), mine = wk?.cells?.[LINK.id]?.[d];
         if (mine && !ABS[mine]) mates = Object.keys(wk.cells).filter(id => id !== LINK.id && wk.cells[id][d] === mine); } catch {}
       LINK.mates = { date: today, ids: mates };
-      LINK.adm = isAdm(st, LINK.id);
+      LINK.adm = isAdm(st, LINK.id); LINK.dev = devFp(st);
       LINK.agents = { A: (st.order?.A || []).slice(), B: (st.order?.B || []).slice() };   // v3.7.1 : indicatifs seuls, pour « Ajouter un collègue »
       LINK.last = { date: today, ts: Date.now(), today: dayText(st, LINK.id, today), tomorrow: dayText(st, LINK.id, addD(today, 1)), err: '', sheet: lines ? { date: sd, lines } : null, wks };
     } catch (e) { LINK.last = Object.assign({}, LINK.last, { err: e.message, ts: Date.now() }); }
@@ -467,7 +475,7 @@ try {
     try { st = await fetchPlanning(k, tk); } catch (e) { if (G && /incorrect/.test(e.message)) throw new Error(await G.fail('svc')); throw e; }
     G && await G.ok('svc');
     if (!(st.order?.A || []).concat(st.order?.B || []).includes(id)) throw new Error(`Indicatif ${id} absent du planning`);
-    LINK = Object.assign({}, LINK && LINK.id === id ? LINK : {}, { id, key: k[1], key2: k[2], tk: await tkSeal(tk, k[2]), adm: isAdm(st, id) });
+    LINK = Object.assign({}, LINK && LINK.id === id ? LINK : {}, { id, key: k[1], key2: k[2], tk: await tkSeal(tk, k[2]), adm: isAdm(st, id), dev: devFp(st) });
     await save(); return true;
   }
   window.cifS2Upgrade = async (code, src) => {   // liaison ancienne (clé de lecture seule, ou sans jeton d'accès) : on la refait une fois
