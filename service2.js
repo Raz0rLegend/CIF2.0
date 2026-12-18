@@ -45,6 +45,12 @@ try {
     const all = new Uint8Array(12 + ct.length); all.set(iv); all.set(ct, 12);
     return TKPRE + u8b(all);
   }
+  /* v3.7.4 : QR code d'accès de l'administrateur, affiché depuis le bouton rouge en bas du menu (comme dans SERVICE 2.0) */
+  window.cifS2QrOk = () => !!(LINK?.adm && LINK.key2 && LINK.tk);
+  window.cifS2ShowQr = async () => {
+    try { await window.QRS.showText(await tkToQr(), 'QR code d\'accès', 'À scanner par l\'agent, devant toi (CIF › menu › SERVICE 2.0, ou SERVICE 2.0 › Accès aux données), après avoir saisi le code maître. Valable 5 minutes. Ne le photographie pas et ne l\'envoie pas.', 60); }
+    catch (e) { toast(e.message); }
+  };
   /* v3.7.3 : empreinte du code développeur de SERVICE 2.0 (seulement s'il a été changé : 12 caractères minimum, v ≥ 2) */
   const devFp = st => { const d = st?.cfg?.dev; return d && d.v >= 2 && d.s && d.h ? { s: String(d.s), h: String(d.h) } : null; };
   window.cifDevCheck = async code => {   // null : pas d'empreinte (pas de liaison, ou code pas encore changé dans SERVICE 2.0)
@@ -514,7 +520,6 @@ try {
         <div class="row2" style="margin-top:6px"><button class="btn sec" id="s2Img">Image du QR (PC)</button><button class="btn sec" id="s2TkBtn">Jeton (administrateur)</button></div>
         <div id="s2TkBox" hidden><label class="f">Jeton GitHub</label><input id="s2TkIn" type="password" autocomplete="off" placeholder="github_pat_…"><div class="row2"><button class="btn" id="s2TkOk">Valider le jeton</button><span></span></div></div>
         <input type="file" id="s2File" accept="image/*" hidden>`}
-        ${LINK.adm && LINK.key2 && LINK.tk ? '<div class="row2"><button class="btn" id="s2Qr">Afficher le QR code d\'accès</button><span></span></div>' : ''}
         <div class="row2"><button class="btn sec" id="s2Now">Relire maintenant</button><button class="btn sec" id="s2Off">Retirer la liaison</button></div>`
       : `<label class="f">Indicatif SERVICE 2.0</label><input id="s2Id" placeholder="ex. A29" autocapitalize="characters" autocomplete="off">
         <label class="f">Code maître</label><input id="s2Code" type="password" inputmode="text" autocapitalize="off" autocorrect="off" spellcheck="false" autocomplete="off">
@@ -547,10 +552,6 @@ try {
     el.querySelector('#s2File')?.addEventListener('change', e=>{ const f = e.target.files[0]; e.target.value = ''; if (f) go({file:f}); });
     el.querySelector('#s2TkBtn')?.addEventListener('click', ()=>{ const b = el.querySelector('#s2TkBox'); b.hidden = !b.hidden; if (!b.hidden) el.querySelector('#s2TkIn').focus(); });
     el.querySelector('#s2TkOk')?.addEventListener('click', ()=>{ const t = el.querySelector('#s2TkIn').value.trim(); if (!t) return toast('Colle le jeton GitHub'); el.querySelector('#s2TkIn').value = ''; go({token:t}); });
-    el.querySelector('#s2Qr')?.addEventListener('click', async ()=>{
-      try { await window.QRS.showText(await tkToQr(), 'QR code d\'accès', 'À scanner par l\'agent, devant toi (CIF › menu › SERVICE 2.0, ou SERVICE 2.0 › Accès aux données), après avoir saisi le code maître. Valable 5 minutes. Ne le photographie pas et ne l\'envoie pas.', 60); }
-      catch (e) { toast(e.message); }
-    });
     el.querySelector('#s2Now')?.addEventListener('click', async ()=>{ await refresh(true); toast(LINK?.last?.err ? '' + LINK.last.err : 'Planning relu'); });
     el.querySelector('#s2Off')?.addEventListener('click', async ()=>{ LINK = null; await save(); paintSec(); paint(); toast('Liaison retirée'); });
   }
