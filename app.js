@@ -2401,7 +2401,8 @@ function diffAlertShow(){
   const destUi = () => { $('#d_destBox').style.display = !editId && window.cifComCanWrite?.() ? '' : 'none'; $('#d_dest').querySelectorAll('button').forEach(b=>b.classList.toggle('on', b.dataset.dest === dest)); };
   const reset = () => { editId = null; phs = []; fresh = new Set(); gone = []; ia = new Set(); $('#d_iaNext').checked = false; for (const id of ['d_nom','d_prenom','d_dn','d_mot']) $('#'+id).value = ''; $('#d_save').textContent = 'Ajouter'; $('#d_cancel').style.display = 'none'; prev(); destUi(); };
   function list(){
-    const L = [...diffList()].sort((a,b)=>(!a.nom && !a.prenom) - (!b.nom && !b.prenom) || diffName(a).localeCompare(diffName(b), 'fr'));
+    const when = d => typeof d.at === 'number' ? d.at : Date.parse(d.modAt || d.at || '') || 0;   // v3.7.7 : la plus récente en haut
+    const L = [...diffList()].sort((a,b)=>when(b) - when(a) || diffName(a).localeCompare(diffName(b), 'fr'));
     $('#diffCount').textContent = `Répertoire (${L.length})`;
     const com = (window.cifShared && window.cifShared().p) || [];
     const canCom = !!window.cifComCanWrite?.();
