@@ -384,6 +384,7 @@ try {
       let mates = []; try { const W = monday(today), wk = st.weeks?.[W], d = Math.round((P(today) - P(W)) / 864e5), mine = wk?.cells?.[LINK.id]?.[d];
         if (mine && !ABS[mine]) mates = Object.keys(wk.cells).filter(id => id !== LINK.id && wk.cells[id][d] === mine); } catch {}
       LINK.mates = { date: today, ids: mates };
+      LINK.sect = sectFrom(st, today);   // v3.7.6 : secteur et équipiers d'hier, aujourd'hui et demain (missions partagées)
       LINK.adm = isAdm(st, LINK.id); LINK.dev = devFp(st);
       LINK.agents = { A: (st.order?.A || []).slice(), B: (st.order?.B || []).slice() };   // v3.7.1 : indicatifs seuls, pour « Ajouter un collègue »
       LINK.last = { date: today, ts: Date.now(), today: dayText(st, LINK.id, today), tomorrow: dayText(st, LINK.id, addD(today, 1)), err: '', sheet: lines ? { date: sd, lines } : null, wks };
@@ -439,6 +440,71 @@ try {
   /* v3.1.0 : diffusions communes + chiffrement des fiches partagées d'appli à appli (clé du code maître) */
   window.cifShared = () => LINK?.key && LINK.shared ? LINK.shared : { p: [], v: [], ts: 0 };
   window.cifS2Refresh = () => refresh(true);
+  /* ----- v3.7.6 : missions du jour partagées avec les collègues du même secteur -----
+     Secteur : une PS (ou toute autre vacation) avec ceux qui ont le même code ce jour-là ; WURT, MV, SBM, SR et JE par
+     demi-journée (WURT1-2 / WURT3-4-5, MV1-2-3 / MV11-12-13…). Les missions vont dans missions.json (dépôt privé), chiffrées
+     avec le code maître, rangées par jour et par secteur ; on ne garde qu'hier, aujourd'hui et demain. */
+  const SECT_A = {WURT:[3,4,5], MV:[11,12,13], SBM:[11,12,13], SR:[3,4,5], JE:[3,4,5]};
+  function sectKey(code){
+    code = String(code || '').toUpperCase(); if (code === 'JE1WE') code = 'JE1';
+    const m = /^([A-Z]+)(\d+)$/.exec(code);
+    return m && SECT_A[m[1]] ? m[1] + '-' + (SECT_A[m[1]].includes(+m[2]) ? 'A' : 'M') : code;
+  }
+  function sectFrom(st, today){
+    const out = {};
+    for (const dt of [addD(today, -1), today, addD(today, 1)]) {
+      const W = monday(dt), wk = st.weeks?.[W], d = Math.round((P(dt) - P(W)) / 864e5), mine = wk?.cells?.[LINK.id]?.[d];
+      if (!mine || ABS[mine]) continue;
+      const k = sectKey(mine);
+      out[dt] = { code: mine, key: k, mates: Object.keys(wk.cells).filter(id => id !== LINK.id && wk.cells[id][d] && !ABS[wk.cells[id][d]] && sectKey(wk.cells[id][d]) === k) };
+    }
+    return out;
+  }
+  let misTag = '', misCache = null;
+  async function misRead(tk, fresh){   // {doc, sha} ; doc = {days:{date:{secteur:[missions]}}}
+    const h = {Accept:'application/vnd.github+json', Authorization:'Bearer ' + tk, 'X-GitHub-Api-Version':'2022-11-28'};
+    if (!fresh && misTag && misCache) h['If-None-Match'] = misTag;
+    const r = await fetch(API + 'missions.json?ref=main', {cache:'no-store', headers:h});
+    if (r.status === 304) return misCache;
+    if (r.status === 404) return (misCache = {doc:{days:{}}, sha:null});
+    if (!r.ok) throw new Error('missions (HTTP ' + r.status + ')');
+    const j = await r.json(); misTag = r.headers.get('etag') || '';
+    let doc = {days:{}};
+    try { doc = await decDoc(JSON.parse(new TextDecoder().decode(b2u(j.content.replace(/\s/g, ''))))); if (!doc || typeof doc.days !== 'object') doc = {days:{}}; } catch {}   // code maître changé : on repart de zéro (missions éphémères)
+    return (misCache = {doc, sha:j.sha});
+  }
+  window.cifMis = {
+    key: dt => LINK?.key2 && LINK.tk && LINK.sect?.[dt] ? LINK.sect[dt].key : null,
+    me: () => LINK?.id || '',
+    mates: dt => LINK?.sect?.[dt]?.mates || [],
+    async pull(){   // missions partagées des secteurs où je suis : [{date, key, items}]
+      if (!canWrite() || !LINK.sect) return null;
+      const tk = await tkOpen(); if (!tk) return null;
+      const {doc} = await misRead(tk);
+      return Object.entries(LINK.sect).map(([dt, x]) => ({date: dt, key: x.key, items: (doc.days[dt] || {})[x.key] || []}));
+    },
+    async push(list){   // [{date, key, item}] : chaque mission remplace la version plus ancienne du même id
+      if (!canWrite() || !list.length) return false;
+      const tk = await tkOpen(); if (!tk) return false;
+      const keep = new Set(LINK.sect ? Object.keys(LINK.sect) : []), today = iso(new Date());
+      [addD(today, -1), today, addD(today, 1)].forEach(x => keep.add(x));
+      for (let i = 0; i < 4; i++) {
+        const {doc, sha} = await misRead(tk, true);
+        for (const {date, key, item} of list) {
+          const day = doc.days[date] = doc.days[date] || {}, arr = day[key] = day[key] || [], j = arr.findIndex(x => x.sid === item.sid);
+          if (j < 0) arr.push(item); else if ((item.at || 0) >= (arr[j].at || 0)) arr[j] = item;
+        }
+        Object.keys(doc.days).forEach(dt => { if (!keep.has(dt)) delete doc.days[dt]; });
+        const e = await encBytes(new TextEncoder().encode(JSON.stringify(doc)));
+        const body = {message:`Missions du jour — ${LINK.id} (CIF)`, content:u8b(new TextEncoder().encode(JSON.stringify({enc:'AES-GCM', v:2, iv:e.iv, ct:e.ct}))), branch:'main'};
+        if (sha) body.sha = sha;
+        const put = await ghReq('missions.json', tk, {method:'PUT', body:JSON.stringify(body)});
+        if (put.ok) { misTag = ''; misCache = null; return true; }
+        if (put.status !== 409 && put.status !== 422) return false;
+      }
+      return false;
+    }
+  };
   /* v3.7.0 : campagnes (créées par les gradés dans SERVICE 2.0) ; l'agent déclare ses PV depuis CIF, un gradé valide dans SERVICE */
   window.cifCamp = () => LINK?.key ? { me: LINK.id, c: LINK.shared?.c || [], r: LINK.shared?.r || [], mates: LINK.mates?.date === iso(new Date()) ? LINK.mates.ids : [], agents: LINK.agents || {A: [], B: []} } : null;
   window.cifCampDeclare = async rep => {
