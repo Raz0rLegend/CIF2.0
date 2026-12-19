@@ -81,9 +81,11 @@ self.addEventListener('fetch', e => {
 });
 
 // v3.8.0 (préparé) : notifications envoyées par le relais (texte neutre, chiffré de bout en bout ; aucune donnée de fiche)
+/* titre = le sujet (« Campagnes », « Missions du jour »…) : le nom de l'appli est déjà affiché par le téléphone */
+const NTITLE = { mis: 'Missions du jour', mist: 'Missions du jour', soon: 'Missions du jour', campn: 'Campagnes', campok: 'Campagnes', abn: 'Stationnements abusifs', abus: 'Stationnements abusifs', diff: 'Diffusions de recherche', testc: 'Notifications' };
 self.addEventListener('push', e => {
   let d = {}; try { d = e.data ? e.data.json() : {}; } catch (x) {}
-  e.waitUntil(self.registration.showNotification(d.title || 'CIF 2.0', { body: d.body || 'Nouvelle notification', tag: 'cif-' + (d.kind || 'info'), icon: './icon-192.png', badge: './icon-192.png', data: { kind: d.kind || '' } }));
+  e.waitUntil(self.registration.showNotification(NTITLE[d.kind] || d.title || 'CIF 2.0', { body: d.body || 'Nouvelle notification', tag: 'cif-' + (d.kind || 'info'), icon: './icon-192.png', badge: './icon-192.png', data: { kind: d.kind || '' } }));
 });
 self.addEventListener('notificationclick', e => {
   e.notification.close();
