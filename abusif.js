@@ -312,7 +312,8 @@ $a('#abSave').onclick = async () => {
   /* (création) */
   if (pend.length) { try { rec.ph = await upload(pend.map(p => p.b)); } catch (e) { $a('#abSave').disabled = false; return toast('Photos non envoyées : ' + e.message); } toast('Enregistrement…'); }
   const ok = await edit(d => { d.items.push(rec); }, 'Stationnements abusifs : nouveau constat');
-  if (ok) { const due = Date.parse(rec.at) + DELAY; if (due > Date.now()) window.cifPush?.later('ab:' + rec.id, due, window.cifAllAgents?.() || [], 'abus'); }   // v3.8.0 : tout le monde prévenu à 48 h
+  if (ok) { const all = window.cifAllAgents?.() || [], due = Date.parse(rec.at) + DELAY; window.cifPush?.ping(all, 'abn');   // v3.9.0 : tout le monde prévenu du nouveau constat
+    if (due > Date.now()) window.cifPush?.later('ab:' + rec.id, due, all, 'abus'); }   // v3.8.0 : tout le monde prévenu à 48 h
   $a('#abSave').disabled = false;
   if (!ok && rec.ph) await dropPhotos(rec.ph);
   if (ok) { clearPend(); toast(Date.now() >= dueAt(rec) ? 'Enregistré — 48 h déjà écoulées : à vérifier' : `Enregistré — à vérifier à partir du ${fmt(new Date(dueAt(rec)).toISOString())}`); $a('#abForm').hidden = true; $a('#abNew').hidden = false; }
