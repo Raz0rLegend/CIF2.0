@@ -60,7 +60,7 @@ try {
     let x = ''; for (const c of b) x += String.fromCharCode(c); return btoa(x) === d.h;
   };
   /* v3.7.2 : administrateur = A29 (développeur) ou compte « admin » de SERVICE 2.0 */
-  const isAdm = (st, id) => id === 'A29' || (st?.users || []).some(u => String(u.login || '').toUpperCase().replace(/[\s-]+/g,'') === id && u.role === 'admin');
+  const isAdm = (st, id) => id === 'A29' || (st?.users || []).some(u => String(u.login || '').toUpperCase().replace(/[\s-]+/g,'') === id );   // v3.9.1 : tout gradé (compte SERVICE 2.0) a les outils d'administration, sauf le mode développeur
   /* v3.2.0 : CIF écrit directement dans la liste commune (dépôt privé) : ajout et retrait de personnes et de véhicules, photos
      réduites et chiffrées. Lecture du planning, modification de la seule liste de diffusion, réécriture avec contrôle de version
      (si SERVICE 2.0 a enregistré entre-temps, on relit et on recommence ; SERVICE fusionne de son côté). */
