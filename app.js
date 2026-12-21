@@ -374,7 +374,6 @@ function render(){
         <div class="r2">
           <div class="meta"><span class="vics">${vehIcons(f)}</span>${n ? ICON.cam + n : ''}</div>
           <div class="acts${SEL?' hidden':''}">
-            <button class="ib" data-act="del" aria-label="Supprimer">${ICON.trash}</button>
             <button class="ib" data-act="edit" aria-label="Modifier">${ICON.edit}</button>
             ${f.status==='pending'
               ? `<button class="ib" data-act="archive" aria-label="Archiver (intégrée au PC)">${ICON.archive}</button>`

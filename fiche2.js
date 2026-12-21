@@ -58,8 +58,9 @@ html.jour #form #f2scan button{box-shadow:0 0 0 2px #d80f26,0 2px 6px rgba(0,0,0
 html.jour #f2opts label.switch:has(input:checked){background:#000}
 html.jour #f2opts label.switch:has(input:checked) .swl{color:#eee}
 #f2opts #f_verif,#f2opts #f_sds{flex:1 1 auto!important;width:100%;height:46px;margin:0}
-/* champs essentiels vides : cadre rouge */
-#form .body .f2need{border-color:#e2483d!important;box-shadow:0 0 0 2px rgba(226,72,61,.55)!important}
+/* v3.9.6 : champs essentiels vides : simple trait à gauche ; cadre rouge seulement après « Enregistrer » s'il en manque */
+#form .body .f2need{box-shadow:inset 3px 0 0 rgba(226,72,61,.75)!important}
+#form.f2try .body .f2need{border-color:#e2483d!important;box-shadow:0 0 0 2px rgba(226,72,61,.55)!important}
 /* encadré « Accident · situation » */
 #f2accSit{border:2px solid #e2483d;border-radius:14px;padding:4px 11px 11px;margin:12px 0 4px;background:rgba(226,72,61,.06)}
 #f2accSit.hidden{display:none}
@@ -199,6 +200,17 @@ html.jour #f2accSit .f2t{color:#c0271f}
   BODY.addEventListener('input', need); BODY.addEventListener('change', need);
   $i('docSeg')?.addEventListener('click', () => setTimeout(need, 0));
 
+  /* v3.9.6 : premier appui sur « Enregistrer » (ou « Personne suivante ») avec des champs essentiels vides : ils passent en rouge
+     et rien n'est enregistré ; un deuxième appui enregistre quand même. Prévenu une seule fois par ouverture de fiche. */
+  const FORM = $i('form');
+  document.addEventListener('click', e => {
+    if (!e.target.closest?.('#formSave,#formNext') || FORM.classList.contains('f2try')) return;
+    need(); const L = [...BODY.querySelectorAll('.f2need')].filter(x => x.offsetParent); if (!L.length) return;
+    e.preventDefault(); e.stopPropagation(); FORM.classList.add('f2try');
+    L[0].scrollIntoView({ block: 'center', behavior: 'smooth' });
+    toast(`${L.length} champ${L.length > 1 ? 's' : ''} en rouge à compléter. Touche encore pour enregistrer quand même`);
+  }, true);
+
   /* ---------- 10. motif repris de la fiche précédente (sauf accident) ---------- */
   const LM = 'cif.lastMotif';
   $i('formSave')?.addEventListener('click', remember, true); $i('formNext')?.addEventListener('click', remember, true);
@@ -209,6 +221,7 @@ html.jour #f2accSit .f2t{color:#c0271f}
   if (typeof base === 'function') {
     window.openForm = function (f, ...rest) {
       const r = base.call(this, f, ...rest);
+      FORM.classList.remove('f2try');
       setTimeout(() => {
         setMore(moreFilled()); window.f2paintTypes?.(); syncType();
         if (!f && motif && !motif.value) { let m = null; try { m = localStorage.getItem(LM); } catch (e) {}

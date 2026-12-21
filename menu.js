@@ -98,8 +98,12 @@ html.jour .btn.sec{color:#141414}
 
   /* Entrées du menu. page : rubrique des réglages (titre h3) ou liste d'éléments ; act : bouton existant à toucher. */
   const SECTIONS = [
+    /* v3.9.6 : ce qui sert sur la voie publique en premier */
+    ['Terrain', [
+      {act:'#t_diff', icon:'search', label:'Diffusions de recherche'}, {act:'#t_sig', icon:'radio', label:'Signalement'}, {act:'#t_abus', icon:'park', label:'Stationnements abusifs', tag:()=>window.cifAbusDue?.() || ''}, {act:'#t_infr', icon:'book', label:'Rechercher une infraction'}
+    ]],
     ['Outils', [
-      {act:'#t_scan', icon:'scan'}, {act:'#t_adr', icon:'adr'}, {act:'#t_diff', icon:'search', label:'Diffusions de recherche'}, {act:'#t_sig', icon:'radio', label:'Signalement'}, {act:'#t_camp', icon:'flag', label:'Campagnes', tag:()=>window.cifCampTag?.() || '', show:()=>!!window.cifCamp?.()}, {act:'#t_s2sheet', icon:'cal', label:'Feuille du jour'}, {act:'#t_abus', icon:'park', label:'Stationnements abusifs', tag:()=>window.cifAbusDue?.() || ''}, {act:'#t_infr', icon:'book', label:'Rechercher une infraction'}
+      {act:'#t_s2sheet', icon:'cal', label:'Feuille du jour'}, {act:'#t_camp', icon:'flag', label:'Campagnes', tag:()=>window.cifCampTag?.() || '', show:()=>!!window.cifCamp?.()}, {act:'#t_adr', icon:'adr'}, {act:'#t_scan', icon:'scan'}
     ]],
     ['Transfert vers le PC', [
       {act:'#exportOutlook', icon:'mail', label:'Fiches en cours par Outlook'},
@@ -156,7 +160,7 @@ html.jour .btn.sec{color:#141414}
         if (it === '*') { for (const n of h3s()) if (!KNOWN.has(n)) { ITEMS.push({page:n, icon:'gear'}); s += itemHTML(ITEMS[ITEMS.length-1], ITEMS.length-1); } continue; }
         ITEMS.push(it); s += itemHTML(it, ITEMS.length-1);
       }
-      if (title === 'Outils') for (const b of sectionEls('Outils')) if (b.tagName === 'BUTTON' && b.id && !list.some(x=>x.act === '#' + b.id)) { ITEMS.push({act:'#' + b.id, icon:'gear'}); s += itemHTML(ITEMS[ITEMS.length-1], ITEMS.length-1); }
+      if (title === 'Outils') for (const b of sectionEls('Outils')) if (b.tagName === 'BUTTON' && b.id && !SECTIONS.some(z=>z[1].some(x=>x.act === '#' + b.id))) { ITEMS.push({act:'#' + b.id, icon:'gear'}); s += itemHTML(ITEMS[ITEMS.length-1], ITEMS.length-1); }
       if (!s) continue;
       /* v3.3.8 : Réglages et Application repliables (fermés par défaut, état retenu) pour alléger le menu */
       if (FOLD.has(title)) { const open = foldOpen(title);
