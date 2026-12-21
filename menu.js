@@ -222,6 +222,7 @@ html.jour .btn.sec{color:#141414}
     SET.querySelector('.body')?.scrollTo?.(0, 0);
   }
 
+  window.cifOpenLink = () => choose({page:'SERVICE 2.0', title:'SERVICE 2.0'});   // v3.9.7 : liste « Prêt à servir »
   window.cifOpenNews = () => choose({page:'Application', title:'Application'});   // v3.7.5 : bouton « Nouveautés » du bandeau de mise à jour
   // Le bouton garde ses actions habituelles (mise à jour des champs) ; seul l'affichage change.
   BTN.addEventListener('click', ()=>setTimeout(openDrawer, 0));

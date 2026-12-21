@@ -412,7 +412,7 @@ try {
       LINK.agents = { A: (st.order?.A || []).slice(), B: (st.order?.B || []).slice() };   // v3.7.1 : indicatifs seuls, pour « Ajouter un collègue »
       LINK.last = { date: today, ts: Date.now(), today: dayText(st, LINK.id, today), tomorrow: dayText(st, LINK.id, addD(today, 1)), err: '', sheet: lines ? { date: sd, lines } : null, wks };
     } catch (e) { LINK.last = Object.assign({}, LINK.last, { err: e.message, ts: Date.now() }); }
-    busy = false; await save(); paint(); paintSec();
+    busy = false; await save(); paint(); paintSec(); try { if (KEY) window.cifReadyPaint?.(); } catch {}
   }
 
   /* v3.2.2 : « Feuille du jour » (menu › Outils), avec les noms, seulement appli déverrouillée */
@@ -571,8 +571,9 @@ try {
     G && await G.ok('svc');
     if (!(st.order?.A || []).concat(st.order?.B || []).includes(id)) throw new Error(`Indicatif ${id} absent du planning`);
     LINK = Object.assign({}, LINK && LINK.id === id ? LINK : {}, { id, key: k[1], key2: k[2], tk: await tkSeal(tk, k[2]), adm: isAdm(st, id), dev: devFp(st) });
-    await save(); return true;
+    await save(); window.cifClipAsk?.(); window.cifReadyPaint?.(); return true;
   }
+  window.cifS2Ready = () => !!(LINK?.key && LINK.key2 && LINK.tk);
   window.cifS2Upgrade = async (code, src) => {   // liaison ancienne (clé de lecture seule, ou sans jeton d'accès) : on la refait une fois
     if (!LINK?.id) throw new Error('nolink');
     return activate(LINK.id, code, src);
@@ -644,7 +645,7 @@ try {
     el.querySelector('#s2TkOk')?.addEventListener('click', ()=>{ const t = el.querySelector('#s2TkIn').value.trim(); if (!t) return toast('Colle le jeton GitHub'); el.querySelector('#s2TkIn').value = ''; go({token:t}); });
     el.querySelector('#s2Push')?.addEventListener('click', async ()=>{ await window.cifPush.toggle(); paintSec(); });
     el.querySelector('#s2Now')?.addEventListener('click', async ()=>{ await refresh(true); toast(LINK?.last?.err ? '' + LINK.last.err : 'Planning relu'); });
-    el.querySelector('#s2Off')?.addEventListener('click', async ()=>{ LINK = null; await save(); paintSec(); paint(); toast('Liaison retirée'); });
+    el.querySelector('#s2Off')?.addEventListener('click', async ()=>{ LINK = null; await save(); paintSec(); paint(); window.cifReadyPaint?.(); toast('Liaison retirée'); });
   }
   document.getElementById('btnSettings')?.addEventListener('click', ()=>setTimeout(paintSec, 20));
   /* ----- v2.1.14 : missions du jour, rubrique toute prête « Costa / Fairmont » (début, fin, « + » pour l'ajouter) ----- */

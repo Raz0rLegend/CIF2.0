@@ -88,7 +88,7 @@ header>#title{margin-left:4px;white-space:nowrap;overflow:hidden;text-overflow:e
   /* ---------- 4. hors réseau ---------- */
   const Q = [];
   const isNet = e => !navigator.onLine || e instanceof TypeError || /failed to fetch|load failed|network/i.test(String(e && e.message));
-  const tag = () => { const n = Q.length; document.documentElement.classList.toggle('cifQueued', n > 0); };
+  const tag = () => { document.documentElement.classList.toggle('cifQueued', Q.length > 0); window.cifNetPaint?.(); };
   async function flush() {
     if (!Q.length || !navigator.onLine) return;
     const list = Q.splice(0); let ok = 0;
@@ -110,6 +110,6 @@ header>#title{margin-left:4px;white-space:nowrap;overflow:hidden;text-overflow:e
   window.addEventListener('online', () => setTimeout(flush, 1500));
   document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') setTimeout(flush, 1500); });
   setInterval(flush, 60e3);
-  window.cifQueue = () => Q.length;
+  window.cifQueue = () => Q.length; window.cifQueueList = () => Q.map(j => j.what); window.cifQueueFlush = flush;
 })();
 } catch (e) { console.error('terrain.js', e); }
