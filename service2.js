@@ -172,6 +172,10 @@ try {
   };
   window.cifS2Me = () => LINK?.id || '';
   window.cifPushCfg = () => LINK?.key2 ? LINK.push || null : null;
+  /* v3.9.3 : destinataires de l'envoi au chef de poste selon l'heure : 5 h-13 h CPM + ACPM, 13 h-20 h CPAM + ACPAM, sinon personne (gradés de nuit) */
+  window.cifCP = () => { const n = new Date(), h = n.getHours(), dt = `${n.getFullYear()}-${String(n.getMonth() + 1).padStart(2, '0')}-${String(n.getDate()).padStart(2, '0')}`;
+    const half = h >= 5 && h < 13 ? 'M' : h >= 13 && h < 20 ? 'A' : ''; if (!half) return { to: [], why: 'nuit' };
+    const to = (LINK?.names?.cp?.[dt]?.[half] || []).slice(0, 2); return { to, why: to.length ? '' : 'aucune', label: half === 'M' ? 'CPM et ACPM' : 'CPAM et ACPAM' }; };
   window.cifAllAgents = () => (LINK?.agents?.A || []).concat(LINK?.agents?.B || []);
 
   /* personne : { nom, prenom, dn, motif } ; photo : JPEG 240 × 300 en base64, ou rien. Renvoie { id, ph, added } */
@@ -389,7 +393,12 @@ try {
       const wks = { cur, n: pub.length, prev: pub.filter(W => W < cur).pop() || '', next: pub.find(W => W > cur) || '' };
       /* v3.2.2 : noms des fonctionnaires gardés à part, chiffrés avec la clé des fiches (jamais sur l'écran du code) */
       const nm = {}; (lines || []).forEach(l => { const n = l.id && st.info?.[l.id]?.nom; if (n) nm[l.id] = n; });
-      LINK.names = { map: nm, ts: Date.now() };
+      /* v3.9.3 : adresses du chef de poste et de son adjoint, aujourd'hui et demain (matin CPM + ACPM, après-midi CPAM + ACPAM).
+         Saisies par un gradé dans SERVICE 2.0 ; gardées ici avec les noms, chiffrées avec la clé des fiches. */
+      const cp = {}; for (const dt of [today, addD(today, 1)]) { try { const W = monday(dt), wk = st.weeks?.[W], d = Math.round((P(dt) - P(W)) / 864e5);
+        const mails = codes => Object.keys(wk?.cells || {}).filter(id => codes.includes(wk.cells[id][d])).map(id => String(st.info?.[id]?.mail || '').trim()).filter(m => /^[^\s@<>,;"]+@[^\s@<>,;"]+\.[a-z]{2,}$/i.test(m));
+        cp[dt] = { M: mails(['CPM', 'ACPM']), A: mails(['CPAM', 'ACPAM']) }; } catch {} }
+      LINK.names = { map: nm, cp, ts: Date.now() };
       let mates = []; try { const W = monday(today), wk = st.weeks?.[W], d = Math.round((P(today) - P(W)) / 864e5), mine = wk?.cells?.[LINK.id]?.[d];
         if (mine && !ABS[mine]) mates = Object.keys(wk.cells).filter(id => id !== LINK.id && wk.cells[id][d] === mine); } catch {}
       LINK.mates = { date: today, ids: mates };
