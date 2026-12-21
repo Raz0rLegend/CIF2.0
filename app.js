@@ -783,6 +783,7 @@ async function shareFiches(list){
     m.onclick = e=>{ const b=e.target.closest('[data-sh]'); if (!b && e.target!==m) return; m.classList.add('hidden'); m.onclick=null; res(b?.dataset.sh); };
   });
   if (!choice || choice === 'cancel') return;
+  if (choice === 'sec') return;   // v3.9.5 : la suite est dans sections.js
   if (choice === 'qr') { if (SEL) { SEL = null; render(); } return window.QRS?.show(list); }
   if (choice === 'jpg') { await shareJPG(list); if (SEL) { SEL = null; render(); } return; }
   if (choice === 'mc' || choice === 'mcd') { MC_LIGHT = choice === 'mc'; let t; try { t = list.map(mcText).join('\n\n'); } finally { MC_LIGHT = true; } await shareOut({title:list.map(ficheSubject).join(' / '), text:t}, t); if (SEL) { SEL = null; render(); } return; }
@@ -1832,17 +1833,39 @@ document.head.insertAdjacentHTML('beforeend', `<style>
 
 /* ---------- v1.0.1 : fiche en image JPG ----------
    La fiche est dessinée sur le téléphone (bibliothèque html2canvas, téléchargée une fois puis gardée) : rien n'est envoyé. */
-const H2C_URLS = ['https://cdn.jsdelivr.net/npm/html2canvas@1.4.1/dist/html2canvas.min.js','https://unpkg.com/html2canvas@1.4.1/dist/html2canvas.min.js'];
+/* v3.9.5 : modules extérieurs (lecture des pièces et plaques, fiche en image), un seul endroit pour les télécharger.
+   Leur empreinte SHA-256 est vérifiée au téléchargement ET à chaque chargement depuis le téléphone : un fichier modifié
+   (site extérieur piraté, copie altérée) est refusé et n'est jamais exécuté. Changer de version = changer l'empreinte. */
+const LIBX = {
+  tess:   {h:'a8e29918d098b2b06e1012bdaeffb4aec0445c5d5654709023e0bd1f442a80e8', u:['https://cdn.jsdelivr.net/npm/tesseract.js@5.1.1/dist/tesseract.min.js', 'https://unpkg.com/tesseract.js@5.1.1/dist/tesseract.min.js']},
+  worker: {h:'aca1229639fc9907d86f96e825955a2b7c5716d17f3bc3acd71f9c7ab66181fc', u:['https://cdn.jsdelivr.net/npm/tesseract.js@5.1.1/dist/worker.min.js', 'https://unpkg.com/tesseract.js@5.1.1/dist/worker.min.js']},
+  core:   {h:'8f04aa0cc81e7bde33f80e92fa01a7a665f0b4884d098acf5de9c7104a11dfaa', u:['https://cdn.jsdelivr.net/npm/tesseract.js-core@5.1.1/tesseract-core-lstm.wasm.js', 'https://unpkg.com/tesseract.js-core@5.1.1/tesseract-core-lstm.wasm.js']},
+  lang:   {bin:1, h:'ece2a54f125a73792f9cec74e6f8e62f6e5e00c7f19153ba865af689be5b5f01', u:['https://cdn.jsdelivr.net/gh/DoubangoTelecom/tesseractMRZ@1e7adfecda5f3c9ae1fb12cf6b4b8c3958c63e46/tessdata_fast/mrz.traineddata', 'https://raw.githubusercontent.com/DoubangoTelecom/tesseractMRZ/1e7adfecda5f3c9ae1fb12cf6b4b8c3958c63e46/tessdata_fast/mrz.traineddata']},
+  fra:    {bin:1, h:'d611139672b3752c7097e671e4a1d9209dfd37f2aeb081ef6487fba3351e9255', u:['https://cdn.jsdelivr.net/npm/@tesseract.js-data/fra@1.0.0/4.0.0_best_int/fra.traineddata.gz', 'https://unpkg.com/@tesseract.js-data/fra@1.0.0/4.0.0_best_int/fra.traineddata.gz']},
+  h2c:    {h:'e87e550794322e574a1fda0c1549a3c70dae5a93d9113417a429016838eab8cb', u:['https://cdn.jsdelivr.net/npm/html2canvas@1.4.1/dist/html2canvas.min.js', 'https://unpkg.com/html2canvas@1.4.1/dist/html2canvas.min.js']}
+};
+const libOk = async (k, d) => { if (!d) return false; const b = await crypto.subtle.digest('SHA-256', typeof d === 'string' ? new TextEncoder().encode(d) : d);
+  return [...new Uint8Array(b)].map(x=>x.toString(16).padStart(2,'0')).join('') === LIBX[k].h; };
+async function libGet(k){
+  let bad = false;
+  for (const u of LIBX[k].u) { try { const r = await fetch(u); if (!r.ok) continue; const d = LIBX[k].bin ? await r.arrayBuffer() : await r.text(); if (await libOk(k, d)) return d; bad = true; } catch {} }
+  if (bad) toast('Module refusé : le fichier téléchargé a été modifié. Préviens l\'administrateur');
+  throw new Error(bad ? 'empreinte' : 'offline');
+}
+/* Moteur de lecture complet, rangé sur le téléphone (« mrzlib » et « ocrfra », comme avant) ; first() : prévenir d'un téléchargement */
+async function libOCR(fra, first){
+  const c = await dbGet('meta','mrzlib').catch(()=>null), L = {v:1}; let ch = false;
+  for (const k of ['tess','worker','core','lang']) { if (c && await libOk(k, c[k])) L[k] = c[k]; else { if (!ch) first?.(); L[k] = await libGet(k); ch = true; } }
+  if (ch) await dbPut('meta', L, 'mrzlib').catch(()=>{});
+  if (fra) { let f = await dbGet('meta','ocrfra').catch(()=>null); if (!await libOk('fra', f)) { if (!ch) first?.(); f = await libGet('fra'); await dbPut('meta', f, 'ocrfra').catch(()=>{}); } L.fra = f; }
+  return L;
+}
 let h2cLoading = null;
 function loadH2C(){
   if (window.html2canvas) return Promise.resolve(window.html2canvas);
   return h2cLoading ||= (async ()=>{
     let txt = await dbGet('meta','h2c').catch(()=>null);
-    if (!txt) {
-      for (const u of H2C_URLS) { try { const r = await fetch(u); if (r.ok) { txt = await r.text(); break; } } catch {} }
-      if (!txt) throw new Error('offline');
-      await dbPut('meta', txt, 'h2c').catch(()=>{});
-    }
+    if (!await libOk('h2c', txt)) { txt = await libGet('h2c'); await dbPut('meta', txt, 'h2c').catch(()=>{}); }
     const url = URL.createObjectURL(new Blob([txt], {type:'text/javascript'}));
     await new Promise((res,rej)=>{ const sc = document.createElement('script'); sc.src = url; sc.onload = res; sc.onerror = rej; document.head.appendChild(sc); });
     URL.revokeObjectURL(url);

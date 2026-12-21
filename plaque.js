@@ -52,17 +52,7 @@ try {
   /* Moteur de lecture : le même que pour les pièces, téléchargé une seule fois puis gardé sur le téléphone (aucune photo envoyée) */
   const blobURL = d => URL.createObjectURL(new Blob([d], {type:'text/javascript'}));
   async function engine(){
-    let lib = await dbGet('meta','mrzlib').catch(()=>null), fra = await dbGet('meta','ocrfra').catch(()=>null);
-    /* jamais scanné de pièce sur ce téléphone : téléchargement unique, rangé au même endroit que pour les pièces */
-    const get = async (urls, bin) => { for (const u of urls) { try { const r = await fetch(u); if (r.ok) return bin ? await r.arrayBuffer() : await r.text(); } catch {} } throw new Error('offline'); };
-    const J = 'https://cdn.jsdelivr.net/npm/', U = 'https://unpkg.com/', T = 'tesseract.js@5.1.1/dist/', C = 'tesseract.js-core@5.1.1/tesseract-core-lstm.wasm.js', FR = '@tesseract.js-data/fra@1.0.0/4.0.0_best_int/fra.traineddata.gz';
-    if (!lib || lib.v !== 1) {
-      toast('Premier usage : téléchargement de la lecture (≈ 6 Mo)…');
-      lib = {v:1, tess:await get([J+T+'tesseract.min.js', U+T+'tesseract.min.js']), worker:await get([J+T+'worker.min.js', U+T+'worker.min.js']), core:await get([J+C, U+C]),
-        lang:await get(['https://cdn.jsdelivr.net/gh/DoubangoTelecom/tesseractMRZ@master/tessdata_fast/mrz.traineddata', 'https://raw.githubusercontent.com/DoubangoTelecom/tesseractMRZ/master/tessdata_fast/mrz.traineddata'], true)};
-      await dbPut('meta', lib, 'mrzlib').catch(()=>{});
-    }
-    if (!fra) { fra = await get([J+FR, U+FR], true); await dbPut('meta', fra, 'ocrfra').catch(()=>{}); }
+    const lib = await libOCR(true, ()=>toast('Premier usage : téléchargement de la lecture (≈ 6 Mo)…')), fra = lib.fra;
     if (!window.Tesseract) await new Promise((res,rej)=>{ const sc = document.createElement('script'); sc.src = blobURL(lib.tess); sc.onload = res; sc.onerror = rej; document.head.appendChild(sc); });
     await new Promise((res,rej)=>{ const rq = indexedDB.open('keyval-store'); rq.onupgradeneeded = ()=>rq.result.createObjectStore('keyval'); rq.onerror = ()=>rej(rq.error);
       rq.onsuccess = ()=>{ const d = rq.result, tx = d.transaction('keyval','readwrite'); tx.objectStore('keyval').put(new Uint8Array(fra), './fra.traineddata'); tx.oncomplete = ()=>{ d.close(); res(); }; tx.onerror = ()=>{ d.close(); rej(tx.error); }; }; });

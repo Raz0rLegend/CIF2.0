@@ -8,20 +8,8 @@ try {
    Tout se passe sur le téléphone : la photo n'est ni envoyée ni conservée.
    Le module de lecture (Tesseract + modèle MRZ, ≈ 5 Mo) est téléchargé une seule fois puis gardé. */
 (()=>{
-  const SRC = {
-    tess:   ['https://cdn.jsdelivr.net/npm/tesseract.js@5.1.1/dist/tesseract.min.js', 'https://unpkg.com/tesseract.js@5.1.1/dist/tesseract.min.js'],
-    worker: ['https://cdn.jsdelivr.net/npm/tesseract.js@5.1.1/dist/worker.min.js', 'https://unpkg.com/tesseract.js@5.1.1/dist/worker.min.js'],
-    core:   ['https://cdn.jsdelivr.net/npm/tesseract.js-core@5.1.1/tesseract-core-lstm.wasm.js', 'https://unpkg.com/tesseract.js-core@5.1.1/tesseract-core-lstm.wasm.js'],
-    lang:   ['https://cdn.jsdelivr.net/gh/DoubangoTelecom/tesseractMRZ@master/tessdata_fast/mrz.traineddata', 'https://raw.githubusercontent.com/DoubangoTelecom/tesseractMRZ/master/tessdata_fast/mrz.traineddata'],
-    fra:    ['https://cdn.jsdelivr.net/npm/@tesseract.js-data/fra@1.0.0/4.0.0_best_int/fra.traineddata.gz', 'https://unpkg.com/@tesseract.js-data/fra@1.0.0/4.0.0_best_int/fra.traineddata.gz']
-  };
-  const LIBV = 1;
   let worker = null, loading = null;
   const status = t => { const el = $('#mrzInfo'); if (el) el.textContent = t; };
-  async function grab(urls, bin){
-    for (const u of urls) { try { const r = await fetch(u); if (r.ok) return bin ? await r.arrayBuffer() : await r.text(); } catch {} }
-    throw new Error('offline');
-  }
   const blobURL = (data, type='text/javascript') => URL.createObjectURL(new Blob([data], {type}));
   /* Le modèle de lecture est déposé là où le moteur le cherche (sa propre petite base locale), sans aucun accès réseau */
   const seed = (data, name='mrz') => new Promise((res,rej)=>{
@@ -33,12 +21,7 @@ try {
   function getWorker(){
     if (worker) return Promise.resolve(worker);
     return loading ||= (async ()=>{
-      let lib = await dbGet('meta','mrzlib').catch(()=>null);
-      if (!lib || lib.v !== LIBV) {
-        status('Premier usage : téléchargement du module de lecture (≈ 5 Mo)…');
-        lib = {v:LIBV, tess:await grab(SRC.tess), worker:await grab(SRC.worker), core:await grab(SRC.core), lang:await grab(SRC.lang, true)};
-        await dbPut('meta', lib, 'mrzlib').catch(()=>{});
-      }
+      const lib = await libOCR(false, ()=>status('Premier usage : téléchargement du module de lecture (≈ 5 Mo)…'));
       if (!window.Tesseract) await new Promise((res,rej)=>{ const sc = document.createElement('script'); sc.src = blobURL(lib.tess); sc.onload = res; sc.onerror = rej; document.head.appendChild(sc); });
       status('Préparation de la lecture…');
       await seed(new Uint8Array(lib.lang));
@@ -53,9 +36,7 @@ try {
     if (fraW) return Promise.resolve(fraW);
     return fraLoading ||= (async ()=>{
       await getWorker();
-      let d = await dbGet('meta','ocrfra').catch(()=>null);
-      if (!d) { status('Premier usage : téléchargement de la lecture du permis (≈ 0,7 Mo)…'); d = await grab(SRC.fra, true); await dbPut('meta', d, 'ocrfra').catch(()=>{}); }
-      const lib = await dbGet('meta','mrzlib');
+      const lib = await libOCR(true, ()=>status('Premier usage : téléchargement de la lecture du permis (≈ 0,7 Mo)…')), d = lib.fra;
       await seed(new Uint8Array(d), 'fra');
       const w = await Tesseract.createWorker('fra', 1, {workerPath:blobURL(lib.worker), corePath:blobURL(lib.core) + '#core.js', workerBlobURL:false, cacheMethod:'readOnly', gzip:false, langPath:'.'});
       await w.setParameters({tessedit_pageseg_mode:'6'});
