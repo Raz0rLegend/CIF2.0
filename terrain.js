@@ -16,7 +16,7 @@ try {
 #cifShield{position:fixed;inset:0;z-index:9999;display:none;place-items:center;background:#121212}
 #cifShield img{width:96px;height:auto;opacity:.9}
 html.cifHide #cifShield{display:grid}
-#cifBugBtn{position:fixed;left:12px;bottom:calc(env(safe-area-inset-bottom) + 24px);z-index:40;width:38px;height:38px;border-radius:19px;border:0;display:grid;place-items:center;background:#e8a317;color:#1a1200;box-shadow:0 2px 8px rgba(0,0,0,.35);opacity:.9}
+#cifBugBtn{position:fixed;left:12px;bottom:calc(env(safe-area-inset-bottom) + 84px);z-index:40;width:38px;height:38px;border-radius:19px;border:0;display:grid;place-items:center;background:#e8a317;color:#1a1200;box-shadow:0 2px 8px rgba(0,0,0,.35);opacity:.9}
 #cifBugBtn:active{transform:scale(.92)}
 #cifBugBox{position:fixed;inset:0;z-index:400;display:none;align-items:flex-end;justify-content:center;background:rgba(0,0,0,.55)}
 #cifBugBox.on{display:flex}

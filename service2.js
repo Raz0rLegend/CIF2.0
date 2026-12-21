@@ -373,6 +373,7 @@ try {
   }
   { const _oa = openApp; openApp = async function(...a){ const r = await _oa.apply(this, a); try { await unseal(); } catch {} return r; }; }
   { const _lk = lock; lock = function(...a){ if (LINK) { delete LINK.shared; delete LINK.names; } return _lk.apply(this, a); }; }
+  window.cifSections = () => (LINK?.key && LINK?.names?.secs) || null;
   window.cifS2Names = () => (LINK?.names?.map) || {};
 
   async function refresh(force){
@@ -398,7 +399,10 @@ try {
       const cp = {}; for (const dt of [today, addD(today, 1)]) { try { const W = monday(dt), wk = st.weeks?.[W], d = Math.round((P(dt) - P(W)) / 864e5);
         const mails = codes => Object.keys(wk?.cells || {}).filter(id => codes.includes(wk.cells[id][d])).map(id => String(st.info?.[id]?.mail || '').trim()).filter(m => /^[^\s@<>,;"]+@[^\s@<>,;"]+\.[a-z]{2,}$/i.test(m));
         cp[dt] = { M: mails(['CPM', 'ACPM']), A: mails(['CPAM', 'ACPAM']) }; } catch {} }
-      LINK.names = { map: nm, cp, ts: Date.now() };
+      /* v3.9.5 : sections spécialisées et état-major (SERVICE 2.0 › Réglages), même rangement chiffré que les noms */
+      const okM = a => (Array.isArray(a) ? a : []).map(String).filter(m => /^[^\s@<>,;"?&]+@[^\s@<>,;"?&]+\.[a-z]{2,}$/i.test(m)).slice(0, 10), sc = st.cfg?.sections || {};
+      const secs = { list: ['Mineurs', 'GLCO', 'DPA', 'DRI'].map((d, i) => ({ nom: String(sc.list?.[i]?.nom || d), mail: okM(sc.list?.[i]?.mail) })), cc: okM(sc.cc), txt: String(sc.txt || '') };
+      LINK.names = { map: nm, cp, secs, ts: Date.now() };
       let mates = []; try { const W = monday(today), wk = st.weeks?.[W], d = Math.round((P(today) - P(W)) / 864e5), mine = wk?.cells?.[LINK.id]?.[d];
         if (mine && !ABS[mine]) mates = Object.keys(wk.cells).filter(id => id !== LINK.id && wk.cells[id][d] === mine); } catch {}
       LINK.mates = { date: today, ids: mates };
