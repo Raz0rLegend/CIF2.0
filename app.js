@@ -768,7 +768,8 @@ async function shareOut(data, fallbackText){
 /* Envoi rapide : ouvre l'appli e-mail par défaut de l'iPhone (Mail, Outlook, Gmail…) */
 function openOutlook(subject, body){
   const enc = t => encodeURIComponent(String(t).replace(/\r?\n/g, '\r\n'));
-  location.href = `mailto:?subject=${enc(subject)}&body=${enc(body)}`;
+  const to = (window.cifCP?.().to || []).map(encodeURIComponent).join(',');   // v3.9.3 : chef de poste et adjoint du jour, tous deux en « À »
+  location.href = `mailto:${to}?subject=${enc(subject)}&body=${enc(body)}`;
 }
 const shareFiche = f => shareFiches([f]);
 async function shareFiches(list){
@@ -776,8 +777,9 @@ async function shareFiches(list){
   const n = list.reduce((a,f)=>a+(f.photos||[]).length, 0);
   const choice = await new Promise(res=>{
     const m = $('#shareSheet'); m.classList.remove('hidden');
-    $('#shOutlookHint').textContent = 'Texte seul, dans ton appli e-mail par défaut' + (n ? ' (sans les photos)' : '');
-    $('#shShareHint').textContent = n ? `Texte + ${n} photo(s), choisis ton appli e-mail dans la liste` : 'Mail, Outlook, Gmail, AirDrop…';
+    const cp = window.cifCP?.() || {to: []}, cpTxt = cp.to.length ? `au ${cp.label} du jour` : cp.why === 'nuit' ? 'destinataire à saisir (gradés de nuit)' : 'destinataire à saisir (adresse du chef de poste non renseignée)';
+    $('#shOutlookHint').textContent = 'Texte seul, ' + cpTxt + (n ? ' (sans les photos)' : '');
+    $('#shShareHint').textContent = n ? `Texte + ${n} photo(s)${cp.to.length ? ', adresses du ' + cp.label + ' copiées : colle-les dans « À »' : ', choisis ton appli e-mail'}` : 'Mail, Outlook, Gmail, AirDrop…';
     m.onclick = e=>{ const b=e.target.closest('[data-sh]'); if (!b && e.target!==m) return; m.classList.add('hidden'); m.onclick=null; res(b?.dataset.sh); };
   });
   if (!choice || choice === 'cancel') return;
@@ -788,6 +790,7 @@ async function shareFiches(list){
   const text = list.map(ficheText).join('\n\n— — — — —\n\n');
   if (choice === 'outlook') openOutlook(subject, text);
   else {
+    { const cp = window.cifCP?.(); if (cp?.to.length) { try { await navigator.clipboard.writeText(cp.to.join(', ')); toast(`Adresses du ${cp.label} copiées : colle-les dans « À »`); } catch {} } }
     const files = [];
     for (const f of list) {
       const base = ((f.nom||'fiche')+'_'+(f.prenom||'')).replace(/[^\w-]+/g,'_');
