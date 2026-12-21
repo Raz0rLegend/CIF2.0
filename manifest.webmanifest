@@ -8,6 +8,10 @@
   "background_color": "#121212",
   "theme_color": "#1e1e1e",
   "lang": "fr",
+  "shortcuts": [
+    { "name": "Nouveau contrôle", "short_name": "Contrôle", "url": "./?go=new", "icons": [{ "src": "icon-192.png", "sizes": "192x192" }] },
+    { "name": "Signalement", "short_name": "Signalement", "url": "./?go=sig", "icons": [{ "src": "icon-192.png", "sizes": "192x192" }] }
+  ],
   "icons": [
     {
       "src": "icon-192.png",
