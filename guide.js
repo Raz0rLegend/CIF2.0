@@ -27,6 +27,7 @@ Onboard.setup({
         { icon: 'siren', t: 'INTER', d: 'Touche-le **au moment de l\'appel du PC**, même sans déverrouiller : l\'heure est notée. La fiche s\'ouvre ensuite depuis le bandeau rouge.' },
         { icon: 'menu', t: 'Menu ☰', d: 'Diffusions de recherche, stationnements abusifs, infractions, feuille du jour.' },
         { icon: 'refresh', t: 'Bandeau bleu en haut', d: 'Une nouvelle version est prête : **touche-le**.' },
+        { icon: 'help', t: 'Un bug ?', d: 'Le petit bouton **jaune à l\'insecte**, en bas à gauche : décris le problème et partage-le sur WhatsApp. Aucune donnée de fiche n\'y figure.' },
         { icon: 'help', t: 'Une question ?', d: 'L\'administrateur (A29). Ce guide se revoit dans menu ☰ › Application.' },
       ] },
   ],
