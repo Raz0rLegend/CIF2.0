@@ -16,8 +16,13 @@ try {
 #cifShield{position:fixed;inset:0;z-index:9999;display:none;place-items:center;background:#121212}
 #cifShield img{width:96px;height:auto;opacity:.9}
 html.cifHide #cifShield{display:grid}
-#cifBugBtn{position:fixed;left:12px;bottom:calc(env(safe-area-inset-bottom) + 84px);z-index:40;width:38px;height:38px;border-radius:19px;border:0;display:grid;place-items:center;background:#e8a317;color:#1a1200;box-shadow:0 2px 8px rgba(0,0,0,.35);opacity:.9}
-#cifBugBtn:active{transform:scale(.92)}
+.cifBugBtn{flex:0 0 auto;width:30px;height:30px;margin:0 5px;padding:0;border-radius:15px;border:0;display:grid;place-items:center;background:#e8a317;color:#1a1200;position:relative}
+.cifBugBtn::after{content:'';position:absolute;inset:-7px -5px}
+.cifBugBtn:active{transform:scale(.92)}
+header>.ib{width:40px}
+header>.cifBugBtn{margin:0 2px}
+header>#title{margin-left:4px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-size:18px}
+@media (max-width:359px){header>#title{font-size:0}}
 #cifBugBox{position:fixed;inset:0;z-index:400;display:none;align-items:flex-end;justify-content:center;background:rgba(0,0,0,.55)}
 #cifBugBox.on{display:flex}
 #cifBugBox .bx{width:100%;max-width:560px;background:var(--panel,#1e1e1e);color:inherit;border-radius:18px 18px 0 0;padding:18px 18px calc(18px + env(safe-area-inset-bottom));box-sizing:border-box}
@@ -48,8 +53,11 @@ html.cifHide #cifShield{display:grid}
   }
 
   /* ---------- 3. signaler un problème ---------- */
-  document.body.insertAdjacentHTML('beforeend', `<button id="cifBugBtn" type="button" aria-label="Signaler un problème" title="Signaler un problème"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 10h8v5a4 4 0 0 1-8 0z"/><path d="M9.5 10a2.5 2.5 0 0 1 5 0M12 10v9M4 13h4M16 13h4M5.5 8l2.5 2M18.5 8 16 10M5.5 19l2.5-2M18.5 19 16 17"/></svg></button>`);
-  document.getElementById('cifBugBtn').addEventListener('click', () => document.getElementById('cifBug').click());
+  /* dans l'en-tête de chaque écran, à droite du titre : jamais par-dessus un autre bouton (il recouvrait « Alerter ») */
+  const BUG = `<button class="cifBugBtn" type="button" aria-label="Signaler un problème" title="Signaler un problème"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 10h8v5a4 4 0 0 1-8 0z"/><path d="M9.5 10a2.5 2.5 0 0 1 5 0M12 10v9M4 13h4M16 13h4M5.5 8l2.5 2M18.5 8 16 10M5.5 19l2.5-2M18.5 19 16 17"/></svg></button>`;
+  const putBug = () => document.querySelectorAll('header > h1, .sheet > .top > h2').forEach(t => { if (!t.parentElement.querySelector('.cifBugBtn')) t.insertAdjacentHTML('afterend', BUG); });
+  putBug(); setTimeout(putBug, 1500); setTimeout(putBug, 5000);   // des écrans sont créés par des modules chargés après celui-ci
+  document.addEventListener('click', e => { if (e.target.closest?.('.cifBugBtn')) { e.preventDefault(); e.stopPropagation(); document.getElementById('cifBug').click(); } }, true);
   const btn = document.createElement('button'); btn.id = 'cifBug'; btn.type = 'button'; btn.textContent = 'Signaler un problème'; btn.hidden = true;
   document.body.appendChild(btn);
   document.body.insertAdjacentHTML('beforeend', `<div id="cifBugBox" role="dialog" aria-modal="true"><div class="bx">
