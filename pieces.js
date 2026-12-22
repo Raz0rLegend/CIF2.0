@@ -1140,7 +1140,7 @@ try {
 .card.pass.hide{display:none}
 .vgrp{display:flex;align-items:center;gap:8px;margin:0 0 0 22px;padding:7px 12px;border-left:3px solid #4a7fd0;border-bottom:1px solid var(--line);background:#16233a;color:#bcd2f5;font-size:14px;position:relative;z-index:1}
 .vgrp b{color:#fff}
-.vgrp .chev{margin-left:auto;font-size:13px;color:#7fb3ff}
+.vgrp .chev{margin-left:auto;white-space:nowrap;font-size:13px;color:#7fb3ff}
 #passBox{margin-top:10px;padding:10px 12px;border:1px solid #2d4a7a;border-radius:12px;background:#16233a;color:#dce8ff;font-size:14px;line-height:1.35}
 #passBox .row2{display:flex;justify-content:flex-end;margin-top:6px}
 #passBox button{border:0;background:none;color:#7fb3ff;font-size:13px;padding:4px 0}
