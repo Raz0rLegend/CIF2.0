@@ -37,7 +37,11 @@ header h1{flex:1;margin:0 0 0 8px;font-size:19px;font-weight:600}
 .card{display:flex;gap:12px;padding:14px 12px 8px 16px;border-bottom:1px solid var(--line);background:rgba(28,28,28,.88);-webkit-backdrop-filter:blur(2px);backdrop-filter:blur(2px)}
 .card .thumb{width:58px;height:58px;border-radius:8px;object-fit:cover;background:#000;flex:none}
 .card .main{flex:1;min-width:0}
-.card .r1{display:flex;justify-content:space-between;gap:10px;align-items:baseline}
+/* v3.9.12 : date à droite, badges à gauche ; le nom reste d'un bloc et descend sous la date s'il ne tient pas à côté */
+.card .r1{display:flow-root}
+.card .r1 .date{float:right;margin:0 0 0 10px;line-height:18px;position:relative;top:2px}
+.card .name .nm{display:inline-block;max-width:100%}
+.card .name .badge{white-space:nowrap}
 .card .name{font-size:17px;word-break:break-word}
 .card .date{color:var(--accent);font-size:14px;white-space:nowrap}
 .card .sub{color:#cfcfcf;margin-top:4px;font-size:15px}
