@@ -228,7 +228,7 @@ try {
       const a = await dbGet('meta', 'codeAlert'); if (!a) return;
       const id = 'k' + comId(), iso = t => new Date(t).toISOString();
       await comEdit(st => { st.secu = (Array.isArray(st.secu) ? st.secu : []).concat(Object.assign({id, app:'cif', by:LINK.id, n:a.n, at:iso(a.at)}, a.wiped ? {wiped:true} : {ok:iso(a.ok)})).slice(-60); return 'x'; }, 'Alerte codes');
-      await dbDel('meta', 'codeAlert'); toast(`${a.n} codes faux : l'administrateur en est informé`);
+      await dbDel('meta', 'codeAlert'); window.cifPush?.admin('codecf'); toast(`${a.n} codes faux : l'administrateur en est informé`);
     } catch (e) { /* pas de réseau : nouvel essai à la prochaine ouverture ou au retour du réseau */ } finally { telling = false; }
   };
   window.addEventListener('online', () => setTimeout(() => window.cifCodeAlert(), 3000));
