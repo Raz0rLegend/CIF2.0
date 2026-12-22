@@ -1052,7 +1052,45 @@ try {
     el.style.cssText = i.days < 0 ? 'margin-top:8px;font-size:15px;font-weight:700;padding:9px 12px;border-radius:10px;background:#b3261e;color:#fff'
       : i.days <= 30 ? 'margin-top:6px;font-size:14px;color:#f39c34;font-weight:600' : 'margin-top:6px;font-size:14px;color:#3ccf4e';
   }
-  window.syncExp = syncExp;
+  /* v3.9.10 : le champ « expiration » n'est plus affiché dans la fiche, mais la lecture photo le remplit : une date mal lue gardait
+     l'alerte « pièce expirée » sans pouvoir la corriger. Pièce expirée (ou bientôt) : la date lue s'affiche, se corrige et se retire. */
+  document.head.insertAdjacentHTML('beforeend', `<style>
+#expBox{margin-top:10px;padding:10px 12px;border-radius:12px;border:2px solid #b3261e;background:rgba(179,38,30,.12);font-size:14.5px;line-height:1.35}
+#expBox.soon{border-color:#d98a1c;background:rgba(217,138,28,.12)}
+#expBox[hidden]{display:none}
+#expBox b{display:block;font-size:15px}
+#expBox .r{display:flex;gap:8px;margin-top:8px;align-items:center}
+#expBox .r input{flex:1;min-width:0}
+#expBox .r button{flex:0 0 auto;min-height:40px;padding:0 12px;border-radius:10px;border:1px solid var(--line);background:none;color:inherit;font:inherit;font-size:14px;font-weight:600}
+</style>`);
+  const xb = document.createElement('div'); xb.id = 'expBox'; xb.hidden = true;
+  xb.innerHTML = '<b></b><span>Date d\'expiration lue sur la photo. Vérifie-la sur la pièce :</span><div class="r"><input id="expFix" inputmode="numeric" placeholder="JJ/MM/AAAA" autocomplete="off" aria-label="Date d\'expiration"><button type="button">Mal lue, retirer</button></div>';
+  { let r = $('#f_docDate'); while (r.parentNode && r.parentNode.id !== 'cifBlock' && r.parentNode !== document.body) r = r.parentNode; (r.parentNode && r.parentNode.id === 'cifBlock' ? r : row).insertAdjacentElement('afterend', xb); }
+  const xf = xb.querySelector('input');
+  function paintBox(){
+    const i = expInfo(formF()), typing = document.activeElement === xf;
+    if (!typing) xf.value = $('#f_docExp').value;
+    $('#expHint').style.display = i && i.days <= 30 ? 'none' : '';   // l'encadré le remplace
+    if (typing && !i) return;                                   // date en cours de frappe : l'encadré reste
+    xb.hidden = !i || (i.days > 30 && !typing); if (!i) return;
+    xb.classList.toggle('soon', i.days >= 0); xb.firstChild.textContent = i.days > 30 ? '✓ ' + i.text : i.text[0].toUpperCase() + i.text.slice(1);
+  }
+  { const _s = syncExp; syncExp = function(){ _s(); paintBox(); }; }
+  xf.addEventListener('input', e=>{ dateMask(e); $('#f_docExp').value = xf.value; syncExp(); draftSoon(); });
+  xf.addEventListener('blur', ()=>setTimeout(()=>{ const m = /^(\d{2})\/(\d{2})\/(\d{2})$/.exec(xf.value.trim()); if (m) $('#f_docExp').value = `${m[1]}/${m[2]}/20${m[3]}`; syncExp(); }));
+  const dropExp = msg => { $('#f_docExp').value = ''; syncExp(); draftSoon(); toast(msg); };
+  xb.querySelector('button').onclick = ()=>dropExp('Date d\'expiration retirée');
+  /* date de délivrance corrigée à la main : une expiration qui ne colle plus avec elle a été mal lue, elle est retirée.
+     Pièces françaises : durée ronde (5, 10 ou 15 ans, à 3 jours près). Autres : après la délivrance, 16 ans au plus. */
+  function coherent(){
+    const del = toD($('#f_docDate').value), e = toD($('#f_docExp').value); if (!del || !e) return true;
+    if (e <= del || (e - del) / 864e5 > 16 * 366) return false;
+    const t = $('#f_docType').value.toUpperCase(), p = $('#f_docPays').value.toUpperCase();
+    if (!/^(FR|F|FRA|FRANCE)$/.test(p) || !/^(CNI|CARTE NAT|PS$|PASSEPORT|PC$|PERMIS)/.test(t)) return true;
+    return [5, 10, 15].some(n => Math.abs(new Date(del.getFullYear() + n, del.getMonth(), del.getDate()) - e) / 864e5 <= 3);
+  }
+  $('#f_docDate').addEventListener('input', ()=>setTimeout(()=>{ if (toD($('#f_docDate').value) && $('#f_docExp').value && !coherent()) dropExp('Date d\'expiration mal lue : retirée. Vérifie la validité sur la pièce'); }, 60));
+  window.syncExp = () => syncExp();
   $('#f_docExp').addEventListener('input', e=>{ dateMask(e); syncExp(); });
   $('#f_docExp').addEventListener('blur', e=>{ const m = /^(\d{2})\/(\d{2})\/(\d{2})$/.exec(e.target.value.trim()); if (m) e.target.value = `${m[1]}/${m[2]}/20${m[3]}`; syncExp(); });
   ['f_dateHeure','f_docDate','f_dateNaissance','f_docType'].forEach(id=>['input','change','blur'].forEach(ev=>$('#'+id)?.addEventListener(ev, ()=>setTimeout(syncExp))));

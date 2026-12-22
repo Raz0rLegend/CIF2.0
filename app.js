@@ -2289,7 +2289,7 @@ const sitRows = f => [['Responsable légal', f.respLegal], ['Sous tutelle', f.tu
 function mcIdExtra(f){
   const F = f.sexe==='F', le = F ? "L'intéressée" : "L'intéressé", e = F ? 'e' : '';
   let t = '';
-  if (f.respLegal && isMinor(f)) t += ` ${le} étant mineur${e}, son responsable légal est ${f.respLegal}.`;
+  if (f.respLegal && isMinor(f)) t += ` ${le} étant mineur${e}, ${/\)?.* et .*\(/.test(f.respLegal) ? 'ses responsables légaux sont' : 'son responsable légal est'} ${f.respLegal}.`;
   else if (f.respLegal) t += ` Responsable légal : ${f.respLegal}.`;
   if (f.tutelle) t += ` ${le} est placé${e} sous tutelle${f.tuteur ? `, son tuteur étant ${f.tuteur}` : ''}.`;
   return t;
