@@ -33,6 +33,7 @@
   window.cifPush = {
     on, active,
     toggle: () => (active() ? disable() : enable()).catch(e => toast('Notifications : ' + e.message)),
+    admin(kind){ const c = cfg(); return c && c.url && c.key ? call('/ping', {to:['A29'], kind, who:me()}).catch(()=>{}) : null; },   // v3.9.7 : administrateur seul (codes faux)
     ping(to, kind){ if (!on()) return; const a = uniq(to).filter(x => x !== me()); for (let i = 0; i < a.length; i += 8) call('/ping', {to:a.slice(i, i + 8), kind}).catch(()=>{}); },
     later(ref, at, to, kind){ if (!on()) return; const a = uniq(to); if (a.length) call('/later', {ref, at, to:a.slice(0, 150), kind}).catch(()=>{}); },
     cancel(ref){ if (!on()) return; call('/cancel', {ref}).catch(()=>{}); }
