@@ -99,10 +99,10 @@ try {
       st.diffP = Array.isArray(st.diffP) ? st.diffP : []; st.diffV = Array.isArray(st.diffV) ? st.diffV : [];
       const known = new Set(st.diffP.concat(st.diffV).map(x => x.id)), nRep = (st.campReports || []).length;   // v3.8.0 : pour les notifications
       const msg = fn(st); if (!msg) return st;
-      if (Array.isArray(st.log)) { st.log.push({at:new Date().toISOString(), by:LINK.id, action:what || 'Diffusion', detail:msg + ' (depuis CIF 2.0)'}); if (st.log.length > 2000) st.log.splice(0, st.log.length - 2000); }
+      if (Array.isArray(st.log) && what !== 'Alerte codes') { st.log.push({at:new Date().toISOString(), by:LINK.id, action:what || 'Diffusion', detail:msg + ' (depuis CIF 2.0)'}); if (st.log.length > 2000) st.log.splice(0, st.log.length - 2000); }
       const e = await encBytes(new TextEncoder().encode(JSON.stringify(st)));
       const doc = {enc:'AES-GCM', v:2, iv:e.iv, ct:e.ct};
-      const put = await ghReq('planning.json', tk, {method:'PUT', body:JSON.stringify({message:`${what === 'Campagne' ? 'Campagne : déclaration de PV' : 'Diffusions de recherche mises à jour'} — ${LINK.id} (CIF)`, content:u8b(new TextEncoder().encode(JSON.stringify(doc))), sha:j.sha, branch:'main'})});
+      const put = await ghReq('planning.json', tk, {method:'PUT', body:JSON.stringify({message:`${what === 'Alerte codes' ? what : what === 'Campagne' ? 'Campagne : déclaration de PV' : 'Diffusions de recherche mises à jour'} — ${LINK.id} (CIF)`, content:u8b(new TextEncoder().encode(JSON.stringify(doc))), sha:j.sha, branch:'main'})});
       if (put.ok) { LINK.shared = sharedFrom(st); await save();
         try { const P = window.cifPush;
           if (st.diffP.concat(st.diffV).some(x => x.id && !known.has(x.id))) P?.ping((st.order?.A || []).concat(st.order?.B || []), 'diff');
@@ -220,6 +220,18 @@ try {
     gone.forEach(comPhotoDel);
     return {ids};
   };
+  /* v3.9.7 : 6 codes faux ou plus avant le bon code → fiche pour l'administrateur dans SERVICE 2.0 (onglet Gestion), une fois l'appli rouverte */
+  let telling = false;
+  window.cifCodeAlert = async () => {
+    if (telling || !KEY || !canWrite()) return; telling = true;
+    try {
+      const a = await dbGet('meta', 'codeAlert'); if (!a) return;
+      const id = 'k' + comId(), iso = t => new Date(t).toISOString();
+      await comEdit(st => { st.secu = (Array.isArray(st.secu) ? st.secu : []).concat(Object.assign({id, app:'cif', by:LINK.id, n:a.n, at:iso(a.at)}, a.wiped ? {wiped:true} : {ok:iso(a.ok)})).slice(-60); return 'x'; }, 'Alerte codes');
+      await dbDel('meta', 'codeAlert'); toast(`${a.n} codes faux : l'administrateur en est informé`);
+    } catch (e) { /* pas de réseau : nouvel essai à la prochaine ouverture ou au retour du réseau */ } finally { telling = false; }
+  };
+  window.addEventListener('online', () => setTimeout(() => window.cifCodeAlert(), 3000));
   window.cifComAddV = async x => {
     let out = null;
     await comEdit(st => {
@@ -571,7 +583,7 @@ try {
     G && await G.ok('svc');
     if (!(st.order?.A || []).concat(st.order?.B || []).includes(id)) throw new Error(`Indicatif ${id} absent du planning`);
     LINK = Object.assign({}, LINK && LINK.id === id ? LINK : {}, { id, key: k[1], key2: k[2], tk: await tkSeal(tk, k[2]), adm: isAdm(st, id), dev: devFp(st) });
-    await save(); window.cifClipAsk?.(); window.cifReadyPaint?.(); return true;
+    await save(); setTimeout(() => window.cifCodeAlert?.(), 1500); window.cifClipAsk?.(); window.cifReadyPaint?.(); return true;
   }
   window.cifS2Ready = () => !!(LINK?.key && LINK.key2 && LINK.tk);
   window.cifS2Upgrade = async (code, src) => {   // liaison ancienne (clé de lecture seule, ou sans jeton d'accès) : on la refait une fois

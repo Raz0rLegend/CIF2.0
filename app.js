@@ -172,11 +172,13 @@ async function guardWait(k){ const {g} = await guardGet(k); return g.until > Dat
 async function guardFail(k){
   const {all, g} = await guardGet(k); g.n++;
   g.until = g.n > GUARD_FREE ? Date.now() + 1000 * GUARD_STEPS[Math.min(g.n - GUARD_FREE - 1, GUARD_STEPS.length - 1)] : 0;
-  all[k] = g; await dbPut('meta', all, 'guard').catch(()=>{});
+  g.at = Date.now(); all[k] = g; await dbPut('meta', all, 'guard').catch(()=>{});
   return g.until ? `Code incorrect. Trop d'essais : bloqué ${fmtWait(Math.ceil((g.until - Date.now()) / 1000))}.`
     : `Code incorrect. Encore ${GUARD_FREE + 1 - g.n} essai${GUARD_FREE + 1 - g.n > 1 ? 's' : ''} avant blocage.`;
 }
-async function guardOk(k){ const {all} = await guardGet(k); if (all[k]) { delete all[k]; await dbPut('meta', all, 'guard').catch(()=>{}); } }
+async function guardOk(k){ const {all} = await guardGet(k); if (all[k]) {
+  if (k === 'pin' && all[k].n >= 6) await dbPut('meta', {n:all[k].n, at:all[k].at || Date.now(), ok:Date.now()}, 'codeAlert').catch(()=>{});   // v3.9.7 : signalé à l'administrateur (service2.js), car verrouillée l'appli ne peut rien envoyer
+  delete all[k]; await dbPut('meta', all, 'guard').catch(()=>{}); } }
 window.cifGuard = { wait: guardWait, fail: guardFail, ok: guardOk, fmt: fmtWait };
 let guardT = null;
 async function guardTick(){   // compte à rebours sur l'écran du code pendant le blocage
@@ -227,7 +229,7 @@ $('#lockForm').addEventListener('submit', async e=>{
       const w = await guardWait('pin'); if (w) { guardTick(); return err(`Trop d'essais : code bloqué encore ${fmtWait(w)}.`); }
       if (!await unlockWith(pin)) {
         let m = await guardFail('pin'); const n = (await guardGet('pin')).g.n, lim = +SETTINGS.wipeAfter || 0;
-        if (lim && n >= lim) { await wipeAll(); await guardOk('pin'); return err(`${lim} codes faux : toutes les fiches et photos de ce téléphone ont été effacées.`); }
+        if (lim && n >= lim) { await wipeAll(); await guardOk('pin'); await dbPut('meta', {n, at:Date.now(), wiped:true}, 'codeAlert').catch(()=>{}); return err(`${lim} codes faux : toutes les fiches et photos de ce téléphone ont été effacées.`); }
         if (lim && n >= lim - 4) m += ` Effacement des fiches dans ${lim - n} essai${lim - n > 1 ? 's' : ''}.`;
         err(m); if (/bloqué/.test(m)) setTimeout(guardTick, 1500); return;
       }
@@ -240,7 +242,7 @@ async function unlockWith(pin){
   const k = await deriveKey(pin, auth.salt);
   try { await decJSON(k, auth.verifier); } catch { return false; }
   await guardOk('pin');
-  KEY = k; PIN = pin; await openApp();
+  KEY = k; PIN = pin; await openApp(); setTimeout(()=>window.cifCodeAlert?.(), 4000);
   if (!auth.at || Date.now() - auth.at > PIN_DAYS * 864e5 || !PIN_RE.test(pin)) setTimeout(forceRenew, 300);   // v3.1.5
   return true;
 }
