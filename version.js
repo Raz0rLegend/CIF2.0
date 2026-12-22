@@ -2,9 +2,10 @@
    Petit fichier mis à jour seul lors des petites mises à jour (app.js n'a plus besoin d'être modifié).
    Nouveautés : seule la dernière version est détaillée, les précédentes sont résumées. */
 window.CIF = {
-  version: '3.9.11',
+  version: '3.9.12',
   modules: ['pieces.js', 'affichage.js', 'acces.js', 'fiche.js', 'outils.js', 'plaque.js', 'galerie.js', 'recherche.js', 'direct.js', 'secours.js', 'menu.js', 'theme.js', 'service2.js', 'infractions.js', 'commune.js', 'abusif.js', 'onboard.js', 'guide.js', 'fiche2.js', 'campagnes.js', 'signal.js', 'cifpush.js', 'terrain.js', 'sections.js', 'pret.js', 'amelio.js', 'rappel.js', 'mineur.js'],
-  changelog: [ ['3.9.11',['Contrôles liés : plus de maillon isolé en haut de la liste, et l\'appui long délie toujours les deux contrôles voisins','Véhicule saisi avec la 2e personne : un bouton rattache comme passagers les personnes déjà contrôlées']],
+  changelog: [ ['3.9.12',['Liste des contrôles : chaque CIF indique d\'un coup d\'œil « OFFICIEL » (pièce officielle) ou « SD » (sur dires) ; « PIÈCE ? » si la pièce n\'est pas renseignée']],
+    ['3.9.11',['Contrôles liés : plus de maillon isolé en haut de la liste, et l\'appui long délie toujours les deux contrôles voisins','Véhicule saisi avec la 2e personne : un bouton rattache comme passagers les personnes déjà contrôlées']],
     ['3.9.10',['« Pièce expirée » à tort : la date d\'expiration lue sur la photo s\'affiche et se corrige ou se retire. Elle est retirée toute seule si elle ne colle pas avec la date de délivrance que tu corriges','Mineur contrôlé avec d\'autres personnes : les adultes du même contrôle sont proposés comme responsable légal (père, mère ou autre)']],
     ['3.9.9',['Partage d\'une fiche par QR code : chiffré avec une clé propre au service, une photo de l\'écran ne peut plus être lue par quelqu\'un d\'extérieur. Les deux téléphones doivent être reliés à SERVICE 2.0 et à jour','QR d\'une fiche valable 5 minutes, et contenu contrôlé à la réception']],
     ['3.9.8',['Personne ou véhicule déjà contrôlé : tes observations de la dernière fois s\'affichent dans la fiche, avec le jour. « C\'est réglé » les fait disparaître','Diffusions : bouton « Améliorer » sous chaque photo ajoutée. Lumière et netteté se règlent sur le téléphone, sans IA. L\'original est gardé et la photo porte la mention « Améliorée »','Diffusions : une image IA est reconnue à son nom de fichier ou à sa signature, et la mention « IA » se coche toute seule']],

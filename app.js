@@ -70,6 +70,13 @@ function ageOf(f){
 const isMinor = f => { const a = ageOf(f); return a !== null && a < 18; };
 const MINOR_BADGE = '<span class="badge" style="background:#f39c34;color:#111;letter-spacing:.04em">MINEUR</span>';
 const signaLabel = f => f.signa ? 'SIGNA' + (f.signaAn ? ' ' + f.signaAn : '') : '';
+/* v3.9.12 : identité établie sur pièce officielle ou sur dires, visible dans la liste (fiches CIF, seules à poser la question).
+   « Pièce officielle » étant le réglage de départ, « OFFICIEL » n'apparaît que si la pièce est renseignée ; sinon « PIÈCE ? ». */
+const idMode = f => f.type !== 'CIF' ? '' : f.docMode === 'Sur dires' ? 'sd' : [f.docType, f.docNumero, f.docDate, f.docLieu].some(v=>String(v || '').trim()) ? 'off' : 'na';
+const ID_IC = {off:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><rect x="2.5" y="5" width="19" height="14" rx="2.5"/><circle cx="8.3" cy="10.8" r="1.9"/><path d="M5.4 15.6c.6-1.5 1.6-2.1 2.9-2.1s2.3.6 2.9 2.1M14.5 10h4M14.5 14h4"/></svg>',
+  sd:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 5h16a1.5 1.5 0 0 1 1.5 1.5v9A1.5 1.5 0 0 1 20 17h-8l-5 4v-4H4a1.5 1.5 0 0 1-1.5-1.5v-9A1.5 1.5 0 0 1 4 5zM8 11h.01M12 11h.01M16 11h.01"/></svg>', na:''};
+const ID_TX = {off:['OFFICIEL','Identité établie sur pièce officielle'], sd:['SD','Identité établie sur dires'], na:['PIÈCE ?','Pièce officielle non renseignée']};
+const idTag = f => { const m = idMode(f); return m ? `<span class="idt ${m}" role="img" aria-label="${ID_TX[m][1]}" title="${ID_TX[m][1]}">${ID_IC[m]}${ID_TX[m][0]}</span>` : ''; };
 const docLabel = f => [f.docType, f.docPays].filter(Boolean).join(' ');
 const paysOptions = sel => `<optgroup label="Fréquents">${PAYS_TOP.map(([c,n])=>`<option value="${c}" ${c===sel?'selected':''}>${c} — ${n}</option>`).join('')}</optgroup><optgroup label="Tous les pays">${PAYS_ALL.map(([c,n])=>`<option value="${c}" ${c===sel?'selected':''}>${c} — ${n}</option>`).join('')}</optgroup>`;
 const plateHTML = v => `<span class="plate"><i>${esc(v.pays||'F')}</i>${esc(v.plaque)}</span>`;
@@ -392,7 +399,7 @@ function render(){
       ${n ? `<img class="thumb" data-ph="${f.photos[0]}" alt="">` : ''}
       <div class="main">
         <div class="r1"><div class="name"><span class="badge ${f.type==='CIF'?'cif':''}">${esc(f.type||'CI')}</span>${f.accident?'<span class="badge acc">Accident</span>':''}${f.at?AT_BADGE:''}${f.ceea?CEEA_BADGE:''}${f.ipm?IPM_BADGE:''}${f.verif?VERIF_BADGE:''}${isMinor(f)?MINOR_BADGE:''}${f.nom||f.prenom ? esc(name) : name}</div><div class="date" style="color:${resColor(f)}">${effRes(f)?`<b>${esc(effRes(f))}</b> · `:''}${esc(fmtDT(f.dateHeure))}</div></div>
-        ${sub ? `<div class="sub">${esc(sub)}</div>` : ''}
+        ${sub || idMode(f) ? `<div class="sub idr"><span>${esc(sub)}</span>${idTag(f)}</div>` : ''}
         ${f.lieuControle ? `<div class="note">${esc(f.lieuControle)}</div>` : ''}
         ${(f.vehicules||[]).length ? `<div class="note">${esc(f.vehicules.map(v=>[v.type,v.marque,v.plaque && `${v.plaque} (${v.pays||'F'})`].filter(Boolean).join(' ')).join(' · '))}</div>` : ''}
         ${purgeInfo ? `<div class="note">${purgeInfo}</div>` : ''}
