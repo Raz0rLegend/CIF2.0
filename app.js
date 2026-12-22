@@ -2424,9 +2424,10 @@ function diffAlertShow(){
   h?.insertAdjacentHTML('afterend', `<button class="btn sec" id="t_diff" style="display:flex;align-items:center;justify-content:center;gap:10px;margin-bottom:8px"><span style="display:inline-block;width:12px;height:12px;border-radius:50%;background:#e01b1b"></span>Diffusion (personnes recherchées)</button>`);
   /* v3.6.0 : intitulé (motif) ; nom et prénom facultatifs (personne inconnue) ; jusqu'à 4 photos (ex. photo + portrait reconstitué) */
   const MAXPH = 4;
-  let editId = null, phs = [], fresh = new Set(), gone = [], ia = new Set();   // ia : photos retravaillées par IA   // phs : photos (identifiants locaux) ; fresh : ajoutées ici ; gone : photos communes retirées
+  let editId = null, phs = [], fresh = new Set(), gone = [], ia = new Set(), imp = new Map();   // imp : photo améliorée → {src, lum, net} (v3.9.8)
+    // ia : photos retravaillées par IA   // phs : photos (identifiants locaux) ; fresh : ajoutées ici ; gone : photos communes retirées
   const prev = async () => {
-    $('#d_phs').innerHTML = phs.map((id, i)=>`<div class="dph"><img data-dph="${id}"${ia.has(id) ? ' data-ia="1"' : ''} alt=""><button type="button" data-rm="${i}" aria-label="Retirer la photo">✕</button>${ia.has(id) ? '<i class="iab">IA</i>' : ''}<label class="dia"><input type="checkbox" data-iat="${id}"${ia.has(id) ? ' checked' : ''}><span>${ia.has(id) ? 'IA ✓' : 'IA ?'}</span></label></div>`).join('');
+    $('#d_phs').innerHTML = phs.map((id, i)=>`<div class="dph"><img data-dph="${id}"${ia.has(id) ? ' data-ia="1"' : ''} alt=""><button type="button" data-rm="${i}" aria-label="Retirer la photo">✕</button>${ia.has(id) ? '<i class="iab">IA</i>' : imp.has(id) ? '<i class="iab am">AMÉLIORÉE</i>' : ''}${window.cifImprove && !ia.has(id) && (fresh.has(id) || !String(editId || '').startsWith('c:')) && ![...imp.values()].some(m=>m.src === id) && !(imp.has(id) && !imp.get(id).src) ? `<button type="button" class="amb" data-am="${id}">${imp.has(id) ? 'Régler' : 'Améliorer'}</button>` : ''}<label class="dia"><input type="checkbox" data-iat="${id}"${ia.has(id) ? ' checked' : ''}><span>${ia.has(id) ? 'IA ✓' : 'IA ?'}</span></label></div>`).join('');
     diffLoadImgs($('#d_phs'));
     $('#d_photo').textContent = phs.length ? `Ajouter une photo (${phs.length}/${MAXPH})` : 'Ajouter une photo';
     $('#d_photo').disabled = phs.length >= MAXPH;
@@ -2436,7 +2437,7 @@ function diffAlertShow(){
   let dest = 'com';
   const destCom = () => !editId && dest === 'com' && !!window.cifComCanWrite?.();
   const destUi = () => { $('#d_destBox').style.display = !editId && window.cifComCanWrite?.() ? '' : 'none'; $('#d_dest').querySelectorAll('button').forEach(b=>b.classList.toggle('on', b.dataset.dest === dest)); };
-  const reset = () => { editId = null; phs = []; fresh = new Set(); gone = []; ia = new Set(); $('#d_iaNext').checked = false; for (const id of ['d_nom','d_prenom','d_dn','d_mot']) $('#'+id).value = ''; $('#d_save').textContent = 'Ajouter'; $('#d_cancel').style.display = 'none'; prev(); destUi(); };
+  const reset = () => { editId = null; phs = []; fresh = new Set(); gone = []; ia = new Set(); imp = new Map(); $('#d_iaNext').checked = false; for (const id of ['d_nom','d_prenom','d_dn','d_mot']) $('#'+id).value = ''; $('#d_save').textContent = 'Ajouter'; $('#d_cancel').style.display = 'none'; prev(); destUi(); };
   function list(){
     const when = d => typeof d.at === 'number' ? d.at : Date.parse(d.modAt || d.at || '') || 0;   // v3.7.7 : la plus récente en haut
     const L = [...diffList()].sort((a,b)=>when(b) - when(a) || diffName(a).localeCompare(diffName(b), 'fr'));
@@ -2460,13 +2461,21 @@ function diffAlertShow(){
   $('#d_photo').onclick = ()=>{ if (phs.length < MAXPH) $('#d_file').click(); };
   $('#d_file').onchange = async e=>{
     const file = e.target.files[0]; e.target.value = ''; if (!file || !KEY || phs.length >= MAXPH) return;
-    try { const id = await savePhoto(await shrink(file, 1200, .82)); phs.push(id); fresh.add(id); if ($('#d_iaNext').checked) { ia.add(id); $('#d_iaNext').checked = false; } prev(); } catch { toast('La photo n’a pas pu être lue'); }
+    try { const id = await savePhoto(await shrink(file, 1200, .82)); phs.push(id); fresh.add(id); const by = await window.cifIsIA?.(file) || ''; if ($('#d_iaNext').checked || by) { ia.add(id); $('#d_iaNext').checked = false; } prev(); if (by) toast(`Image IA reconnue (${by === 'nom' ? 'nom du fichier' : 'signature dans l’image'}) : mention « IA » ajoutée`); } catch { toast('La photo n’a pas pu être lue'); }
   };
   $('#d_phs').addEventListener('change', e=>{ const c = e.target.closest('[data-iat]'); if (!c) return; if (c.checked) ia.add(c.dataset.iat); else ia.delete(c.dataset.iat); prev(); });
   $('#d_phs').addEventListener('click', async e=>{
     if (e.target.closest('.dia')) return;
+    const am = e.target.closest('[data-am]')?.dataset.am;   // v3.9.8 : améliorer (l'original reste, l'améliorée s'ajoute juste après) ou reprendre le réglage
+    if (am) {
+      const old = imp.get(am), src = old ? old.src : am; if (!old && phs.length >= MAXPH) return toast(`${MAXPH} photos au plus : retires-en une, l'original est gardé avec l'améliorée`);
+      const r = await window.cifImprove(await photoBuf(src), old); if (!r || !KEY || !phs.includes(am)) return;
+      const id = await savePhoto(r.blob); fresh.add(id); imp.set(id, {src, lum: r.lum, net: r.net});
+      if (old) { phs[phs.indexOf(am)] = id; imp.delete(am); if (fresh.has(am)) { fresh.delete(am); await removePhoto(am).catch(()=>{}); } else gone.push(am); } else phs.splice(phs.indexOf(am) + 1, 0, id);
+      prev(); return;
+    }
     const rm = e.target.closest('[data-rm]');
-    if (rm) { const id = phs[+rm.dataset.rm]; phs.splice(+rm.dataset.rm, 1); if (fresh.has(id)) { fresh.delete(id); await removePhoto(id).catch(()=>{}); } else gone.push(id); prev(); return; }
+    if (rm) { const id = phs[+rm.dataset.rm]; phs.splice(+rm.dataset.rm, 1); imp.delete(id); for (const m of imp.values()) if (m.src === id) m.src = null; if (fresh.has(id)) { fresh.delete(id); await removePhoto(id).catch(()=>{}); } else gone.push(id); prev(); return; }
     const img = e.target.closest('img[data-dph]'); if (img) diffView(img);
   });
   $('#d_cancel').onclick = async ()=>{ await dropNew(); reset(); };
@@ -2496,7 +2505,7 @@ function diffAlertShow(){
     }
     const L = LEARN.diff ||= [], old = editId && L.find(x=>x.id===editId);
     for (const id of gone) await removePhoto(id).catch(()=>{});
-    const rec = {nom, prenom, dn, motif, photos: phs.slice(), photo: phs[0] || null, ia: phs.filter(id=>ia.has(id))};
+    const rec = {nom, prenom, dn, motif, photos: phs.slice(), photo: phs[0] || null, ia: phs.filter(id=>ia.has(id)), am: Object.fromEntries([...imp].filter(([k])=>phs.includes(k)))};
     if (old) Object.assign(old, rec); else L.push({id:uid(), ...rec, at:Date.now()});
     fresh = new Set();
     try { await saveLearn(); toast(old ? 'Diffusion modifiée' : 'Ajouté à la diffusion'); } catch { toast('Enregistrement impossible'); }
@@ -2512,7 +2521,7 @@ function diffAlertShow(){
     }
     if (a === 'share') return window.cifDiffShare?.([d]);
     if (a === 'del') { if (!await ask(`Retirer ${diffName(d)} de ta liste sur ce téléphone ?`, 'Retirer')) return; for (const id of diffPhotos(d)) await removePhoto(id).catch(()=>{}); LEARN.diff = diffLocal().filter(x=>x.id!==d.id); await saveLearn().catch(()=>{}); if (editId === d.id) reset(); return list(); }
-    if (a === 'edit') { await dropNew(); editId = d.id; phs = diffPhotos(d).slice(); gone = []; ia = new Set(d.ia || []); $('#d_nom').value = d.nom||''; $('#d_prenom').value = d.prenom||''; $('#d_dn').value = d.dn||''; $('#d_mot').value = d.motif||''; $('#d_save').textContent = d.shared ? 'Enregistrer dans la liste commune' : 'Enregistrer'; $('#d_cancel').style.display = ''; prev(); destUi(); sh.querySelector('.body').scrollTop = 0; return; }
+    if (a === 'edit') { await dropNew(); editId = d.id; phs = diffPhotos(d).slice(); gone = []; imp = new Map(Object.entries(d.am || {}).map(([k, m])=>[k, {...m}])); ia = new Set(d.ia || []); $('#d_nom').value = d.nom||''; $('#d_prenom').value = d.prenom||''; $('#d_dn').value = d.dn||''; $('#d_mot').value = d.motif||''; $('#d_save').textContent = d.shared ? 'Enregistrer dans la liste commune' : 'Enregistrer'; $('#d_cancel').style.display = ''; prev(); destUi(); sh.querySelector('.body').scrollTop = 0; return; }
     const img = e.target.closest('img[data-dph]'); if (img) diffView(img);
   });
   { const _lk = lock; lock = function(){ sh.classList.add('hidden'); _lk(); }; }
