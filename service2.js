@@ -88,6 +88,7 @@ try {
       .map(x => ({id:x.id, camp:x.camp, by:x.by, with:x.with || [], date:x.date, counts:x.counts || {}, status:x.status, note:x.note || ''}));
     return {p: Array.isArray(st.diffP) ? st.diffP : [], v: Array.isArray(st.diffV) ? st.diffV : [], c, r, ts: Date.now()};
   }
+  const QUIET = ['Alerte codes', 'Clé de partage'];
   async function comEdit(fn, what){   // what : « Campagne » pour une déclaration de PV (v3.7.0), sinon diffusions
     if (!canWrite()) throw new Error('liaison SERVICE 2.0 à activer (menu › SERVICE 2.0)');
     const tk = await tkOpen(); if (!tk) throw new Error('jeton d\'accès illisible : rescanne le QR code d\'accès');
@@ -99,10 +100,10 @@ try {
       st.diffP = Array.isArray(st.diffP) ? st.diffP : []; st.diffV = Array.isArray(st.diffV) ? st.diffV : [];
       const known = new Set(st.diffP.concat(st.diffV).map(x => x.id)), nRep = (st.campReports || []).length;   // v3.8.0 : pour les notifications
       const msg = fn(st); if (!msg) return st;
-      if (Array.isArray(st.log) && what !== 'Alerte codes') { st.log.push({at:new Date().toISOString(), by:LINK.id, action:what || 'Diffusion', detail:msg + ' (depuis CIF 2.0)'}); if (st.log.length > 2000) st.log.splice(0, st.log.length - 2000); }
+      if (Array.isArray(st.log) && !QUIET.includes(what)) { st.log.push({at:new Date().toISOString(), by:LINK.id, action:what || 'Diffusion', detail:msg + ' (depuis CIF 2.0)'}); if (st.log.length > 2000) st.log.splice(0, st.log.length - 2000); }
       const e = await encBytes(new TextEncoder().encode(JSON.stringify(st)));
       const doc = {enc:'AES-GCM', v:2, iv:e.iv, ct:e.ct};
-      const put = await ghReq('planning.json', tk, {method:'PUT', body:JSON.stringify({message:`${what === 'Alerte codes' ? what : what === 'Campagne' ? 'Campagne : déclaration de PV' : 'Diffusions de recherche mises à jour'} — ${LINK.id} (CIF)`, content:u8b(new TextEncoder().encode(JSON.stringify(doc))), sha:j.sha, branch:'main'})});
+      const put = await ghReq('planning.json', tk, {method:'PUT', body:JSON.stringify({message:`${QUIET.includes(what) ? what : what === 'Campagne' ? 'Campagne : déclaration de PV' : 'Diffusions de recherche mises à jour'} — ${LINK.id} (CIF)`, content:u8b(new TextEncoder().encode(JSON.stringify(doc))), sha:j.sha, branch:'main'})});
       if (put.ok) { LINK.shared = sharedFrom(st); await save();
         try { const P = window.cifPush;
           if (st.diffP.concat(st.diffV).some(x => x.id && !known.has(x.id))) P?.ping((st.order?.A || []).concat(st.order?.B || []), 'diff');
@@ -219,6 +220,22 @@ try {
     } catch (e) { ids.forEach(comPhotoDel); throw e; }
     gone.forEach(comPhotoDel);
     return {ids};
+  };
+  /* v3.9.9 : clé de partage des fiches par QR (share.js). Tirée au hasard par le premier téléphone relié qui en a besoin, gardée dans
+     le planning chiffré (st.fk) ; sur le téléphone, rangée avec les noms, chiffrée avec la clé des fiches. */
+  const okFk = x => !!x && typeof x.k === 'string' && /^[A-Za-z0-9+/]{43}=$/.test(x.k);
+  let fkP = null;
+  window.cifFicheKey = async again => {
+    const E = m => Object.assign(new Error(m), {say:true});
+    if (!KEY || !LINK?.key2 || !LINK?.tk) throw E('Partage par QR : relie d\'abord CIF à SERVICE 2.0 (menu › SERVICE 2.0)');
+    let k = !again && LINK.names?.fk;
+    if (!k) {
+      fkP ||= (async () => { let v = '';
+        const st = await comEdit(s => { if (okFk(s.fk)) return ''; s.fk = {k:u8b(crypto.getRandomValues(new Uint8Array(32))), at:new Date().toISOString(), by:LINK.id}; return 'x'; }, 'Clé de partage');
+        v = st.fk.k; if (LINK && KEY) { (LINK.names ||= {ts:Date.now()}).fk = v; await save(); } return v; })().finally(() => { fkP = null; });
+      try { k = await fkP; } catch { throw E('Partage par QR : connexion nécessaire une première fois'); }
+    }
+    return crypto.subtle.importKey('raw', b2u(k), {name:'AES-GCM'}, false, ['encrypt', 'decrypt']);
   };
   /* v3.9.7 : 6 codes faux ou plus avant le bon code → fiche pour l'administrateur dans SERVICE 2.0 (onglet Gestion), une fois l'appli rouverte */
   let telling = false;
@@ -414,7 +431,7 @@ try {
       /* v3.9.5 : sections spécialisées et état-major (SERVICE 2.0 › Réglages), même rangement chiffré que les noms */
       const okM = a => (Array.isArray(a) ? a : []).map(String).filter(m => /^[^\s@<>,;"?&]+@[^\s@<>,;"?&]+\.[a-z]{2,}$/i.test(m)).slice(0, 10), sc = st.cfg?.sections || {};
       const secs = { list: ['Mineurs', 'GLCO', 'DPA', 'DRI'].map((d, i) => ({ nom: String(sc.list?.[i]?.nom || d), mail: okM(sc.list?.[i]?.mail) })), cc: okM(sc.cc), txt: String(sc.txt || '') };
-      LINK.names = { map: nm, cp, secs, ts: Date.now() };
+      LINK.names = { map: nm, cp, secs, fk: okFk(st.fk) ? st.fk.k : '', ts: Date.now() };
       let mates = []; try { const W = monday(today), wk = st.weeks?.[W], d = Math.round((P(today) - P(W)) / 864e5), mine = wk?.cells?.[LINK.id]?.[d];
         if (mine && !ABS[mine]) mates = Object.keys(wk.cells).filter(id => id !== LINK.id && wk.cells[id][d] === mine); } catch {}
       LINK.mates = { date: today, ids: mates };
@@ -424,7 +441,7 @@ try {
       LINK.agents = { A: (st.order?.A || []).slice(), B: (st.order?.B || []).slice() };   // v3.7.1 : indicatifs seuls, pour « Ajouter un collègue »
       LINK.last = { date: today, ts: Date.now(), today: dayText(st, LINK.id, today), tomorrow: dayText(st, LINK.id, addD(today, 1)), err: '', sheet: lines ? { date: sd, lines } : null, wks };
     } catch (e) { LINK.last = Object.assign({}, LINK.last, { err: e.message, ts: Date.now() }); }
-    busy = false; await save(); paint(); paintSec(); try { if (KEY) window.cifReadyPaint?.(); } catch {}
+    busy = false; await save(); if (KEY && LINK?.names && !LINK.names.fk) window.cifFicheKey().catch(()=>{}); paint(); paintSec(); try { if (KEY) window.cifReadyPaint?.(); } catch {}
   }
 
   /* v3.2.2 : « Feuille du jour » (menu › Outils), avec les noms, seulement appli déverrouillée */

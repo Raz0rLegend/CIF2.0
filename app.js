@@ -2654,10 +2654,6 @@ $('#f_naisVille').addEventListener('focus', ()=>loadCities().catch(()=>{}));
   }
   if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(()=>{});
 })();
-/* Outil Matières dangereuses (ADR) : module séparé */
-(()=>{ const sc = document.createElement('script'); sc.src = 'adr.js?v=' + APP_VERSION; document.body.appendChild(sc); })();
-/* Partage de fiches par QR code : module séparé */
-(()=>{ const sc = document.createElement('script'); sc.src = 'share.js?v=' + APP_VERSION; document.body.appendChild(sc); })();
 /* Version, nouveautés et modules récents : décrits dans version.js (petit fichier mis à jour seul) */
 (async ()=>{
   const load = src => new Promise(res=>{ const sc = document.createElement('script'); sc.src = src; sc.onload = sc.onerror = res; document.body.appendChild(sc); });
@@ -2666,7 +2662,9 @@ $('#f_naisVille').addEventListener('focus', ()=>loadCities().catch(()=>{}));
   if (C.version) APP_VERSION = C.version;
   for (const e of [...(C.changelog || [])].reverse()) if (!CHANGELOG.some(x=>x[0] === e[0])) CHANGELOG.unshift(e);
   renderChangelog();
-  for (const m of (C.modules || [])) await load(m + '?v=' + APP_VERSION);
+  /* v3.9.9 : adr.js (matières dangereuses) et share.js (QR) suivent la version, comme les autres. Leur adresse était figée : un téléphone
+     déjà installé gardait l'ancien fichier. */
+  for (const m of ['adr.js', 'share.js', ...(C.modules || [])]) await load(m + '?v=' + APP_VERSION);
   if (KEY) render();
 })();
 /* Ancien module de lecture de plaque (retiré en 3.5) : on libère son cache */
