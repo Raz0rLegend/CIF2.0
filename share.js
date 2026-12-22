@@ -1,7 +1,7 @@
 'use strict';
 /* CIF 2.0 — Partage de fiches entre collègues par QR code
    Écran à écran, sans réseau ni fichier. Les photos ne sont pas transmises.
-   Le contenu du QR est compressé puis chiffré (AES-GCM) : illisible hors de l'appli. */
+   Le contenu du QR est compressé puis chiffré (AES-GCM) avec la clé de partage du service. */
 (function(){
 /* Bibliothèques QR (open source, MIT / Apache-2.0), téléchargées une seule fois puis gardées
    hors ligne. Leur empreinte SHA-256 est vérifiée : un fichier modifié est refusé. */
@@ -25,7 +25,8 @@ function ensureLibs(){
   return libsP ||= (async ()=>{
     let c = await dbGet('meta','qrlib').catch(()=>null) || {};
     let changed = false;
-    for (const l of LIBS) if (!c[l.k]) { c[l.k] = await fetchLib(l); changed = true; }
+    // v3.9.9 : l'empreinte est revérifiée à chaque chargement, pas seulement au téléchargement
+    for (const l of LIBS) if (typeof c[l.k] !== 'string' || hex(await crypto.subtle.digest('SHA-256', te.encode(c[l.k]))) !== l.h) { c[l.k] = await fetchLib(l); changed = true; }
     if (changed) await dbPut('meta', c, 'qrlib');
     for (const l of LIBS) if (!window[l.g]) await new Promise((res,rej)=>{
       const s = document.createElement('script'); s.src = URL.createObjectURL(new Blob([c[l.k]], {type:'text/javascript'}));
@@ -36,12 +37,48 @@ function ensureLibs(){
 const libErr = () => toast('Connexion nécessaire une seule fois pour installer le module QR');
 
 /* ---------- Encodage d'une fiche ---------- */
-const MAGIC = [0x43,0x49,0x46,0x31]; // « CIF1 »
-const KEYRAW = new Uint8Array([0x5e,0x91,0x2c,0xd4,0x07,0xb8,0x63,0xfa,0x1d,0x8e,0x44,0xc2,0x9b,0x30,0x7f,0xe6,0xa5,0x12,0xdb,0x68,0x3c,0xf1,0x87,0x0e,0x56,0xbd,0x29,0x94,0xe3,0x4a,0x71,0xc8]);
-let QKEY = null;
-const qkey = async () => QKEY ||= await crypto.subtle.importKey('raw', KEYRAW, {name:'AES-GCM'}, false, ['encrypt','decrypt']);
+/* v3.9.9 : la clé du QR n'est plus dans le code (public) de l'appli. C'est une clé de 256 bits tirée au hasard, commune au service,
+   rangée dans les données chiffrées de SERVICE 2.0 et, sur le téléphone, chiffrée avec la clé des fiches (cifFicheKey, service2.js).
+   Une photo de l'écran est donc illisible pour qui n'est pas relié à SERVICE 2.0. Le QR est daté : refusé après 5 minutes. */
+const MAGIC = [0x43,0x49,0x46,0x32], OLD = [0x43,0x49,0x46,0x31]; // « CIF2 » ; « CIF1 » = ancien format, refusé
+const TTL = 5*60e3, SKEW = 2*60e3, MAXOUT = 200e3;
+const no = m => Object.assign(new Error(m), {say:true});
 async function pipe(bytes, stream){ return new Uint8Array(await new Response(new Blob([bytes]).stream().pipeThrough(stream)).arrayBuffer()); }
-const SKIP = new Set(['photos','status','archivedAt','updatedAt','recu']);
+/* décompression bornée : un QR piégé ne peut pas remplir la mémoire */
+async function unpipe(bytes){
+  const rd = new Blob([bytes]).stream().pipeThrough(new DecompressionStream('deflate-raw')).getReader(), out = []; let n = 0;
+  for (;;) { const {done, value} = await rd.read(); if (done) break; n += value.length; if (n > MAXOUT) { rd.cancel().catch(()=>{}); throw no('QR code refusé : contenu trop volumineux'); } out.push(value); }
+  const u = new Uint8Array(n); let k = 0; for (const p of out) { u.set(p, k); k += p.length; } return u;
+}
+/* v3.9.9 : une fiche reçue n'est jamais prise telle quelle. Identifiants : lettres, chiffres, tirets ; textes : sans balises et bornés ;
+   listes et profondeur bornées. Rien de ce qu'elle contient ne peut être interprété comme du code. */
+const okId = v => typeof v === 'string' && /^[\w-]{4,64}$/.test(v);
+function clean(v, d = 0){
+  if (typeof v === 'string') return v.slice(0, 5000).replace(/</g, '‹').replace(/>/g, '›').replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f]/g, '');
+  if (typeof v === 'boolean' || (typeof v === 'number' && Number.isFinite(v))) return v;
+  if (!v || typeof v !== 'object' || d > 4) return undefined;
+  if (Array.isArray(v)) return v.slice(0, 40).map(x=>clean(x, d + 1)).filter(x=>x !== undefined);
+  const o = {};
+  for (const [k, x] of Object.entries(v).slice(0, 200)) {
+    if (!/^[A-Za-z]\w{0,39}$/.test(k) || k === 'constructor' || k === 'prototype') continue;
+    let c = clean(x, d + 1); if (c === undefined) continue;
+    if (typeof c === 'string' && /id$/i.test(k)) { if (!okId(c)) continue; }   // identifiants (fiche, groupe…) : placés dans des attributs
+    else if (typeof c === 'string' && /^(type|sexe|docMode|pays|docPays|adrPays)$/.test(k)) c = c.replace(/["'`=]/g, '').slice(0, 40);
+    o[k] = c;
+  }
+  return o;
+}
+function cleanFiche(d){
+  if (!d || typeof d !== 'object' || Array.isArray(d) || !okId(d.id)) return null;
+  const f = clean(d); for (const k of SKIP) delete f[k];
+  f.type = f.type === 'CIF' ? 'CIF' : 'CI';
+  if (!/^\d{4}-\d\d-\d\dT\d\d:\d\d/.test(f.dateHeure || '')) delete f.dateHeure;
+  f.vehicules = (Array.isArray(f.vehicules) ? f.vehicules : []).filter(v=>v && typeof v === 'object' && !Array.isArray(v)).slice(0, 10);
+  if (f.vehRef && (typeof f.vehRef !== 'object' || Array.isArray(f.vehRef))) delete f.vehRef;
+  if (f.createdAt && typeof f.createdAt !== 'number') delete f.createdAt;
+  return f;
+}
+const SKIP = new Set(['photos','status','archivedAt','updatedAt','recu','obsOk']);
 function slim(f){
   const o = {};
   for (const [k,v] of Object.entries(f)) {
@@ -52,16 +89,25 @@ function slim(f){
   return o;
 }
 async function encode(f){
-  const z = await pipe(te.encode(JSON.stringify(slim(f))), new CompressionStream('deflate-raw'));
+  const key = await window.cifFicheKey();
+  const z = await pipe(te.encode(JSON.stringify({at:Date.now(), f:slim(f)})), new CompressionStream('deflate-raw'));
   const iv = crypto.getRandomValues(new Uint8Array(12));
-  const ct = new Uint8Array(await crypto.subtle.encrypt({name:'AES-GCM', iv}, await qkey(), z));
+  const ct = new Uint8Array(await crypto.subtle.encrypt({name:'AES-GCM', iv, additionalData:new Uint8Array(MAGIC)}, key, z));
   const out = new Uint8Array(4 + 12 + ct.length); out.set(MAGIC); out.set(iv, 4); out.set(ct, 16);
   return out;
 }
 async function decode(bytes){
-  if (bytes.length < 30 || MAGIC.some((m,i)=>bytes[i]!==m)) return null;
-  const pt = await crypto.subtle.decrypt({name:'AES-GCM', iv:bytes.slice(4,16)}, await qkey(), bytes.slice(16));
-  return JSON.parse(td.decode(await pipe(new Uint8Array(pt), new DecompressionStream('deflate-raw'))));
+  if (bytes.length < 30) return null;
+  if (OLD.every((m,i)=>bytes[i]===m)) throw no('Ton collègue a une ancienne version de CIF : il doit la mettre à jour, puis réafficher le QR code');
+  if (MAGIC.some((m,i)=>bytes[i]!==m)) return null;
+  const open = k => crypto.subtle.decrypt({name:'AES-GCM', iv:bytes.slice(4,16), additionalData:new Uint8Array(MAGIC)}, k, bytes.slice(16));
+  let pt; try { pt = await open(await window.cifFicheKey()); }
+  catch (e) { if (e.say) throw e;   // clé changée depuis la dernière lecture : on la relit une fois
+    try { pt = await open(await window.cifFicheKey(true)); } catch (x) { throw x.say ? x : no('Ce QR code ne vient pas d\'un collègue relié à SERVICE 2.0'); } }
+  const o = JSON.parse(td.decode(await unpipe(new Uint8Array(pt)))), age = Date.now() - (+o.at || 0);
+  if (age > TTL) throw no('QR code expiré (valable 5 minutes) : demande à ton collègue de le réafficher');
+  if (age < -SKEW) throw no('Heure différente entre les deux téléphones : règle l\'heure automatique');
+  return cleanFiche(o.f);
 }
 function qrCanvas(bytes){
   let bin = ''; for (const b of bytes) bin += String.fromCharCode(b);
@@ -91,14 +137,14 @@ const show = mkSheet('qrShow', 'Partager par QR', `
   <p id="qsSub" style="text-align:center;color:var(--muted);font-size:13px;margin:0 0 14px"></p>
   <div id="qsBox"></div>
   <div id="qsNav" style="display:flex;gap:10px;margin-top:14px"><button class="btn sec" id="qsPrev" style="flex:1">‹ Précédente</button><button class="btn" id="qsNext" style="flex:1">Suivante ›</button></div>
-  <p class="hint" style="color:var(--muted);font-size:13px;margin-top:16px;line-height:1.45">Ton collègue ouvre CIF 2.0 › menu › Outils › <b>Scanner une fiche</b> et vise cet écran. Les photos ne sont pas transmises. Monte la luminosité si le scan peine.</p>`);
+  <p class="hint" style="color:var(--muted);font-size:13px;margin-top:16px;line-height:1.45">Ton collègue ouvre CIF 2.0 › menu › Outils › <b>Scanner une fiche</b> et vise cet écran. Les photos ne sont pas transmises. Vos deux téléphones doivent être reliés à SERVICE 2.0. Monte la luminosité si le scan peine.</p>`);
 let LIST = [], IDX = 0, showT = null;
 async function renderQR(){
   const f = LIST[IDX]; if (!f) return;
   show.querySelector('#qsName').textContent = ficheName(f);
   show.querySelector('#qsSub').textContent = [f.type||'CI', fmtDT(f.dateHeure), LIST.length > 1 ? `fiche ${IDX+1} / ${LIST.length}` : ''].filter(Boolean).join(' · ');
   const box = show.querySelector('#qsBox'); box.innerHTML = '';
-  const c = qrCanvas(await encode(f));
+  let c; try { c = qrCanvas(await encode(f)); } catch (e) { closeShow(); return toast(e.say ? e.message : 'Partage impossible'); }
   box.appendChild(c || Object.assign(document.createElement('p'), {textContent:'Fiche trop longue pour un QR code : raccourcis les observations ou envoie-la par Outlook.', style:'color:#ff5a52;text-align:center'}));
   show.querySelector('#qsNav').style.display = LIST.length > 1 ? 'flex' : 'none';
   show.querySelector('#qsPrev').disabled = IDX === 0;
@@ -107,6 +153,7 @@ async function renderQR(){
 }
 function closeShow(){ clearTimeout(showT); show.classList.add('hidden'); show.querySelector('#qsBox').innerHTML = ''; LIST = []; }
 async function showFiches(list){
+  try { await window.cifFicheKey(); } catch (e) { return toast(e.message); }   // téléphone pas relié à SERVICE 2.0
   try { await ensureLibs(); } catch { return libErr(); }
   LIST = list; IDX = 0; show.classList.remove('hidden'); show.querySelector('.body').scrollTop = 0; await renderQR();
 }
@@ -127,6 +174,7 @@ let stream = null, timer = null, busy = false, seen = new Set(), got = [];
 const status = t => scan.querySelector('#qcStatus').textContent = t;
 function stopCam(){ clearTimeout(timer); timer = null; if (stream) stream.getTracks().forEach(t=>t.stop()); stream = null; video.srcObject = null; }
 async function openScan(){
+  try { await window.cifFicheKey(); } catch (e) { return toast(e.message); }
   try { await ensureLibs(); } catch { return libErr(); }
   seen = new Set(); got = []; scan.querySelector('#qcList').innerHTML = '';
   scan.classList.remove('hidden'); status('Ouverture de la caméra…');
@@ -155,7 +203,7 @@ function tick(){
 }
 async function receive(bytes){
   const sig = hex(bytes.slice(4,16)); if (seen.has(sig)) return; seen.add(sig);
-  let d; try { d = await decode(bytes); } catch { d = null; }
+  let d; try { d = await decode(bytes); } catch (e) { if (e.say) { seen.delete(sig); status(e.message); return; } d = null; }
   if (!d || !d.id) { status('Ce QR code n\'est pas une fiche CIF 2.0'); return; }
   const line = (txt, col) => scan.querySelector('#qcList').insertAdjacentHTML('afterbegin', `<div class="panel" style="padding:10px 12px;margin-top:8px;border-color:${col}"><b>${esc(ficheName(d))}</b> <span style="color:var(--muted)">· ${esc(d.type||'CI')} · ${esc(fmtDT(d.dateHeure))}</span><br><small style="color:${col}">${txt}</small></div>`);
   if (navigator.vibrate) navigator.vibrate(60);
@@ -178,7 +226,7 @@ if (h) {
   $('#t_scan').onclick = ()=>{ $('#settings').classList.add('hidden'); openScan(); };
 }
 const cancel = document.querySelector('#shareSheet [data-sh=cancel]');
-if (cancel) cancel.insertAdjacentHTML('beforebegin', `<button data-sh="qr"><b>Partager par QR code</b><small>À un collègue équipé de CIF 2.0, sans les photos</small></button>`);
+if (cancel) cancel.insertAdjacentHTML('beforebegin', `<button data-sh="qr"><b>Partager par QR code</b><small>À un collègue relié à SERVICE 2.0, sans les photos</small></button>`);
 
 /* Fermer au verrouillage */
 new MutationObserver(()=>{ if (!$('#lock').classList.contains('hidden')) { stopCam(); scan.classList.add('hidden'); closeShow(); } }).observe($('#lock'), {attributes:true, attributeFilter:['class']});
