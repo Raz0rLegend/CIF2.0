@@ -274,20 +274,44 @@ document.addEventListener('visibilitychange', ()=>{
 
 /* ---------- Contrôles groupés (même créneau, réglable) ---------- */
 let GROUPS = new Map(), CHRONO = new Map(); // id -> {n, ids} ; id -> voisins chronologiques
+/* v3.9.11 : un conducteur et ses passagers forment un seul bloc (« tête » = le conducteur). Les personnes d'un même contrôle ont la même
+   heure : l'ordre est alors celui de la saisie. Avant, il était laissé au hasard et un maillon pouvait rester seul, impossible à délier. */
+let HEADS = new Map();
+const chronoCmp = (a, b) => (a.dateHeure||'').localeCompare(b.dateHeure||'') || (a.createdAt||0) - (b.createdAt||0) || String(a.id).localeCompare(String(b.id));
+const headOf = f => HEADS.get(f.id) || f;
 function computeGroups(){
-  GROUPS = new Map();
-  const win = +SETTINGS.groupMin;
-  const list = FICHES.filter(f=>f.dateHeure && !isNaN(new Date(f.dateHeure))).sort((a,b)=>a.dateHeure.localeCompare(b.dateHeure));
+  GROUPS = new Map(); HEADS = new Map();
+  const win = +SETTINGS.groupMin, ok = f => f.dateHeure && !isNaN(new Date(f.dateHeure)), by = new Map(FICHES.map(f=>[f.id, f]));
+  for (const f of FICHES) { const d = f.passager && f.avec !== f.id && by.get(f.avec); if (d && !d.passager && ok(d)) HEADS.set(f.id, d); }
+  const pas = new Map(); for (const f of [...FICHES].sort(chronoCmp)) { const h = HEADS.get(f.id); if (h) (pas.get(h.id) || pas.set(h.id, []).get(h.id)).push(f); }
+  const list = FICHES.filter(f=>ok(f) && !HEADS.has(f.id)).sort(chronoCmp);
   /* v3.6.1 : voisins dans le temps (tous onglets) : sert au maillon « relier » discret entre deux contrôles qui se suivent */
   CHRONO = new Map(); list.forEach((f, i) => CHRONO.set(f.id, {prev: list[i-1] || null, next: list[i+1] || null}));
   let cur = [], start = 0;
-  const flush = () => { if (cur.length > 1) { const g = {n:cur.length, ids:cur.map(f=>f.id)}; cur.forEach(f=>GROUPS.set(f.id, g)); } };
+  const flush = () => { const all = cur.flatMap(f=>[f, ...(pas.get(f.id) || [])]); if (all.length > 1) { const g = {n:all.length, ids:all.map(f=>f.id)}; all.forEach(f=>GROUPS.set(f.id, g)); } };
   for (const f of list) {
     const t = new Date(f.dateHeure).getTime();
     if (cur.length && !f.gCut && ((win && t - start <= win*6e4) || f.gLink)) { cur.push(f); if (f.gLink) start = t; }   // v3.3.4 : gCut = délié à la main ; v3.6.1 : gLink = relié à la main
     else { flush(); cur = [f]; start = t; }
   }
   flush();
+}
+/* Maillon entre deux cartes voisines de la liste (a au-dessus de b) : toujours calculé sur l'ordre affiché. C'est le contrôle le plus
+   récent des deux qui porte la coupure ou le lien. */
+function linkHTML(a, b){
+  const ha = headOf(a), hb = headOf(b), g = GROUPS.get(a.id);
+  if (g && GROUPS.get(b.id) === g) return `<div class="glink${ha === hb ? ' veh' : ''}" data-a="${a.id}" data-b="${b.id}" title="${ha === hb ? 'Même véhicule' : 'Contrôlés ensemble — appui long pour délier'}">${ICON_LINK}</div>`;
+  if (ha === hb) return '';
+  const up = chronoCmp(ha, hb) > 0 ? ha : hb, dn = up === ha ? hb : ha;
+  if (cutRecent(up) && (gNear(up, dn) || close3h(up, dn))) return `<div class="glink cut" data-a="${a.id}" data-b="${b.id}" title="Délié — appui long pour relier">${ICON_UNLINK}</div>`;
+  /* v3.6.1 : maillon pâle entre deux contrôles qui se suivent le même jour, à moins de 3 h : appui long pour les relier */
+  return TAB !== 'archived' && !SEL && close3h(up, dn) ? `<div class="glink add" data-a="${a.id}" data-b="${b.id}" title="Appui long pour relier ces deux contrôles">${ICON_LINK}</div>` : '';
+}
+/* Maillons posés une fois la liste dans son ordre final (passagers rangés sous leur conducteur) */
+function paintLinks(){
+  const L = $('#list'); L.querySelectorAll('.glink').forEach(x=>x.remove());
+  const cards = [...L.querySelectorAll(':scope > .card[data-id]')].filter(c=>!c.classList.contains('pass')), f = c => FICHES.find(x=>x.id === c.dataset.id);
+  for (let i = 1; i < cards.length; i++) { const a = f(cards[i-1]), b = f(cards[i]); if (a && b) cards[i].insertAdjacentHTML('beforebegin', linkHTML(a, b)); }
 }
 const groupMates = f => { const g = GROUPS.get(f.id); return g ? g.ids.filter(id=>id!==f.id).map(id=>FICHES.find(x=>x.id===id)).filter(Boolean) : []; };
 /* Résultat : saisi sur les CIF ; un CI hérite du résultat du dernier CIF de la même personne */
@@ -310,11 +334,15 @@ const gNear = (a, b) => { const w = +SETTINGS.groupMin; return !!w && Math.abs(n
   let tm = null, sx = 0, sy = 0;
   const stop = () => { clearTimeout(tm); tm = null; document.querySelector('.glink.press')?.classList.remove('press'); };
   async function toggle(el){
-    stop(); const f = FICHES.find(x=>x.id === el.dataset.up); if (!f) return;
+    stop(); const a = FICHES.find(x=>x.id === el.dataset.a), b = FICHES.find(x=>x.id === el.dataset.b); if (!a || !b) return;
+    if (headOf(a) === headOf(b)) return toast('Même véhicule : ces personnes restent ensemble');
+    const f = chronoCmp(headOf(a), headOf(b)) > 0 ? headOf(a) : headOf(b);
     const add = el.classList.contains('add');
     if (add) { f.gLink = true; delete f.gCut; }   /* v3.6.1 : relier à la main deux contrôles qui se suivent, même espacés */
     else if (el.classList.contains('cut')) { delete f.gCut; const p = CHRONO.get(f.id)?.prev; if (p && !gNear(p, f)) f.gLink = true; }
-    else { f.gCut = Date.now(); delete f.gLink; setTimeout(()=>render(), CUT_SHOW + 1000); }   /* v3.3.6 : heure du déliage */
+    else { const o = f === headOf(a) ? headOf(b) : headOf(a);   // v3.9.11 : délié à la main : plus de rattachement automatique au véhicule de l'autre
+      if (!o.notPass) { o.notPass = true; await saveFiche(o); }
+      f.gCut = Date.now(); delete f.gLink; setTimeout(()=>render(), CUT_SHOW + 1000); }   /* v3.3.6 : heure du déliage */
     try { navigator.vibrate?.(30); } catch {}
     await saveFiche(f); render();
     toast(f.gCut ? 'Contrôles déliés : ce sont deux contrôles distincts' : add ? 'Contrôles reliés : ils sont groupés ensemble' : 'Contrôles reliés à nouveau');
@@ -348,7 +376,7 @@ function render(){
   syncVFilter(items);
   if (VFILTER) items = items.filter(f => vehTypes(f).includes(VFILTER));
   if (q) items = items.filter(f => [...FIELDS.map(k=>f[k]||''), f.qualite, f.type, f.verif?'VERIF':'', isSDS(f)?'SDS S.D.S':'', signaLabel(f), ...(f.vehicules||[]).flatMap(v=>Object.values(v))].join(' ').toLowerCase().includes(q));
-  items.sort((a,b)=> TAB==='archived' ? b.archivedAt - a.archivedAt : (b.dateHeure||'').localeCompare(a.dateHeure||''));
+  items.sort((a,b)=> TAB==='archived' ? b.archivedAt - a.archivedAt : headOf(a) === headOf(b) ? (a === headOf(a) ? -1 : b === headOf(b) ? 1 : chronoCmp(a, b)) : chronoCmp(headOf(b), headOf(a)));
   window.visibleIds = items.map(f=>f.id);
   if (!items.length) {
     $('#list').innerHTML = backupBanner() + draftBanner() + `<div class="empty">${q ? 'Aucun résultat.' : VFILTER ? `Aucune fiche « ${esc(VFILTER)} » ici.<br><a href="#" id="vfReset" style="color:#7fb3ff">Tout afficher</a>` : TAB==='archived' ? 'Aucune archive.' : `Aucun ${TAB} en cours.<br>Touche + pour en créer un.`}</div>`;
@@ -359,12 +387,7 @@ function render(){
     const sub = [f.dateNaissance && (ageOf(f)!==null ? `${f.dateNaissance} (${ageOf(f)} ans)` : f.dateNaissance), f.nationalite].filter(Boolean).join(' | ');
     const n = (f.photos||[]).length;
     const purgeInfo = f.status==='archived' ? `Archivée le ${fmtD(f.archivedAt)}${+SETTINGS.purgeDays ? ` · suppression le ${fmtD(f.archivedAt + SETTINGS.purgeDays*DAY)}` : ''}` : '';
-    const g = GROUPS.get(f.id), prev = items[i-1];
-    const link = g && prev && GROUPS.get(prev.id) === g ? `<div class="glink" data-up="${prev.id}" title="Contrôlés ensemble — appui long pour délier">${ICON_LINK}</div>`
-      : prev && cutRecent(prev) && (gNear(prev, f) || close3h(prev, f)) ? `<div class="glink cut" data-up="${prev.id}" title="Délié — appui long pour relier">${ICON_UNLINK}</div>`
-      /* v3.6.1 : maillon pâle entre deux contrôles qui se suivent le même jour, à moins de 3 h : appui long pour les relier */
-      : prev && TAB !== 'archived' && !SEL && close3h(prev, f) ? `<div class="glink add" data-up="${prev.id}" title="Appui long pour relier ces deux contrôles">${ICON_LINK}</div>` : '';
-    return `${link}<article class="card${SEL&&SEL.has(f.id)?' sel':''}${effRes(f)==='Non contrôlé'?' nc':''}${f.accident?' t-acc':f.at?' t-at':f.ceea?' t-ceea':f.ipm?' t-ipm':f.vif?' t-vif':''}" data-id="${f.id}">
+    return `<article class="card${SEL&&SEL.has(f.id)?' sel':''}${effRes(f)==='Non contrôlé'?' nc':''}${f.accident?' t-acc':f.at?' t-at':f.ceea?' t-ceea':f.ipm?' t-ipm':f.vif?' t-vif':''}" data-id="${f.id}">
       ${SEL ? `<div class="chk">${SEL.has(f.id)?ICON.check:''}</div>` : ''}
       ${n ? `<img class="thumb" data-ph="${f.photos[0]}" alt="">` : ''}
       <div class="main">
@@ -385,6 +408,7 @@ function render(){
         </div>
       </div></article>`;
   }).join('');
+  paintLinks();
   document.querySelectorAll('img[data-ph]').forEach(async img=>{ img.src = await photoURL(img.dataset.ph); });
 }
 $('#list').addEventListener('click', async e=>{

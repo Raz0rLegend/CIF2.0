@@ -1197,6 +1197,14 @@ try {
     }
     const pas = FICHES.filter(x=>x.passager && x.avec === f.id);
     if (pas.length) $('#detBody .hero .hl')?.insertAdjacentHTML('beforeend', `<div class="mates">${SEAT.replace('<svg ','<svg width="16" height="16" ')}<span>Passager${pas.length>1?'s':''} : ${pas.map(m=>`<button type="button" data-mate="${m.id}">${esc(ficheName(m))}</button>`).join(', ')}</span></div>`);
+    /* v3.9.11 : véhicule saisi après coup (il est à la 2e personne) : rattacher les personnes déjà contrôlées, depuis leur fiche ou celle du conducteur */
+    if (f.status === 'pending' && !f.passager) {
+      const M = groupMates(f), veh = x => !x.passager && (x.vehicules||[]).some(v=>v.plaque || v.marque), L = veh(f) ? M.filter(x=>!x.passager && !(x.vehicules||[]).length && x.status === 'pending').map(p=>[p, f, `${ficheName(p)} était dans ce véhicule`])
+        : (f.vehicules||[]).length ? [] : M.filter(veh).map(d=>[f, d, `Passager de ${plateTxt(d.vehicules[0]) || 'ce véhicule'} (${ficheName(d)})`]);
+      L.slice(0, 5).reverse().forEach(([p, d, t])=>{ const b = document.createElement('button'); b.type = 'button'; b.className = 'addveh attV'; b.style.margin = '10px 0 0'; b.textContent = t;
+        b.onclick = async ()=>{ Object.assign(p, {passager:true, avec:d.id, vehRef:vehOf(d), conducteur:ficheName(d), qualite:p.qualite || 'Passager'}); delete p.gCut; delete p.gLink; delete p.notPass; await saveFiche(p); render(); openDetail(f); toast(`${ficheName(p)} : passager du véhicule`); };
+        $('#detBody .hero')?.after(b); });
+    }
     if (f.status === 'pending') {
       $('#detBody .hero')?.insertAdjacentHTML('afterend', `<button type="button" class="addveh" id="detPass" style="margin:10px 0 0">Ajouter ${f.passager || (f.vehicules||[]).length ? 'un passager' : 'une personne au même contrôle'}</button>`);
       $('#detPass').onclick = ()=>openPassenger(f);
@@ -1286,13 +1294,12 @@ try {
       dc.insertAdjacentHTML('afterend', `<div class="vgrp" data-drv="${did}">${(VICON[v.type] || VICON.VL).replace('<svg ','<svg width="18" height="18" ')}<span><b>${esc(plateTxt(v) || 'Véhicule')}</b>${vehTxt(v) ? ' · ' + esc(vehTxt(v)) : ''} — ${pids.length} passager${pids.length>1?'s':''}</span><span class="chev">${open ? 'Masquer ▴' : 'Voir ▾'}</span></div>`);
       let after = dc.nextElementSibling;
       for (const pid of pids) {
-        const pc = cards.get(pid), prev = pc.previousElementSibling;
-        if (prev?.classList.contains('glink')) prev.remove();
+        const pc = cards.get(pid);
         pc.classList.add('pass'); pc.classList.toggle('hide', !open);
         after.after(pc); after = pc;
       }
-      const nx = after.nextElementSibling; if (nx?.classList.contains('glink')) nx.remove();
     }
+    if (drivers.size) paintLinks();   // v3.9.11 : les maillons suivent l'ordre final
   }; }
   $('#list').addEventListener('click', e=>{
     const g = e.target.closest('.vgrp'); if (!g) return;
