@@ -41,6 +41,13 @@ header h1{flex:1;margin:0 0 0 8px;font-size:19px;font-weight:600}
 .card .name{font-size:17px;word-break:break-word}
 .card .date{color:var(--accent);font-size:14px;white-space:nowrap}
 .card .sub{color:#cfcfcf;margin-top:4px;font-size:15px}
+.card .sub.idr{display:flex;align-items:flex-start;justify-content:space-between;gap:10px}
+.card .sub.idr>span:first-child{min-width:0}
+.idt{flex:none;display:inline-flex;align-items:center;gap:5px;height:22px;padding:0 8px;border-radius:7px;font-size:12px;font-weight:800;letter-spacing:.05em;white-space:nowrap;border:1.5px solid}
+.idt svg{width:15px;height:15px}
+.idt.off{color:#8be0a4;border-color:#2f8f50;background:#12301d}
+.idt.sd{color:#d9c4ff;border-color:#8a63d6;background:#2a1f42}
+.idt.na{color:#a8a8a8;border:1.5px dashed #6a6a6a;font-weight:600}
 .card .note{color:var(--muted);font-size:13px;margin-top:4px}
 .card .r2{display:flex;align-items:center;justify-content:space-between;margin-top:2px}
 .card .meta{color:var(--muted);font-size:13px;display:flex;gap:6px;align-items:center}
