@@ -36,6 +36,7 @@ try {
     mail:'<rect x="3" y="5" width="18" height="14" rx="2"/><path d="m4 7 8 6 8-6"/>',
     share:'<path d="M12 3v12M8 7l4-4 4 4"/><path d="M5 12v7a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-7"/>',
     sun:'<circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/>',
+    shield:'<path d="M12 3l7 3v5c0 4.6-3 8.300-7 10-4-1.700-7-5.400-7-10V6z"/><path d="M9 12l2.200 2.200L15.200 10"/>',
     archive:'<rect x="3" y="4" width="18" height="5" rx="1"/><path d="M5 9v10a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1V9M10 13h4"/>',
     link:'<path d="M10 14a4 4 0 0 0 5.7 0l3-3a4 4 0 0 0-5.7-5.7l-1 1"/><path d="M14 10a4 4 0 0 0-5.7 0l-3 3a4 4 0 0 0 5.7 5.7l1-1"/>',
     pin:'<path d="M12 21s-7-6.5-7-12a7 7 0 0 1 14 0c0 5.5-7 12-7 12z"/><circle cx="12" cy="9" r="2.5"/>',
@@ -100,7 +101,7 @@ html.jour .btn.sec{color:#141414}
   const SECTIONS = [
     /* v3.9.6 : ce qui sert sur la voie publique en premier */
     ['Terrain', [
-      {act:'#t_diff', icon:'search', label:'Diffusions de recherche'}, {act:'#t_sig', icon:'radio', label:'Signalement'}, {act:'#t_abus', icon:'park', label:'Stationnements abusifs', tag:()=>window.cifAbusDue?.() || ''}, {act:'#t_infr', icon:'book', label:'Rechercher une infraction'}
+      {act:'#t_diff', icon:'search', label:'Diffusions de recherche'}, {act:'#t_sig', icon:'radio', label:'Signalement'}, {act:'#t_abus', icon:'park', label:'Stationnements abusifs', tag:()=>window.cifAbusDue?.() || ''}, {act:'#t_infr', icon:'book', label:'Rechercher une infraction'}, {act:'#t_fva', icon:'shield', label:'Assurance d\'un véhicule (FVA)', tag:()=>'site web'}
     ]],
     ['Outils', [
       {act:'#t_s2sheet', icon:'cal', label:'Feuille du jour'}, {act:'#t_camp', icon:'flag', label:'Campagnes', tag:()=>window.cifCampTag?.() || '', show:()=>!!window.cifCamp?.()}, {act:'#t_adr', icon:'adr'}, {act:'#t_scan', icon:'scan'}
