@@ -127,7 +127,7 @@ try {
   document.head.insertAdjacentHTML('beforeend', '<style>#form .body.kb{padding-bottom:62vh!important}#form.kbfit footer{padding-bottom:0!important}</style>');
   const SG = new Set(['f_adrVille','f_naisVille','f_lieuControle','f_nationalite']);
   const ok = el => el?.matches?.('#form .body input:not([type=checkbox]):not([type=radio]):not([type=hidden]):not([type=button]):not([type=file]):not([type=range]), #form .body textarea, #form .body select');
-  let cur = null, t = null, off = null, ts = [];
+  let cur = null, t = null, off = null, ts = [], free = false, down = false, y0 = 0;   // free : l'agent a fait défiler lui-même depuis qu'il a touché le champ
   /* hauteur de la barre d'état (heure, batterie) qui recouvre le haut quand iOS décale l'écran */
   const probe = document.createElement('div'); probe.style.cssText = 'position:fixed;top:0;height:env(safe-area-inset-top);width:0;visibility:hidden;pointer-events:none';
   document.body.appendChild(probe);
@@ -154,6 +154,7 @@ try {
     window.scrollTo(0, 0); if (L) L.scrollTop = s;
   }
   function place(){
+    if (free) return;
     fit(); unpan();
     const el = cur; if (!el || document.activeElement !== el) return;
     const host = el.closest('.body'); if (!host) return;
@@ -179,7 +180,7 @@ try {
   const later = ms => { clearTimeout(t); t = setTimeout(place, ms); };
   document.addEventListener('focusin', e=>{
     if (!ok(e.target)) return;
-    clearTimeout(off); cur = e.target; cur.closest('.body')?.classList.add('kb'); fit();
+    clearTimeout(off); free = window.cifFree = false; cur = e.target; cur.closest('.body')?.classList.add('kb'); fit();
     /* iOS fait défiler lui-même le formulaire pendant l'ouverture du clavier (juste au-dessus du clavier,
        donc souvent derrière le bandeau du bas) : on repasse derrière lui plusieurs fois */
     ts.forEach(clearTimeout); ts = [120, 380, 700, 1050, 1500].map(ms=>setTimeout(place, ms));
@@ -189,10 +190,17 @@ try {
     off = setTimeout(()=>{ if (!ok(document.activeElement)) { document.querySelectorAll('#form .body.kb').forEach(b=>b.classList.remove('kb')); cur = null; fit(); } }, 300);
   });
   /* le clavier s'ouvre ou change de taille : on recale */
-  const vvChange = ()=>{ fit(); if (cur && document.activeElement === cur) later(60); };
+  const vvChange = ()=>{ fit(); if (free) { clearTimeout(t); t = setTimeout(()=>{ if (!down) unpan(); }, 150); return; } if (cur && document.activeElement === cur) later(60); };
+  /* v3.9.15 : dès que l'agent fait défiler la fiche, elle ne revient plus toute seule sur le champ actif (elle le recentrait 5 fois en
+     1,5 s, puis à chaque mouvement du clavier). Le recentrage reprend quand il touche un autre champ, ou tape à nouveau dans celui-ci. */
+  const let_ = () => { if (!cur || free) return; free = window.cifFree = true; ts.forEach(clearTimeout); ts = []; clearTimeout(t); };
+  form?.addEventListener('touchstart', e=>{ down = true; y0 = e.touches[0].clientY; }, {passive:true});
+  form?.addEventListener('touchmove', e=>{ if (Math.abs(e.touches[0].clientY - y0) > 8 && !e.target.closest?.('#sg')) let_(); }, {passive:true});
+  for (const ev of ['touchend', 'touchcancel']) form?.addEventListener(ev, e=>{ down = e.touches.length > 0; if (free && !down) vvChange(); }, {passive:true});
+  form?.addEventListener('wheel', let_, {passive:true});
   window.visualViewport?.addEventListener('resize', vvChange); window.visualViewport?.addEventListener('scroll', vvChange);
   /* en tapant dans un champ à suggestions, la liste apparaît : on remonte le champ si besoin */
-  document.addEventListener('input', e=>{ if (e.target === cur && (cur.dataset.sg || SG.has(cur.id))) later(30); });
+  document.addEventListener('input', e=>{ if (e.target === cur && e.isTrusted) free = window.cifFree = false; if (e.target === cur && (cur.dataset.sg || SG.has(cur.id))) later(30); });
 })();
 } catch (e) { console.error('[CIF] focus.js', e); setTimeout(()=>{ throw e; }); }
 /* ===== couleur.js ===== */

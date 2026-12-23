@@ -219,7 +219,7 @@ try {
     const h = Math.min(sgBox.scrollHeight + 2, 260), need = h + 10, min = Math.min(MIN, h);
     /* Pas assez de place dessous : on fait défiler le formulaire pour remonter le champ */
     let below = visBottom - r.bottom;
-    if (below < need) {
+    if (below < need && !window.cifFree) {   // jamais pendant que l'agent fait défiler lui-même
       const room = host.scrollHeight - host.clientHeight - host.scrollTop;          /* défilement encore possible */
       const keep = r.top - visTop - 8;                                              /* le champ reste visible en haut */
       const d = Math.max(0, Math.min(need - below + 2, room, keep));
