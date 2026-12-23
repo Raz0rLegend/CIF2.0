@@ -269,6 +269,13 @@ try {
     });
     return out;
   };
+  /* v3.9.14 : modifier un véhicule de la liste commune ; la plaque ne peut pas devenir celle d'un autre véhicule déjà diffusé */
+  window.cifComUpdV = (id, x) => comEdit(st => {
+    const d = st.diffV.find(y => y.id === id); if (!d) throw new Error('fiche retirée entre-temps');
+    if (st.diffV.some(y => y !== d && nk(y.plaque) === nk(x.plaque))) throw new Error('cette plaque est déjà dans la liste commune');
+    Object.assign(d, {type:x.type === '2RM' ? '2RM' : 'VL', plaque:x.plaque, pays:x.pays || 'F', desc:x.desc || '', motif:x.motif || 'Vol', le:x.le || '', end:x.end || '', mod:LINK.id, modAt:new Date().toISOString()});
+    return `${d.plaque} modifié`;
+  });
   /* v3.9.13 : cessation (la fiche passe dans les recherches terminées), remise en recherche, effacement d'une recherche terminée */
   window.cifComCess = async (kind, id) => { let n = 0;
     await comEdit(st => { const key = kind === 'v' ? 'diffV' : 'diffP', d = st[key].find(y => y.id === id); if (!d) return '';
