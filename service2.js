@@ -466,6 +466,7 @@ try {
       let mates = []; try { const W = monday(today), wk = st.weeks?.[W], d = Math.round((P(today) - P(W)) / 864e5), mine = wk?.cells?.[LINK.id]?.[d];
         if (mine && !ABS[mine]) mates = Object.keys(wk.cells).filter(id => id !== LINK.id && wk.cells[id][d] === mine); } catch {}
       LINK.mates = { date: today, ids: mates };
+      LINK.garde = gardeFrom(st, today);
       LINK.sect = sectFrom(st, today);   // v3.7.6 : secteur et équipiers d'hier, aujourd'hui et demain (missions partagées)
       LINK.adm = isAdm(st, LINK.id); LINK.dev = devFp(st);
       { const pc = st.cfg?.push; LINK.push = pc && pc.url && pc.vapid && pc.key ? {url:String(pc.url), vapid:String(pc.vapid), key:String(pc.key)} : null; }   // v3.8.0 : relais de notifications
@@ -545,6 +546,18 @@ try {
     }
     return out;
   }
+  /* v3.9.13 : salle de garde (CPM, ACPM, CPAM, ACPAM) : qui est sur chaque secteur aujourd'hui et demain (indicatifs seulement) */
+  const GARDE = ['CPM', 'ACPM', 'CPAM', 'ACPAM'];
+  function gardeFrom(st, today){
+    const out = {};
+    for (const dt of [today, addD(today, 1)]) { const W = monday(dt), wk = st.weeks?.[W], d = Math.round((P(dt) - P(W)) / 864e5);
+      if (!GARDE.includes(wk?.cells?.[LINK.id]?.[d])) continue;
+      const m = out[dt] = {}; for (const id of Object.keys(wk.cells)) { const c = wk.cells[id][d]; if (c && !ABS[c]) (m[sectKey(c)] ||= []).push(id); } }
+    return out;
+  }
+  /* secteurs à qui adresser une mission : [nom, clé du matin, clé de l'après-midi] */
+  const TGT = [['Ronde Württemberg', 'WURT-M', 'WURT-A'], ['SBM', 'SBM-M', 'SBM-A'], ['MV', 'MV-M', 'MV-A'], ['SR', 'SR-M', 'SR-A'], ['JE', 'JE-M', 'JE-A'], ['PS1 / PS11', 'PS1', 'PS11'], ['PS2 / PS12', 'PS2', 'PS12'], ['PS3 / PS13', 'PS3', 'PS13'], ['PS4 / PS14', 'PS4', 'PS14']];
+  const keyEnd = {}; Object.entries(VAC).forEach(([c, h]) => { const k = sectKey(c); if (!keyEnd[k] || h.e > keyEnd[k]) keyEnd[k] = h.e; });
   let misTag = '', misCache = null;
   async function misRead(tk, fresh){   // {doc, sha} ; doc = {days:{date:{secteur:[missions]}}}
     const h = {Accept:'application/vnd.github+json', Authorization:'Bearer ' + tk, 'X-GitHub-Api-Version':'2022-11-28'};
@@ -563,11 +576,22 @@ try {
     me: () => LINK?.id || '',
     mates: dt => LINK?.sect?.[dt]?.mates || [],
     hours: dt => LINK?.sect?.[dt]?.h || null,
+    /* v3.9.13 : missions adressées à un secteur par la salle de garde */
+    garde: dt => !!(LINK?.key2 && LINK.tk && LINK.garde?.[dt]),
+    targets: () => TGT.map(x => x[0]),
+    tkey: (name, aft) => TGT.find(x => x[0] === name)?.[aft ? 2 : 1] || '',
+    who: (dt, key) => (LINK?.garde?.[dt] || {})[key] || [],
+    pmOf: key => TGT.find(x => x[1] === key)?.[2] || '',          // secteur de l'après-midi qui prend la suite d'un secteur du matin
+    amOf: key => TGT.find(x => x[2] === key)?.[1] || '',
+    end: key => keyEnd[key] || '13:00',
     async pull(){   // missions partagées des secteurs où je suis : [{date, key, items}]
       if (!canWrite() || !LINK.sect) return null;
       const tk = await tkOpen(); if (!tk) return null;
       const {doc} = await misRead(tk);
-      return Object.entries(LINK.sect).map(([dt, x]) => ({date: dt, key: x.key, items: (doc.days[dt] || {})[x.key] || []}));
+      const at = (dt, k) => (doc.days[dt] || {})[k] || [], am = k => TGT.find(x => x[2] === k)?.[1];
+      const out = Object.entries(LINK.sect).map(([dt, x]) => ({date: dt, key: x.key, items: at(dt, x.key), prev: am(x.key) ? at(dt, am(x.key)).filter(i => i.gd) : []}));
+      for (const dt of Object.keys(LINK.garde || {})) for (const t of TGT) for (const k of [t[1], t[2]]) { const L = at(dt, k).filter(i => i.gd); if (L.length) out.push({date: dt, key: k, items: L, prev: []}); }   // salle de garde : tout ce qu'elle a envoyé
+      return out;
     },
     async push(list){   // [{date, key, item}] : chaque mission remplace la version plus ancienne du même id
       if (!canWrite() || !list.length) return false;
@@ -750,7 +774,7 @@ html.jour #svcEd .mty button.on{background:#0d0d0d;color:#eee;border-color:#0d0d
       document.getElementById('cfAdd').onclick = async ()=>{
         const d = document.getElementById('cfD').value, f = document.getElementById('cfF').value;
         if (!d || !f) return toast('Heure de début et heure de fin de la mission Costa / Fairmont');
-        { const it = {d, f, t:CF}; svcStamp(it, Date.now()); SVC.items.push(it); } svcTouch(); await svcSave(); renderSvcEd(); toast(`${CF} ajoutée : ${hm(d)} – ${hm(f)}`);
+        await svcAdd({d, f, t:CF});   // v3.9.13 : partagée et rappelée comme les autres (elle ne l'était pas)
       };
     };
   }
