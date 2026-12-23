@@ -614,18 +614,19 @@ try {
     return cap(ville);
   }
   async function fillVerso(V){
-    const got = [];
-    const put = (id, v, lbl) => { const el = $('#'+id); if (!el || !v) return; el.value = v; mark(id); got.push(lbl); };
-    if (V.rue || V.cp) {
+    own(); const got = [];
+    const put = (id, v, lbl) => { if (!W(id, v)) return; mark(id); got.push(lbl); };
+    if ((V.rue || V.cp) && adrMine()) { const t = [cap(V.rue || ''), V.cp, V.ville].filter(Boolean).join(' '); if (!same(t, $('#f_adrRue').value + $('#f_adrVille').value)) KEPT.set('f_adrRue', t); }
+    else if (V.rue || V.cp) {
       put('f_adrRue', cap(V.rue || '').replace(/\b(Bis|Ter)\b/g, x=>x.toLowerCase()), 'adresse');
       if (V.cp) put('f_adrVille', `${V.cp} ${await villeOff(V.cp, V.ville || '')}`, 'ville');
       const pays = V.pays || (V.cp ? (V.cp === '98000' ? 'Monaco' : 'France') : '');
       if (pays && !$('#f_adrPays').value.trim()) { $('#f_adrPays').value = pays; mark('f_adrPays'); }
       if (window.adrJoin) adrJoin();
     }
-    if (V.del || V.exp || V.aut) setSeg('docSeg', 'Officiel');
+    if (V.del || V.exp || V.aut) segOff();
     put('f_docDate', V.del, 'date de délivrance'); put('f_docExp', V.exp, 'date d\'expiration'); put('f_docLieu', V.aut, 'autorité');
-    if (V.del || V.exp || V.aut) { if (!$('#f_docType').value) $('#f_docType').value = 'CNI'; if (!$('#f_docPays').value) { $('#f_docPays').value = 'FR'; syncDocPays(); } }
+    if (V.del || V.exp || V.aut) { if (!$('#f_docType').value) W('f_docType', 'CNI'); if (!$('#f_docPays').value) { W('f_docPays', 'FR'); syncDocPays(); } }
     window.syncExp?.(); draftSoon();
     return got;
   }
@@ -705,15 +706,34 @@ try {
   function crop(c, y0, y1){ const o = document.createElement('canvas'); o.width = c.width; o.height = Math.round(c.height*(y1-y0)); o.getContext('2d').drawImage(c, 0, c.height*y0, c.width, o.height, 0, 0, o.width, o.height); return o; }
 
   /* ----- Formulaire ----- */
+  /* v3.9.16 : ce que l'agent a écrit passe avant la lecture. Un champ n'est rempli que s'il est vide, ou si son contenu vient d'une lecture
+     (data-ocr) et que personne n'y a touché depuis : le verso peut donc encore corriger le recto, jamais l'agent. Les valeurs écartées sont
+     rappelées sous le nom. Si la fiche a été fermée ou changée pendant la lecture, rien n'est écrit. */
+  let OWN = null, KEPT = new Map(), segHum = false;
+  const LBL = {f_nom:'nom', f_prenom:'prénom', f_dateNaissance:'date de naissance', f_sexe:'sexe', f_nationalite:'nationalité', f_naisVille:'lieu de naissance', f_docType:'type de pièce', f_docPays:'pays', f_docNumero:'numéro', f_docDate:'date de délivrance', f_docExp:'expiration', f_docLieu:'autorité', f_adrRue:'adresse', f_adrVille:'ville'};
+  const own = () => { if (!EDIT || EDIT.f.id !== OWN) throw new Error('autre fiche'); };
+  const same = (a, b) => norm(String(a)).replace(/[^a-z0-9]/g, '') === norm(String(b)).replace(/[^a-z0-9]/g, '');
+  const mine = el => el.id === 'f_docPays' ? el.dataset.hum === '1' : el.id === 'f_sexe' ? !!el.value && el.dataset.ocr !== '1' && el.dataset.auto !== '1' : !!el.value.trim() && el.dataset.ocr !== '1';
+  const W = (id, v) => { own(); const el = $('#'+id); if (!el || !v) return false;
+    if (mine(el)) { if (!same(el.value, v)) KEPT.set(id, v); return false; }
+    el.value = v; el.dataset.ocr = '1'; if (id === 'f_sexe') { el.dataset.auto = ''; $('#sxAuto')?.classList.add('hidden'); } return true; };
+  const segOff = () => { if (!(segHum && segVal('docSeg') === 'Sur dires')) setSeg('docSeg', 'Officiel'); };
+  const adrMine = () => mine($('#f_adrRue')) || mine($('#f_adrVille'));   // l'adresse est un tout : jamais une rue de l'agent avec la ville de la carte
+  $('#form').addEventListener('input', e=>{ delete e.target.dataset.ocr; }, true);
+  $('#form').addEventListener('change', e=>{ if (!e.isTrusted) return; delete e.target.dataset.ocr; if (e.target.id === 'f_docPays') e.target.dataset.hum = '1'; }, true);
+  document.addEventListener('click', e=>{ if (e.target.closest?.('#sexeSeg [data-sx]')) delete $('#f_sexe').dataset.ocr; if (e.target.closest?.('#docSeg button')) segHum = true; }, true);
+  { const _of = openForm; openForm = function(f, d){ _of(f, d); segHum = false; document.querySelectorAll('#form [data-ocr]').forEach(el=>delete el.dataset.ocr); const p = $('#f_docPays'); if (p.value) p.dataset.hum = '1'; else delete p.dataset.hum; }; }
+  function keptNote(){ if (!KEPT.size) return; const t = [...KEPT].map(([id, v])=>`${LBL[id] || id} (lu « ${v} »)`).join(', '), el = $('#mrzInfo'); if (el) el.textContent += ` · Laissé comme tu l'as écrit : ${t}`; }
   function fill(r){
-    const set = (id, v, force) => { const el = $('#'+id); if (el && v && (force || !el.value.trim())) el.value = v; };
+    own();
+    const set = (id, v, force) => { const el = $('#'+id); if (el && v && (force || !el.value.trim())) W(id, v); };
     set('f_nom', r.nom, true); set('f_prenom', r.prenom, true); set('f_dateNaissance', r.dn, true);
-    if (r.sexe) $('#f_sexe').value = r.sexe;
+    W('f_sexe', r.sexe);
     const n2 = iso2(r.nat), adj = n2 && PAYS_ADJ[n2];
     if (adj && !/^du /.test(adj)) { const a = adjFem(adj); set('f_nationalite', a[0].toUpperCase() + a.slice(1)); }
-    setSeg('docSeg', 'Officiel');
+    segOff();
     set('f_docType', r.type, true); set('f_docNumero', r.num, true); if (r.exp) set('f_docExp', r.exp, true);
-    const p2 = iso2(r.pays); if (p2 && [...$('#f_docPays').options].some(o=>o.value === p2)) $('#f_docPays').value = p2;
+    const p2 = iso2(r.pays); if (p2 && [...$('#f_docPays').options].some(o=>o.value === p2)) W('f_docPays', p2);
     syncSexe(); syncDocPays(); syncAge(); window.syncExp?.();
     $('#f_nom').dispatchEvent(new Event('change', {bubbles:true}));
     draftSoon();
@@ -726,7 +746,7 @@ try {
   const accents = p => /[À-ÿ]/.test(p) ? p : p.split(/(\s+|-)/).map(w=>ACCM.get(pkey(w)) || w).join('');
   function fillPermis(r, F){
     const got = [];
-    const put = (id, v, lbl) => { const el = $('#'+id); if (!el || !v) return; el.value = v; mark(id); got.push(lbl); };
+    const put = (id, v, lbl) => { if (!W(id, v)) return; mark(id); got.push(lbl); };
     if (F[1] && (!r.nom || F[1].replace(/\s/g,'').startsWith(r.nom.replace(/\s/g,'')))) { if (!r.nom || (r.cut && F[1].length > r.nom.length)) put('f_nom', F[1], 'nom'); }
     put('f_prenom', F[2] && accents(F[2]), 'prénom'); put('f_dateNaissance', F.dn, 'date de naissance');
     /* v3.5.5 : domicile de l'ancien permis rose, si l'adresse de la fiche est vide */
@@ -739,11 +759,11 @@ try {
         if ($('#f_adrPays') && !$('#f_adrPays').value.trim() && !m[1].startsWith('980')) $('#f_adrPays').value = 'France'; }
       window.adrJoin?.();
     }
-    if (F.lieu && $('#f_naisVille')) { $('#f_naisVille').value = F.lieu; if (window.naisJoin) naisJoin(); mark('f_naisVille'); got.push('lieu de naissance'); }
+    if (W('f_naisVille', F.lieu)) { if (window.naisJoin) naisJoin(); mark('f_naisVille'); got.push('lieu de naissance'); }
     put('f_docDate', F.del, 'date de délivrance'); put('f_docExp', F.exp, 'date d\'expiration'); put('f_docLieu', F.aut, 'autorité');
     if (!r.num && F.num) put('f_docNumero', F.num, 'numéro');
-    setSeg('docSeg', 'Officiel'); if (!$('#f_docType').value) $('#f_docType').value = 'PC';
-    if (F.pays && !(r && r.pays) && [...$('#f_docPays').options].some(o=>o.value === F.pays)) { $('#f_docPays').value = F.pays; syncDocPays(); }
+    segOff(); if (!$('#f_docType').value) W('f_docType', 'PC');
+    if (F.pays && !(r && r.pays) && [...$('#f_docPays').options].some(o=>o.value === F.pays)) { W('f_docPays', F.pays); syncDocPays(); }
     /* v3.5.0 : nationalité déduite du pays qui a délivré le permis, si elle est encore vide (surlignée : à vérifier) */
     { const NAT = {FR:'Française', MC:'Monégasque', IT:'Italienne', DE:'Allemande', CH:'Suisse', BE:'Belge', ES:'Espagnole', PT:'Portugaise', GB:'Britannique', NL:'Néerlandaise', LU:'Luxembourgeoise', AT:'Autrichienne', PL:'Polonaise', RO:'Roumaine'};
       const pays = (r && r.pays && (typeof iso2 === 'function' ? iso2(r.pays) : r.pays)) || F.pays || $('#f_docPays')?.value; if (NAT[pays] && !$('#f_nationalite').value.trim()) put('f_nationalite', NAT[pays], 'nationalité'); }
@@ -816,11 +836,12 @@ try {
   }
   window.cifRectify = rectify;
   async function scan(file){
-    if (!EDIT) return;
+    if (!EDIT) return; OWN = EDIT.f.id; KEPT = new Map(); segHum = false;
     let fixed = file; try { fixed = await rectify(file); } catch (e) { console.warn('[CIF] redressement', e); }
     await scan1(fixed);
     /* le redressement n'a rien donné : on relit la photo telle quelle */
     if (fixed !== file && EDIT && /Rien de lisible|Lecture impossible/.test($('#mrzInfo')?.textContent || '')) await scan1(file);
+    if (EDIT?.f.id === OWN) keptNote();
   }
   async function scan1(file){
     const btn = $('#mrzBtn'); btn.disabled = true; btn.style.opacity = '.6';
@@ -849,16 +870,16 @@ try {
           if (!R.num && R.numJ) R.num = R.numJ;   /* numéro d'un seul tenant prioritaire, sinon recollé */
           const rp = paysDoc(texts.join('\n')) === 'MC' ? 'MC' : 'FR';
           if (!R.nat) R.nat = rp === 'MC' ? 'MCO' : 'FRA';   /* la carte d'identité n'est délivrée qu'aux nationaux */
-          const put = (id, v, lbl) => { const el = $('#'+id); if (!el || !v) return; el.value = v; mark(id); got.push(lbl); };
+          const put = (id, v, lbl) => { if (!W(id, v)) return; mark(id); got.push(lbl); };
           put('f_nom', R.nom, 'nom'); put('f_prenom', R.prenom, 'prénom'); put('f_dateNaissance', R.dn, 'date de naissance');
-          if (R.sexe) { $('#f_sexe').value = R.sexe; syncSexe(); }
+          if (W('f_sexe', R.sexe)) syncSexe();
           if (R.nat) { const n2 = iso2(R.nat), adj = n2 && PAYS_ADJ[n2]; if (adj && !/^du /.test(adj)) { const a = adjFem(adj); put('f_nationalite', a[0].toUpperCase() + a.slice(1), 'nationalité'); } }
           R.lieuC = texts.flatMap(t=>rectoFields(t).lieuC || []);
           if (R.lieuC.length > 1) { try { const C = await loadCities(), set = C._set ||= new Set(C.nk.map(x=>x.trim())); const ok = R.lieuC.find(x=>set.has(norm(x).replace(/[-'’]/g,' ').trim())); if (ok) R.lieu = ok; } catch {} }
-          if (R.lieu && $('#f_naisVille')) { $('#f_naisVille').value = R.lieu; if (window.naisJoin) naisJoin(); mark('f_naisVille'); got.push('lieu de naissance'); }
+          if (W('f_naisVille', R.lieu)) { if (window.naisJoin) naisJoin(); mark('f_naisVille'); got.push('lieu de naissance'); }
           put('f_docNumero', R.num, 'numéro'); put('f_docExp', R.exp, 'date d\'expiration');
           if (R.nom || R.num) {
-            setSeg('docSeg', 'Officiel'); $('#f_docType').value = 'CNI'; if ([...$('#f_docPays').options].some(o=>o.value === rp)) $('#f_docPays').value = rp;
+            segOff(); W('f_docType', 'CNI'); if ([...$('#f_docPays').options].some(o=>o.value === rp)) W('f_docPays', rp);
             syncDocPays(); syncAge(); window.syncExp?.(); $('#f_nom').dispatchEvent(new Event('change', {bubbles:true}));
             if (R.prenom && !R.sexe) $('#f_prenom').dispatchEvent(new Event('change', {bubbles:true}));
             draftSoon();
@@ -891,14 +912,14 @@ try {
           if (texts.some(t=>HINT.test(t)) && !(B.nom && B.prenom && B.dn)) { try { const bw = await readText(file, ['6'], 'bin'); texts = texts.concat(bw); B = merge(bw.concat(texts), labelFields); } catch {} }
           if (!B.nat && /^(PT|DE|CH|MC|ES|FR)$/.test(B.pays || '')) B.nat = {PT:'PRT',DE:'DEU',CH:'CHE',MC:'MCO',ES:'ESP',FR:'FRA'}[B.pays];
           if (B.nom && (B.dn || B.prenom)) {
-            const got = [], put = (id, v, lbl) => { const el = $('#'+id); if (!el || !v) return; el.value = v; mark(id); got.push(lbl); };
+            const got = [], put = (id, v, lbl) => { if (!W(id, v)) return; mark(id); got.push(lbl); };
             put('f_nom', B.nom, 'nom'); put('f_prenom', B.prenom, 'prénom'); put('f_dateNaissance', B.dn, 'date de naissance');
-            if (B.lieu && $('#f_naisVille')) { $('#f_naisVille').value = B.lieu; if (window.naisJoin) naisJoin(); mark('f_naisVille'); got.push('lieu de naissance'); }
-            if (B.sexe) { $('#f_sexe').value = B.sexe; syncSexe(); }
+            if (W('f_naisVille', B.lieu)) { if (window.naisJoin) naisJoin(); mark('f_naisVille'); got.push('lieu de naissance'); }
+            if (W('f_sexe', B.sexe)) syncSexe();
             const n2 = iso2(B.nat), adj = n2 && PAYS_ADJ[n2]; if (adj && !/^du /.test(adj)) { const a = adjFem(adj); put('f_nationalite', a[0].toUpperCase() + a.slice(1), 'nationalité'); }
             put('f_docNumero', B.num, 'numéro'); put('f_docDate', B.del, 'date de délivrance'); put('f_docExp', B.exp, 'date d\'expiration'); put('f_docLieu', B.aut, 'autorité');
-            setSeg('docSeg', 'Officiel'); $('#f_docType').value = 'CNI';
-            const p2 = B.pays || n2; if (p2 && [...$('#f_docPays').options].some(o=>o.value === p2)) $('#f_docPays').value = p2;
+            segOff(); W('f_docType', 'CNI');
+            const p2 = B.pays || n2; if (p2 && [...$('#f_docPays').options].some(o=>o.value === p2)) W('f_docPays', p2);
             syncDocPays(); syncAge(); window.syncExp?.(); $('#f_nom').dispatchEvent(new Event('change', {bubbles:true}));
             if (B.prenom && !B.sexe) $('#f_prenom').dispatchEvent(new Event('change', {bubbles:true}));
             draftSoon();
@@ -910,14 +931,14 @@ try {
           /* carte d'identité étrangère (recto sans bande) */
           const G = merge(texts, genericFields);
           if (G.nat && (G.nom || G.dn)) {
-            const got = [], put = (id, v, lbl) => { const el = $('#'+id); if (!el || !v) return; el.value = v; mark(id); got.push(lbl); };
+            const got = [], put = (id, v, lbl) => { if (!W(id, v)) return; mark(id); got.push(lbl); };
             put('f_nom', G.nom, 'nom'); put('f_prenom', G.prenom, 'prénom'); put('f_dateNaissance', G.dn, 'date de naissance');
-            if (G.sexe) { $('#f_sexe').value = G.sexe; syncSexe(); }
+            if (W('f_sexe', G.sexe)) syncSexe();
             const n2 = iso2(G.nat), adj = n2 && PAYS_ADJ[n2]; if (adj && !/^du /.test(adj)) { const a = adjFem(adj); put('f_nationalite', a[0].toUpperCase() + a.slice(1), 'nationalité'); }
             put('f_docNumero', G.num, 'numéro'); put('f_docExp', G.exp, 'date d\'expiration');
             const ts = texts.some(t=>/TITRE\s*DE\s*S[ÉE]JOUR|RESIDEN[CT]E?\s*PERMIT|CARTE\s*DE\s*R[ÉE]SIDENT|PERMESSO|AUFENTHALT/i.test(t)), gp = paysDoc(texts.join('\n')) || n2;
-            setSeg('docSeg', 'Officiel'); $('#f_docType').value = ts ? 'TS' : 'CNI';
-            if (gp && [...$('#f_docPays').options].some(o=>o.value === gp)) $('#f_docPays').value = gp;
+            segOff(); W('f_docType', ts ? 'TS' : 'CNI');
+            if (gp && [...$('#f_docPays').options].some(o=>o.value === gp)) W('f_docPays', gp);
             syncDocPays(); syncAge(); window.syncExp?.(); $('#f_nom').dispatchEvent(new Event('change', {bubbles:true}));
             if (G.prenom && !G.sexe) $('#f_prenom').dispatchEvent(new Event('change', {bubbles:true}));
             draftSoon();
@@ -927,7 +948,7 @@ try {
             return;
           }
           const lieu = await findLieu(texts);
-          if (lieu && $('#f_naisVille')) { $('#f_naisVille').value = lieu; if (window.naisJoin) naisJoin(); mark('f_naisVille'); draftSoon(); status(`Recto lu : lieu de naissance « ${lieu} » (à vérifier, en orange)`); toast('Lieu de naissance lu'); return; }
+          if (W('f_naisVille', lieu)) { if (window.naisJoin) naisJoin(); mark('f_naisVille'); draftSoon(); status(`Recto lu : lieu de naissance « ${lieu} » (à vérifier, en orange)`); toast('Lieu de naissance lu'); return; }
           status('Rien de lisible. Passeport : page photo · carte d\'identité : les deux faces, l\'une après l\'autre · titre de séjour : face avec les lignes « <<< » · permis : recto. Pièce à plat, nette, sans reflet, cadrée de près.'); return;
         }
         if (r) fill(r);
@@ -955,11 +976,13 @@ try {
           if (!lieu && r.mrzBox) lieu = await lieuParBande(file, r.mrzBox).catch(()=>'');
         }
       } catch {}
-      if (lieu && $('#f_naisVille')) { $('#f_naisVille').value = lieu; if (window.naisJoin) naisJoin(); mark('f_naisVille'); draftSoon(); }
+      own();
+      if (W('f_naisVille', lieu)) { if (window.naisJoin) naisJoin(); mark('f_naisVille'); draftSoon(); }
       status(`${r.ok ? '✓ Lu' : 'Lecture incertaine, vérifie les champs'} : ${KIND[r.type] || 'document'} ${r.pays.replace(/</g,'')} — ${r.nom} ${r.prenom}` + (vgot.length ? ` · à vérifier, en orange : ${vgot.join(', ')}` : '') + (lieu ? ` · lieu de naissance « ${lieu} » à vérifier (orange)` : ' · lieu de naissance absent de cette face : scanne aussi l\'autre face'));
       const ei = r.exp ? window.expForm?.() : null;
       if (ei && ei.days < 0) { toast('PIÈCE EXPIRÉE'); navigator.vibrate?.([200,100,200]); } else toast(r.ok ? 'Pièce d\'identité lue' : 'Lecture incertaine : vérifie les champs');
     } catch (e) {
+      if (!EDIT || EDIT.f.id !== OWN) { status(''); if (EDIT) toast('Fiche changée pendant la lecture : rien n\'a été rempli, reprends la photo'); return; }
       status(e && e.message === 'offline' ? 'Il faut du réseau la première fois pour télécharger le module de lecture.' : 'Lecture impossible sur cet appareil.');
     } finally { btn.disabled = false; btn.style.opacity = ''; }
   }
