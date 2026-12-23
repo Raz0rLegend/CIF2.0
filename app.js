@@ -2510,7 +2510,7 @@ document.head.insertAdjacentHTML('beforeend', `<style>
 #viewerCap[hidden]{display:none}
 </style>`);
 function diffAlertHTML(list){
-  return list.map(({d, full})=>`<div class="dalert${full?'':' part'}">${d.photo ? `<img data-dph="${d.photo}" alt="">` : ''}<span>${full ? '<b>PERSONNE RECHERCHÉE</b>' : '<b>NOM DIFFUSÉ</b> — vérifier l\'identité'}<br>${esc(diffName(d))}${d.dn ? ` · né(e) le ${esc(d.dn)}` : ''}</span></div>`).join('');
+  return list.map(({d, full})=>`<div class="dalert${full?'':' part'}">${d.photo ? `<img data-dph="${d.photo}" alt="">` : ''}<span>${full ? '<b>PERSONNE RECHERCHÉE</b>' : '<b>NOM DIFFUSÉ</b> — vérifier l\'identité'}<br>${esc(diffName(d))}${d.dn ? ` · né(e) le ${esc(d.dn)}` : ''}${d.le ? `<br>Diffusée le ${esc(d.le)}` : ''}</span></div>`).join('');
 }
 function diffLoadImgs(root){ root.querySelectorAll('img[data-dph]').forEach(async img=>{ img.src = await photoURL(img.dataset.dph); }); }
 /* Formulaire : alerte sous le nom */
@@ -2542,6 +2542,7 @@ function diffAlertShow(){
     <label class="f" for="d_nom">Nom</label><input id="d_nom" autocomplete="off" autocorrect="off" spellcheck="false" autocapitalize="characters">
     <label class="f" for="d_prenom">Prénom</label><input id="d_prenom" autocomplete="off" spellcheck="false">
     <label class="f" for="d_dn">Date de naissance</label><input id="d_dn" inputmode="numeric" placeholder="JJ/MM/AAAA" autocomplete="off">
+    <label class="f" for="d_le">Date de diffusion</label><div class="leRow"><input id="d_le" inputmode="numeric" placeholder="JJ/MM/AAAA" autocomplete="off"><button type="button" data-le="d_le" data-n="0">Aujourd'hui</button><button type="button" data-le="d_le" data-n="1">Hier</button></div>
     <label class="f" for="d_mot">Intitulé / motif</label><textarea id="d_mot" rows="2" autocomplete="off" spellcheck="true" placeholder="ex. Auteur d'un vol à l'arraché le 16/12 bd des Moulins — homme 25-30 ans, blouson noir"></textarea>
     <p class="hint" style="color:var(--muted);font-size:12.5px;margin:4px 0 0">Personne inconnue : laisse nom et prénom vides, l'intitulé suffit.</p>
     <div id="d_phs"></div>
@@ -2561,7 +2562,7 @@ function diffAlertShow(){
   let editId = null, phs = [], fresh = new Set(), gone = [], ia = new Set(), imp = new Map();   // imp : photo améliorée → {src, lum, net} (v3.9.8)
     // ia : photos retravaillées par IA   // phs : photos (identifiants locaux) ; fresh : ajoutées ici ; gone : photos communes retirées
   const prev = async () => {
-    $('#d_phs').innerHTML = phs.map((id, i)=>`<div class="dph"><img data-dph="${id}"${ia.has(id) ? ' data-ia="1"' : ''} alt=""><button type="button" data-rm="${i}" aria-label="Retirer la photo">✕</button>${ia.has(id) ? '<i class="iab">IA</i>' : imp.has(id) ? '<i class="iab am">AMÉLIORÉE</i>' : ''}${window.cifImprove && !ia.has(id) && (fresh.has(id) || !String(editId || '').startsWith('c:')) && ![...imp.values()].some(m=>m.src === id) && !(imp.has(id) && !imp.get(id).src) ? `<button type="button" class="amb" data-am="${id}">${imp.has(id) ? 'Régler' : 'Améliorer'}</button>` : ''}<label class="dia"><input type="checkbox" data-iat="${id}"${ia.has(id) ? ' checked' : ''}><span>${ia.has(id) ? 'IA ✓' : 'IA ?'}</span></label></div>`).join('');
+    $('#d_phs').innerHTML = phs.map((id, i)=>`<div class="dph"><img data-dph="${id}"${ia.has(id) ? ' data-ia="1"' : ''} alt=""><button type="button" data-rm="${i}" aria-label="Retirer la photo">✕</button>${ia.has(id) ? '<i class="iab">IA</i>' : imp.has(id) ? '<i class="iab am">AMÉLIORÉE</i>' : ''}${window.cifImprove && !ia.has(id) && (fresh.has(id) || !String(editId || '').startsWith('c:')) && ![...imp.values()].some(m=>m.src === id) && !(imp.has(id) && !imp.get(id).src) ? `<button type="button" class="amb" data-am="${id}">${imp.has(id) ? 'Régler' : 'Améliorer'}</button>` : ''}${window.photoCrop && !imp.has(id) && ![...imp.values()].some(m=>m.src === id) ? `<button type="button" class="crb" data-cr="${id}">Recadrer</button>` : ''}<label class="dia"><input type="checkbox" data-iat="${id}"${ia.has(id) ? ' checked' : ''}><span>${ia.has(id) ? 'IA ✓' : 'IA ?'}</span></label></div>`).join('');
     diffLoadImgs($('#d_phs'));
     $('#d_photo').textContent = phs.length ? `Ajouter une photo (${phs.length}/${MAXPH})` : 'Ajouter une photo';
     $('#d_photo').disabled = phs.length >= MAXPH;
@@ -2571,7 +2572,7 @@ function diffAlertShow(){
   let dest = 'com';
   const destCom = () => !editId && dest === 'com' && !!window.cifComCanWrite?.();
   const destUi = () => { $('#d_destBox').style.display = !editId && window.cifComCanWrite?.() ? '' : 'none'; $('#d_dest').querySelectorAll('button').forEach(b=>b.classList.toggle('on', b.dataset.dest === dest)); };
-  const reset = () => { editId = null; phs = []; fresh = new Set(); gone = []; ia = new Set(); imp = new Map(); $('#d_iaNext').checked = false; for (const id of ['d_nom','d_prenom','d_dn','d_mot']) $('#'+id).value = ''; $('#d_save').textContent = 'Ajouter'; $('#d_cancel').style.display = 'none'; window.cifDurSet?.('p', ''); prev(); destUi(); };
+  const reset = () => { editId = null; phs = []; fresh = new Set(); gone = []; ia = new Set(); imp = new Map(); $('#d_iaNext').checked = false; for (const id of ['d_nom','d_prenom','d_dn','d_le','d_mot']) $('#'+id).value = ''; $('#d_save').textContent = 'Ajouter'; $('#d_cancel').style.display = 'none'; window.cifDurSet?.('p', ''); prev(); destUi(); };
   function list(){
     const when = d => typeof d.at === 'number' ? d.at : Date.parse(d.modAt || d.at || '') || 0;   // v3.7.7 : la plus récente en haut
     const L = [...diffList()].sort((a,b)=>when(b) - when(a) || diffName(a).localeCompare(diffName(b), 'fr'));
@@ -2582,24 +2583,28 @@ function diffAlertShow(){
       const tag = d.shared ? `Liste commune · ${esc(d.by||'?')}` : d.nom && com.some(x=>sameP(d, x)) ? 'Ma fiche · aussi dans la liste commune' : 'Seulement sur ce téléphone';
       const btns = d.shared ? (canCom ? `<button type="button" data-da="edit" aria-label="Modifier">${ICON.edit}</button><button type="button" data-da="del" aria-label="Retirer de la liste commune">${ICON.trash}</button>` : '')
         : `<button type="button" data-da="share" aria-label="Partager la fiche complète">${ICON.share || 'Partager'}</button><button type="button" data-da="edit" aria-label="Modifier">${ICON.edit}</button><button type="button" data-da="del" aria-label="Supprimer">${ICON.trash}</button>`;
-      return `<div class="drow${d.shared?' com':''}" data-id="${d.id}">${P.length ? `<span class="phs">${P.slice(0, 2).map(id=>(d.ia || []).includes(id) ? `<span class="phw"><img data-dph="${id}" data-ia="1" alt=""><i class="iab">IA</i></span>` : `<img data-dph="${id}" alt="">`).join('')}</span>` : ''}<div class="dn"><b>${anon ? 'INCONNU' : esc((d.nom||'').toUpperCase())}</b> ${esc(d.prenom||'')}${P.length > 2 ? ` <small>· ${P.length} photos</small>` : ''}${d.motif ? `<span class="dmot">${esc(d.motif)}</span>` : ''}${d.sig ? `<span class="dmot" style="font-size:12.5px;color:var(--muted)">${esc(d.sig)}</span>` : ''}${anon ? '' : `<small style="display:block">${d.dn ? 'né(e) le ' + esc(d.dn) : 'date de naissance inconnue'}</small>`}${d.end ? '<span class="eph">Éphémère · ce soir minuit</span>' : ''}<small class="ctag" style="display:block">${tag}</small></div>${!d.shared || canCom ? `<button type="button" class="okc" data-k="p" aria-label="Cessation de recherche">${ICON.check}</button>` : ''}${btns}</div>`; }).join('') : '<p class="hint" style="color:var(--muted);font-size:14px;margin:10px 0">Aucune personne en diffusion.</p>';
+      return `<div class="drow${d.shared?' com':''}" data-id="${d.id}">${P.length ? `<span class="phs">${P.slice(0, 2).map(id=>(d.ia || []).includes(id) ? `<span class="phw"><img data-dph="${id}" data-ia="1" alt=""><i class="iab">IA</i></span>` : `<img data-dph="${id}" alt="">`).join('')}</span>` : ''}<div class="dn"><b>${anon ? 'INCONNU' : esc((d.nom||'').toUpperCase())}</b> ${esc(d.prenom||'')}${P.length > 2 ? ` <small>· ${P.length} photos</small>` : ''}${d.motif ? `<span class="dmot">${esc(d.motif)}</span>` : ''}${d.sig ? `<span class="dmot" style="font-size:12.5px;color:var(--muted)">${esc(d.sig)}</span>` : ''}${anon ? '' : `<small style="display:block">${d.dn ? 'né(e) le ' + esc(d.dn) : 'date de naissance inconnue'}</small>`}${d.le ? `<small style="display:block">Diffusée le ${esc(d.le)}</small>` : ''}${d.end ? '<span class="eph">Éphémère · ce soir minuit</span>' : ''}<small class="ctag" style="display:block">${tag}</small></div>${!d.shared || canCom ? `<button type="button" class="okc" data-k="p" aria-label="Cessation de recherche">${ICON.check}</button>` : ''}${btns}</div>`; }).join('') : '<p class="hint" style="color:var(--muted);font-size:14px;margin:10px 0">Aucune personne en diffusion.</p>';
     diffLoadImgs($('#diffList'));
   }
   (window.cifDiffLists ||= []).push(()=>{ if (!sh.classList.contains('hidden')) list(); });
   $('#t_diff')?.addEventListener('click', ()=>{ if (!KEY) return; reset(); list(); window.cifS2Refresh?.(); sh.classList.remove('hidden'); sh.querySelector('.body').scrollTop = 0; });
   $('#diffBack').onclick = async ()=>{ await dropNew(); reset(); sh.classList.add('hidden'); render(); };
   $('#d_nom').addEventListener('input', e=>{ const p = e.target.selectionStart; e.target.value = e.target.value.toUpperCase(); e.target.setSelectionRange(p, p); });
-  $('#d_dn').addEventListener('input', dateMask);
-  $('#d_dn').addEventListener('blur', e=>{ const m = /^(\d{2})\/(\d{2})\/(\d{2})$/.exec(e.target.value.trim()); if (m) e.target.value = `${m[1]}/${m[2]}/${fullYear(m[3])}`; });
+  $('#d_dn').addEventListener('input', dateMask); $('#d_le').addEventListener('input', dateMask);
+  for (const k of ['#d_dn', '#d_le']) $(k).addEventListener('blur', e=>{ const m = /^(\d{2})\/(\d{2})\/(\d{2})$/.exec(e.target.value.trim()); if (m) e.target.value = `${m[1]}/${m[2]}/${fullYear(m[3])}`; });
   $('#d_dest').addEventListener('click', e=>{ const b = e.target.closest('[data-dest]'); if (b) { dest = b.dataset.dest; destUi(); } });
   $('#d_photo').onclick = ()=>{ if (phs.length < MAXPH) $('#d_file').click(); };
   $('#d_file').onchange = async e=>{
     const file = e.target.files[0]; e.target.value = ''; if (!file || !KEY || phs.length >= MAXPH) return;
-    try { const id = await savePhoto(await shrink(file, 1200, .82)); phs.push(id); fresh.add(id); const by = await window.cifIsIA?.(file) || ''; if ($('#d_iaNext').checked || by) { ia.add(id); $('#d_iaNext').checked = false; } prev(); if (by) toast(`Image IA reconnue (${by === 'nom' ? 'nom du fichier' : 'signature dans l’image'}) : mention « IA » ajoutée`); } catch { toast('La photo n’a pas pu être lue'); }
+    try { const pic = window.photoCrop ? await window.photoCrop(await shrink(file, 2400, .92)) : await shrink(file, 1200, .82); if (!pic || !KEY) return; const id = await savePhoto(pic); phs.push(id); fresh.add(id); const by = await window.cifIsIA?.(file) || ''; if ($('#d_iaNext').checked || by) { ia.add(id); $('#d_iaNext').checked = false; } prev(); if (by) toast(`Image IA reconnue (${by === 'nom' ? 'nom du fichier' : 'signature dans l’image'}) : mention « IA » ajoutée`); } catch { toast('La photo n’a pas pu être lue'); }
   };
   $('#d_phs').addEventListener('change', e=>{ const c = e.target.closest('[data-iat]'); if (!c) return; if (c.checked) ia.add(c.dataset.iat); else ia.delete(c.dataset.iat); prev(); });
   $('#d_phs').addEventListener('click', async e=>{
     if (e.target.closest('.dia')) return;
+    const cr = e.target.closest('[data-cr]')?.dataset.cr;   // v3.9.14 : reprendre le cadrage d'une photo déjà ajoutée
+    if (cr) { try { const pic = await window.photoCrop(new Blob([await photoBuf(cr)], {type:'image/jpeg'})); if (!pic || !KEY || !phs.includes(cr)) return;
+        const id = await savePhoto(pic); fresh.add(id); phs[phs.indexOf(cr)] = id; if (ia.has(cr)) { ia.delete(cr); ia.add(id); }
+        if (fresh.has(cr)) { fresh.delete(cr); await removePhoto(cr).catch(()=>{}); } else gone.push(cr); prev(); } catch { toast('La photo n’a pas pu être lue'); } return; }
     const am = e.target.closest('[data-am]')?.dataset.am;   // v3.9.8 : améliorer (l'original reste, l'améliorée s'ajoute juste après) ou reprendre le réglage
     if (am) {
       const old = imp.get(am), src = old ? old.src : am; if (!old && phs.length >= MAXPH) return toast(`${MAXPH} photos au plus : retires-en une, l'original est gardé avec l'améliorée`);
@@ -2614,7 +2619,8 @@ function diffAlertShow(){
   });
   $('#d_cancel').onclick = async ()=>{ await dropNew(); reset(); };
   $('#d_save').onclick = async ()=>{
-    const nom = $('#d_nom').value.trim().toUpperCase(), prenom = $('#d_prenom').value.trim(), dn = $('#d_dn').value.trim(), motif = $('#d_mot').value.trim().replace(/\s+/g, ' '), end = window.cifDur?.('p') || '';
+    const nom = $('#d_nom').value.trim().toUpperCase(), prenom = $('#d_prenom').value.trim(), dn = $('#d_dn').value.trim(), motif = $('#d_mot').value.trim().replace(/\s+/g, ' '), end = window.cifDur?.('p') || '', le = $('#d_le').value.trim();
+    if (!window.cifLeOk(le)) return toast('Date de diffusion : JJ/MM/AAAA, pas dans le futur');
     if (!nom && !prenom && !motif) return toast('Indique un nom, ou un intitulé pour une personne inconnue');
     const shared = editId && editId.startsWith('c:');
     if (destCom() || shared) {
@@ -2624,10 +2630,10 @@ function diffAlertShow(){
         if (shared) {
           const cd = diffList().find(x=>x.id===editId), map = LEARN.comPh || {}, inv = id => Object.keys(map).find(k => map[k] === id);
           const add = phs.filter(id=>fresh.has(id));
-          await window.cifComSavePUpd(editId.slice(2), {nom, prenom, dn, motif, end}, add, gone.map(inv).filter(Boolean), phs.filter(id=>!fresh.has(id) && ia.has(id)).map(inv).filter(Boolean), add.map(id=>ia.has(id)));
+          await window.cifComSavePUpd(editId.slice(2), {nom, prenom, dn, motif, end, le}, add, gone.map(inv).filter(Boolean), phs.filter(id=>!fresh.has(id) && ia.has(id)).map(inv).filter(Boolean), add.map(id=>ia.has(id)));
           fresh = new Set(); toast('Fiche commune mise à jour');
         } else {
-          const r = await window.cifComSaveP({nom, prenom, dn, motif, end}, phs, true, phs.map(id=>ia.has(id)));
+          const r = await window.cifComSaveP({nom, prenom, dn, motif, end, le}, phs, true, phs.map(id=>ia.has(id)));
           for (const id of phs) if (!(r && r.kept && r.kept.includes(id))) await removePhoto(id).catch(()=>{});
           fresh = new Set();
           toast(r?.dup ? 'Déjà dans la liste commune' : r?.added ? 'Ajouté à la liste commune' : 'Photos ajoutées à la fiche commune');
@@ -2639,7 +2645,7 @@ function diffAlertShow(){
     }
     const L = LEARN.diff ||= [], old = editId && L.find(x=>x.id===editId);
     for (const id of gone) await removePhoto(id).catch(()=>{});
-    const rec = {nom, prenom, dn, motif, end, photos: phs.slice(), photo: phs[0] || null, ia: phs.filter(id=>ia.has(id)), am: Object.fromEntries([...imp].filter(([k])=>phs.includes(k)))};
+    const rec = {nom, prenom, dn, le, motif, end, photos: phs.slice(), photo: phs[0] || null, ia: phs.filter(id=>ia.has(id)), am: Object.fromEntries([...imp].filter(([k])=>phs.includes(k)))};
     if (old) Object.assign(old, rec); else L.push({id:uid(), ...rec, at:Date.now()});
     fresh = new Set();
     try { await saveLearn(); toast(old ? 'Diffusion modifiée' : 'Ajouté à la diffusion'); } catch { toast('Enregistrement impossible'); }
@@ -2655,10 +2661,10 @@ function diffAlertShow(){
     }
     if (a === 'share') return window.cifDiffShare?.([d]);
     if (a === 'del') { if (!await ask(`Retirer ${diffName(d)} de ta liste sur ce téléphone ?`, 'Retirer')) return; for (const id of diffPhotos(d)) await removePhoto(id).catch(()=>{}); LEARN.diff = (LEARN.diff || []).filter(x=>x.id!==d.id); await saveLearn().catch(()=>{}); if (editId === d.id) reset(); return list(); }
-    if (a === 'edit') { await dropNew(); editId = d.id; phs = diffPhotos(d).slice(); gone = []; imp = new Map(Object.entries(d.am || {}).map(([k, m])=>[k, {...m}])); ia = new Set(d.ia || []); $('#d_nom').value = d.nom||''; $('#d_prenom').value = d.prenom||''; $('#d_dn').value = d.dn||''; $('#d_mot').value = d.motif||''; window.cifDurSet?.('p', d.end); $('#d_save').textContent = d.shared ? 'Enregistrer dans la liste commune' : 'Enregistrer'; $('#d_cancel').style.display = ''; prev(); destUi(); sh.querySelector('.body').scrollTop = 0; return; }
+    if (a === 'edit') { await dropNew(); editId = d.id; phs = diffPhotos(d).slice(); gone = []; imp = new Map(Object.entries(d.am || {}).map(([k, m])=>[k, {...m}])); ia = new Set(d.ia || []); $('#d_nom').value = d.nom||''; $('#d_prenom').value = d.prenom||''; $('#d_dn').value = d.dn||''; $('#d_le').value = d.le||''; $('#d_mot').value = d.motif||''; window.cifDurSet?.('p', d.end); $('#d_save').textContent = d.shared ? 'Enregistrer dans la liste commune' : 'Enregistrer'; $('#d_cancel').style.display = ''; prev(); destUi(); sh.querySelector('.body').scrollTop = 0; return; }
     const img = e.target.closest('img[data-dph]'); if (img) diffView(img);
   });
-  { const _lk = lock; lock = function(){ sh.classList.add('hidden'); _lk(); }; }
+  { const _lk = lock; lock = function(){ window.photoCropClose?.(); sh.classList.add('hidden'); _lk(); }; }
 })();
 
 /* ---------- v1.0.8 : lieu de naissance (ville + code postal, ou ville + pays) ----------

@@ -157,7 +157,6 @@ try {
       const d = await ghReq(path, tk, {method:'DELETE', body:JSON.stringify({message:msg || 'Photo supprimée (CIF)', sha:(await r.json()).sha, branch:'main'})}); return d.ok; } catch { return false; }
   };
   const nk = s => String(s || '').normalize('NFD').replace(/[̀-ͯ]/g, '').toUpperCase().replace(/[^A-Z0-9]/g, '');
-  const today = () => { const d = new Date(); return `${String(d.getDate()).padStart(2,'0')}/${String(d.getMonth()+1).padStart(2,'0')}/${d.getFullYear()}`; };
   /* v3.3.0 : fichiers chiffrés à part dans le dépôt privé (ex. stationnements abusifs), même clé que le planning (code maître).
      cifRepoRead(path) → contenu, ou null s'il n'existe pas ; cifRepoEdit(path, fn, msg) → lecture, fn(contenu) modifie, réécriture
      avec contrôle de version (si un collègue a écrit entre-temps : on relit et on recommence). */
@@ -208,7 +207,7 @@ try {
           const nia = ids.filter((p, i) => iaFlags && iaFlags[i]); if (nia.length) d.ia = [...(d.ia || []), ...nia];
           d.mod = LINK.id; d.modAt = new Date().toISOString(); out = {id:d.id, ph:ids[0], ids, added:false}; return `photo ajoutée à ${lbl(d)}`;
         }
-        const id = comId(), ia = ids.filter((p, i) => iaFlags && iaFlags[i]); st.diffP.push({id, nom:x.nom || '', prenom:x.prenom || '', dn:x.dn || '', le:x.le || today(), motif:x.motif || '', ...(x.end ? {end:x.end} : {}), ...(x.sig ? {sig:String(x.sig).slice(0, 600)} : {}), ph:ids[0] || '', phs:ids.slice(1), ...(ia.length ? {ia} : {}), by:LINK.id, at:new Date().toISOString(), from:'CIF'});
+        const id = comId(), ia = ids.filter((p, i) => iaFlags && iaFlags[i]); st.diffP.push({id, nom:x.nom || '', prenom:x.prenom || '', dn:x.dn || '', le:x.le || '', motif:x.motif || '', ...(x.end ? {end:x.end} : {}), ...(x.sig ? {sig:String(x.sig).slice(0, 600)} : {}), ph:ids[0] || '', phs:ids.slice(1), ...(ia.length ? {ia} : {}), by:LINK.id, at:new Date().toISOString(), from:'CIF'});
         out = {id, ph:ids[0] || '', ids, added:true}; return `${lbl(x)} ajouté(e)`;
       });
     } catch (e) { ids.forEach(comPhotoDel); throw e; }
@@ -226,7 +225,7 @@ try {
         const del = new Set(delIds || []), all = [d.ph, ...(d.phs || [])].filter(Boolean);
         gone = all.filter(p => del.has(p)); const keep = all.filter(p => !del.has(p)).concat(ids);
         const ia = keep.filter(p => (iaKeep || []).includes(p) || ids.some((q, i) => q === p && iaAdd && iaAdd[i]));
-        Object.assign(d, {nom:x.nom || '', prenom:x.prenom || '', dn:x.dn || '', motif:x.motif || '', end:x.end || '', ph:keep[0] || '', phs:keep.slice(1), ia, mod:LINK.id, modAt:new Date().toISOString()});
+        Object.assign(d, {nom:x.nom || '', prenom:x.prenom || '', dn:x.dn || '', motif:x.motif || '', end:x.end || '', ...(x.le !== undefined ? {le:x.le} : {}), ph:keep[0] || '', phs:keep.slice(1), ia, mod:LINK.id, modAt:new Date().toISOString()});
         return `${lbl(d)} modifié(e)`;
       });
     } catch (e) { ids.forEach(comPhotoDel); throw e; }
@@ -265,7 +264,7 @@ try {
     let out = null;
     await comEdit(st => {
       if (st.diffV.some(y => nk(y.plaque) === nk(x.plaque))) { out = {dup:true}; return ''; }
-      const id = comId(); st.diffV.push({id, type:x.type === '2RM' ? '2RM' : 'VL', plaque:x.plaque, pays:x.pays || 'F', desc:x.desc || '', motif:x.motif || 'Vol', le:x.le || today(), ...(x.end ? {end:x.end} : {}), by:LINK.id, at:new Date().toISOString(), from:'CIF'});
+      const id = comId(); st.diffV.push({id, type:x.type === '2RM' ? '2RM' : 'VL', plaque:x.plaque, pays:x.pays || 'F', desc:x.desc || '', motif:x.motif || 'Vol', le:x.le || '', ...(x.end ? {end:x.end} : {}), by:LINK.id, at:new Date().toISOString(), from:'CIF'});
       out = {id, added:true}; return `${x.plaque} ajouté`;
     });
     return out;

@@ -15,14 +15,13 @@ try {
   const vShared = () => ((window.cifShared && window.cifShared().v) || []).filter(x => x && x.plaque && !vLocal().some(l => key(l.plaque) === key(x.plaque))).map(x => ({...x, id: 'c:' + x.id, shared: true}));
   const vList = () => vLocal().concat(vShared()); window.cifVehList = vList;
   const plateTxt = d => `${formatPlate(d.plaque, d.pays||'F')} (${d.pays||'F'})`;
-  const todayFR = () => { const d = new Date(); return `${String(d.getDate()).padStart(2,'0')}/${String(d.getMonth()+1).padStart(2,'0')}/${d.getFullYear()}`; };
   /* véhicules d'une fiche : les siens et, pour un passager, celui du conducteur */
   const vehsOf = f => [...(f.vehicules||[]), ...(f.vehRef ? [f.vehRef] : [])].filter(v=>v && v.plaque);
   const vMatchPlate = p => { const k = key(p); return k.length >= 3 ? vList().filter(d=>key(d.plaque) === k) : []; };
   const vMatches = f => { const out = [], seen = new Set(); for (const v of vehsOf(f)) for (const d of vMatchPlate(v.plaque)) if (!seen.has(d.id)) { seen.add(d.id); out.push(d); } return out; };
   const ICO = t => (typeof VICON !== 'undefined' && (VICON[t] || VICON.VL)) || '';
   const VBADGE = '<span class="badge" style="background:#e01b1b;color:#fff;letter-spacing:.04em">VÉH. RECHERCHÉ</span>';
-  const vAlert = d => `<div class="dalert vdal"><span class="noph vic">${ICO(d.type)}</span><span><b>VÉHICULE RECHERCHÉ</b><br>${esc(plateTxt(d))}${d.desc ? ` · ${esc(d.desc)}` : ''}<br><small>${esc(d.motif || 'Diffusion')}${d.le ? ` · diffusion établie le ${esc(d.le)}` : ''}</small></span></div>`;
+  const vAlert = d => `<div class="dalert vdal"><span class="noph vic">${ICO(d.type)}</span><span><b>VÉHICULE RECHERCHÉ</b><br>${esc(plateTxt(d))}${d.desc ? ` · ${esc(d.desc)}` : ''}<br><small>${esc(d.motif || 'Diffusion')}${d.le ? ` · diffusée le ${esc(d.le)}` : ''}</small></span></div>`;
   document.head.insertAdjacentHTML('beforeend', `<style>
 .dalert small{color:#ffc9c9}
 .vdiff:empty{display:none}
@@ -53,7 +52,7 @@ html.jour #diffusion .vtyp button.on{background:#222;color:#fff;border-color:#22
 
   /* ----- Personnes : « personne recherchée » au lieu de « nom diffusé » ----- */
   diffAlertHTML = function(list){
-    return list.map(({d, full})=>`<div class="dalert${full?'':' part'}">${d.photo ? `<img data-dph="${d.photo}" alt="">` : ''}<span>${full ? '<b>PERSONNE RECHERCHÉE</b>' : '<b>PERSONNE RECHERCHÉE ?</b> — même nom, vérifier l\'identité'}<br>${esc(diffName(d))}${d.dn ? ` · né(e) le ${esc(d.dn)}` : ''}</span></div>`).join('');
+    return list.map(({d, full})=>`<div class="dalert${full?'':' part'}">${d.photo ? `<img data-dph="${d.photo}" alt="">` : ''}<span>${full ? '<b>PERSONNE RECHERCHÉE</b>' : '<b>PERSONNE RECHERCHÉE ?</b> — même nom, vérifier l\'identité'}<br>${esc(diffName(d))}${d.dn ? ` · né(e) le ${esc(d.dn)}` : ''}${d.motif || d.le ? `<br><small>${esc([d.motif, d.le && 'diffusée le ' + d.le].filter(Boolean).join(' · '))}</small>` : ''}</span></div>`).join('');
   };
   const reword = root => root?.querySelectorAll('.badge').forEach(b=>{ if (b.textContent === 'NOM DIFFUSÉ') b.textContent = 'RECHERCHÉ ?'; });
 
@@ -69,7 +68,7 @@ html.jour #diffusion .vtyp button.on{background:#222;color:#fff;border-color:#22
     <label class="f" for="v_plaque">Plaque</label><div class="prow"><select id="v_pays" aria-label="Pays de la plaque">${paysOptions('F')}</select><input id="v_plaque" autocomplete="off" autocorrect="off" spellcheck="false" autocapitalize="characters" placeholder="AB-123-CD"></div>
     <label class="f" for="v_desc">Marque, modèle, couleur</label><input id="v_desc" autocomplete="off" spellcheck="false" placeholder="ex. Renault Clio grise">
     <label class="f" for="v_motif">Motif</label><input id="v_motif" autocomplete="off" spellcheck="false" value="Vol">
-    <label class="f" for="v_le">Diffusion établie le</label><input id="v_le" inputmode="numeric" placeholder="JJ/MM/AAAA" autocomplete="off">
+    <label class="f" for="v_le">Date de diffusion</label><div class="leRow"><input id="v_le" inputmode="numeric" placeholder="JJ/MM/AAAA" autocomplete="off"><button type="button" data-le="v_le" data-n="0">Aujourd'hui</button><button type="button" data-le="v_le" data-n="1">Hier</button></div>
     <div id="v_destBox" style="display:none;margin-top:14px"><label class="f" style="margin-top:0">Enregistrer dans</label><div class="vtyp" id="v_dest"><button type="button" data-dest="com" class="on">Liste commune</button><button type="button" data-dest="loc">Ce téléphone seulement</button></div></div>
     <div style="display:flex;gap:8px;margin-top:14px"><button type="button" class="btn" id="v_save" style="flex:1">Ajouter</button><button type="button" class="btn" id="v_cancel" style="flex:0 0 110px;background:#333;color:#fff;display:none">Annuler</button></div>
     <div class="sect" id="vdCount">Répertoire</div><div id="vdList"></div>`;
@@ -85,12 +84,12 @@ html.jour #diffusion .vtyp button.on{background:#222;color:#fff;border-color:#22
   $v('v_type').addEventListener('click', e=>{ const b = e.target.closest('[data-t]'); if (b) setType(b.dataset.t); });
   let vDest = 'com';   // v3.2.0 : liste commune ou ce téléphone
   const vDestUi = () => { $v('v_destBox').style.display = !vEdit && window.cifComCanWrite?.() ? '' : 'none'; $v('v_dest').querySelectorAll('button').forEach(b=>b.classList.toggle('on', b.dataset.dest === vDest)); };
-  function vReset(){ vEdit = null; setTimeout(vDestUi); setType('VL'); $v('v_pays').value = 'F'; $v('v_plaque').value = ''; $v('v_desc').value = ''; $v('v_motif').value = 'Vol'; $v('v_le').value = todayFR(); $v('v_save').textContent = 'Ajouter'; $v('v_cancel').style.display = 'none'; window.cifDurSet?.('v', ''); }
+  function vReset(){ vEdit = null; setTimeout(vDestUi); setType('VL'); $v('v_pays').value = 'F'; $v('v_plaque').value = ''; $v('v_desc').value = ''; $v('v_motif').value = 'Vol'; $v('v_le').value = ''; $v('v_save').textContent = 'Ajouter'; $v('v_cancel').style.display = 'none'; window.cifDurSet?.('v', ''); }
   (window.cifDiffLists ||= []).push(()=>{ if (!sh.classList.contains('hidden')) vList_(); });
   function vList_(){
     const L = [...vList()].sort((a,b)=>key(a.plaque).localeCompare(key(b.plaque)));
     $v('vdCount').textContent = `Répertoire (${L.length})`;
-    $v('vdList').innerHTML = L.length ? L.map(d=>`<div class="drow" data-id="${d.id}"><span class="noph vic">${ICO(d.type)}</span><div class="dn"><b>${esc(plateTxt(d))}</b>${d.desc ? ' ' + esc(d.desc) : ''}<br><small>${esc(d.motif || 'Diffusion')}${d.le ? ' · établie le ' + esc(d.le) : ''}</small><br><small class="ctag">${d.shared ? 'Liste commune · ' + esc(d.by || '?') : ((window.cifShared && window.cifShared().v) || []).some(x => key(x.plaque) === key(d.plaque)) ? 'Ma fiche · aussi dans la liste commune' : 'Seulement sur ce téléphone'}</small>${d.end ? '<br><span class="eph">Éphémère · ce soir minuit</span>' : ''}</div>${!d.shared || window.cifComCanWrite?.() ? `<button type="button" class="okc" data-k="v" aria-label="Cessation de recherche">${ICON.check}</button>` : ''}${d.shared ? (window.cifComCanWrite?.() ? `<button type="button" data-va="del" aria-label="Retirer de la liste commune">${ICON.trash}</button>` : '') : `<button type="button" data-va="edit" aria-label="Modifier">${ICON.edit}</button><button type="button" data-va="del" aria-label="Supprimer">${ICON.trash}</button>`}</div>`).join('') : '<p class="hint" style="color:var(--muted);font-size:14px;margin:10px 0">Aucun véhicule en diffusion.</p>';
+    $v('vdList').innerHTML = L.length ? L.map(d=>`<div class="drow" data-id="${d.id}"><span class="noph vic">${ICO(d.type)}</span><div class="dn"><b>${esc(plateTxt(d))}</b>${d.desc ? ' ' + esc(d.desc) : ''}<br><small>${esc(d.motif || 'Diffusion')}${d.le ? ' · diffusée le ' + esc(d.le) : ''}</small><br><small class="ctag">${d.shared ? 'Liste commune · ' + esc(d.by || '?') : ((window.cifShared && window.cifShared().v) || []).some(x => key(x.plaque) === key(d.plaque)) ? 'Ma fiche · aussi dans la liste commune' : 'Seulement sur ce téléphone'}</small>${d.end ? '<br><span class="eph">Éphémère · ce soir minuit</span>' : ''}</div>${!d.shared || window.cifComCanWrite?.() ? `<button type="button" class="okc" data-k="v" aria-label="Cessation de recherche">${ICON.check}</button>` : ''}${d.shared ? (window.cifComCanWrite?.() ? `<button type="button" data-va="del" aria-label="Retirer de la liste commune">${ICON.trash}</button>` : '') : `<button type="button" data-va="edit" aria-label="Modifier">${ICON.edit}</button><button type="button" data-va="del" aria-label="Supprimer">${ICON.trash}</button>`}</div>`).join('') : '<p class="hint" style="color:var(--muted);font-size:14px;margin:10px 0">Aucun véhicule en diffusion.</p>';
   }
   $v('v_plaque').addEventListener('input', e=>{ const p = e.target.selectionStart; e.target.value = e.target.value.toUpperCase(); e.target.setSelectionRange(p, p); });
   $v('v_plaque').addEventListener('blur', e=>{ if (e.target.value.trim()) e.target.value = formatPlate(e.target.value, $v('v_pays').value); });
@@ -102,6 +101,7 @@ html.jour #diffusion .vtyp button.on{background:#222;color:#fff;border-color:#22
     const pays = $v('v_pays').value, plaque = formatPlate($v('v_plaque').value.trim(), pays);
     if (key(plaque).length < 3) return toast('La plaque est obligatoire');
     const rec = {plaque, pays, type:vType, desc:$v('v_desc').value.trim(), motif:$v('v_motif').value.trim(), le:$v('v_le').value.trim(), end:window.cifDur?.('v') || ''};
+    if (!window.cifLeOk(rec.le)) return toast('Date de diffusion : JJ/MM/AAAA, pas dans le futur');
     if (!vEdit && vDest === 'com' && window.cifComCanWrite?.()) {
       const btn = $v('v_save'); if (btn.disabled) return; btn.disabled = true; toast('Envoi dans la liste commune…');
       try { const r = await window.cifComAddV(rec); toast(r?.dup ? 'Cette plaque est déjà dans la liste commune' : 'Véhicule ajouté à la liste commune'); vReset(); window.cifDiffChanged?.(); vList_(); }
@@ -163,7 +163,7 @@ html.jour #diffusion .vtyp button.on{background:#222;color:#fff;border-color:#22
   { const _fs = ficheSections; ficheSections = function(f){ const S = _fs(f);
     for (const [, rows] of S) for (const r of rows||[]) if (r[0] === 'Diffusion' && /^nom de famille figurant en diffusion/.test(r[1])) r[1] = r[1].replace(/^nom de famille figurant en diffusion/, 'même nom qu\'une personne recherchée, identité à vérifier');
     const L = vMatches(f);
-    if (L.length) { const rows = L.map(d=>['Diffusion', `VÉHICULE RECHERCHÉ (${plateTxt(d)}${d.desc ? ', ' + d.desc : ''}${d.motif ? ' — ' + d.motif : ''}${d.le ? ', diffusion établie le ' + d.le : ''})`]); S[0] && S[0][0] === '' ? S[0][1].push(...rows) : S.unshift(['', rows]); }
+    if (L.length) { const rows = L.map(d=>['Diffusion', `VÉHICULE RECHERCHÉ (${plateTxt(d)}${d.desc ? ', ' + d.desc : ''}${d.motif ? ' — ' + d.motif : ''}${d.le ? ', diffusée le ' + d.le : ''})`]); S[0] && S[0][0] === '' ? S[0][1].push(...rows) : S.unshift(['', rows]); }
     return S; }; }
 })();
 } catch (e) { console.error('[CIF] recherche', e); setTimeout(()=>{ throw e; }); }
