@@ -526,11 +526,19 @@ $('#detBack').onclick = closeDetail;
 $('#detBody').addEventListener('click', async e=>{ const mt=e.target.closest('[data-mate]'); if (mt) { const m=FICHES.find(x=>x.id===mt.dataset.mate); if (m) openDetail(m); return; } const ph=e.target.closest('.ph'); if (!ph) return; $('#viewer img').src = await photoURL(ph.dataset.id); $('#viewer').classList.remove('hidden'); });
 $('#detEdit').onclick = ()=>{ const f=detFiche(); closeDetail(); openForm(f); };
 $('#detSend').onclick = ()=>shareFiche(detFiche());
+/* v3.9.16 : « Archiver » enchaîne sur la fiche du dessus dans la liste (du plus ancien au plus récent), sans repasser par l'accueil.
+   Plus rien au-dessus : celle du dessous ; plus rien du tout : retour à la liste. */
 $('#detArchive').onclick = async ()=>{
-  const f = detFiche();
-  if (f.status==='pending') { f.status='archived'; f.archivedAt=Date.now(); toast('Fiche archivée'); }
-  else { f.status='pending'; f.archivedAt=null; toast('Remise en cours'); }
-  await saveFiche(f); closeDetail(); render();
+  const f = detFiche(), btn = $('#detArchive'); if (!f || btn.disabled) return; btn.disabled = true;   // un double appui n'archive pas la suivante
+  try {
+    if (f.status !== 'pending') { f.status='pending'; f.archivedAt=null; toast('Remise en cours'); await saveFiche(f); closeDetail(); return render(); }
+    const L = [...document.querySelectorAll('#list .card[data-id]')].map(c=>c.dataset.id), k = L.indexOf(f.id), nid = k < 0 ? null : L[k-1] || L[k+1];
+    f.status='archived'; f.archivedAt=Date.now(); await saveFiche(f); render();
+    const nx = nid && FICHES.find(x=>x.id === nid && x.status === 'pending');
+    if (!nx) { closeDetail(); return toast('Fiche archivée' + (L.length === 1 ? ' : c\'était la dernière' : '')); }
+    await openDetail(nx); toast(`Archivée · reste ${L.length - 1} : ${ficheName(nx) || 'fiche suivante'}`);
+    await new Promise(r=>setTimeout(r, 600));
+  } finally { btn.disabled = false; }
 };
 $('#detDelete').onclick = async ()=>{
   const f = detFiche();
