@@ -139,7 +139,7 @@ window.cifSigOpen = openSig;
 /* Bouton dans Réglages › Outils (repris dans le menu) */
 const h = [...document.querySelectorAll('#settings h3')].find(x => x.textContent === 'Outils');
 /* v3.9.17 : fichier des véhicules assurés (AGIRA), pour les plaques françaises : simple lien, rien n'est transmis au site */
-const FVA_URL = 'https://www.fva-assurance.fr/';
+const FVA_URL = 'https://www.consultation-fva.fr/';
 if (h) { h.insertAdjacentHTML('afterend', `<a class="btn sec" id="t_fva" href="${FVA_URL}" target="_blank" rel="noopener noreferrer" style="margin-bottom:8px">Assurance d'un véhicule (FVA)</a>`); }
 if (h) { h.insertAdjacentHTML('afterend', '<button class="btn sec" id="t_sig" style="margin-bottom:8px">Signalement</button>');
   $('#t_sig').onclick = () => { document.getElementById('settings').classList.add('hidden'); openSig(); }; }
