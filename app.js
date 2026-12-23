@@ -81,7 +81,15 @@ const docLabel = f => [f.docType, f.docPays].filter(Boolean).join(' ');
 const paysOptions = sel => `<optgroup label="Fréquents">${PAYS_TOP.map(([c,n])=>`<option value="${c}" ${c===sel?'selected':''}>${c} — ${n}</option>`).join('')}</optgroup><optgroup label="Tous les pays">${PAYS_ALL.map(([c,n])=>`<option value="${c}" ${c===sel?'selected':''}>${c} — ${n}</option>`).join('')}</optgroup>`;
 const plateHTML = v => `<span class="plate"><i>${esc(v.pays||'F')}</i>${esc(v.plaque)}</span>`;
 const VEH_TYPES = ['VL','2RM','Camion','Vélo','Autre'];
-const VEH_FIELDS = [['plaque','Plaque'],['marque','Marque'],['modele','Type / modèle'],['couleur','Couleur'],['proprio','Propriétaire']];
+const VEH_FIELDS = [['plaque','Plaque'],['marque','Marque'],['modele','Type / modèle'],['couleur','Couleur'],['proprio','Propriétaire'],['propLien','Lien avec le propriétaire']];
+/* v3.9.14 : véhicule au nom d'un proche : lien avec la personne contrôlée. Rien n'est proposé pour elle-même ni pour une société. */
+const PROP_LIENS = {'Mère':'sa mère','Père':'son père','Épouse':'son épouse','Époux':'son époux','Compagne':'sa compagne','Compagnon':'son compagnon','Fille':'sa fille','Fils':'son fils','Sœur':'sa sœur','Frère':'son frère','Grand-mère':'sa grand-mère','Grand-père':'son grand-père','Tante':'sa tante','Oncle':'son oncle','Cousine':'sa cousine','Cousin':'son cousin','Belle-mère':'sa belle-mère','Beau-père':'son beau-père','Amie':'son amie','Ami':'son ami','Employeur':'son employeur','Autre':''};
+const PROP_STE = /(^|[^A-Z])(SCTE|STE|SOCIETE|ENTREPRISE|SARL|SASU?|S\.?A\.?R\.?L|S\.A\.M?|SA|EURL|SCI|SCP|SNC|SCS|GIE|LTD|LLC|GMBH|SPA|SRL|ETS|ETABLISSEMENTS?|ASSOCIATION|GARAGE|LOCATION|LEASING|RENT|MAIRIE|HERTZ|AVIS|SIXT|EUROPCAR|ARVAL|ALD|AYVENS|LEASYS)(?![A-Z])/;
+const propAsk = p => { const n = String(p||'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').toUpperCase().trim(); if (n.length < 2 || /^L\.?M\.?$|^(LUI|ELLE)[- ]?MEME$/.test(n) || PROP_STE.test(n)) return false;
+  const k = s => String(s||'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').toUpperCase().trim(), a = k($('#f_nom')?.value), b = k($('#f_prenom')?.value); return !(a && b && n.includes(a) && n.includes(b)); };
+const propTxt = (v, cond) => v.proprio ? v.proprio + (v.propLien ? ` (${v.propLien.toLowerCase()}${cond ? ' du conducteur' : ''})` : '') : '';
+function propPaint(box){ const s = box.querySelector('[data-k=propLien]'), p = box.querySelector('[data-k=proprio]'); if (!s || !p) return; const on = propAsk(p.value); s.closest('.propL').hidden = !on; if (!on) s.value = ''; }
+document.addEventListener('input', e => { if (e.target.matches?.('#vehicles [data-k=proprio]')) { const b = e.target.closest('.veh'); propPaint(b); } });
 const PERSON_SVG = window.PERSON_SVG = '<svg viewBox="0 0 24 24" width="60%" height="60%" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" opacity=".55"><circle cx="12" cy="8" r="4"/><path d="M4 21c0-4.4 3.6-7 8-7s8 2.6 8 7"/></svg>';
 const ICON = {
   trash:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13M10 11v6M14 11v6"/></svg>',
@@ -485,7 +493,7 @@ async function openDetail(f){
         ${f.lieuControle ? (f.geo ? `<a class="chip" href="https://maps.apple.com/?ll=${f.geo.lat},${f.geo.lng}&q=${encodeURIComponent(f.lieuControle)}" style="text-decoration:none;color:inherit">${ICON_PIN}${esc(f.lieuControle)} ›</a>` : `<span class="chip">${ICON_PIN}${esc(f.lieuControle)}</span>`) : ''}
       </div>${mates.length ? `<div class="mates">${ICON_LINK}<span>Avec ${mates.map(m=>`<button type="button" data-mate="${m.id}">${esc(ficheName(m))}</button>`).join(', ')}</span></div>` : ''}</div><div class="vics">${vehIcons(f)}</div></div>`;
   const veh = (f.vehicules||[]).map((v,i)=>panel(`Véhicule ${i+1}${v.type?` · ${v.type}`:''}`,
-      [['Marque',v.marque],['Modèle',v.modele],['Couleur',v.couleur],['Propriétaire',v.proprio]],
+      [['Marque',v.marque],['Modèle',v.modele],['Couleur',v.couleur],['Propriétaire',propTxt(v)]],
       v.plaque ? plateHTML(v) : '')).join('');
   const tel = f.telephone ? `<a href="tel:${esc(f.telephone.replace(/[^\d+]/g,''))}">${esc(f.telephone)}</a>` : '';
   const ident = panel('Identité', [['Sexe', f.sexe==='H'?'Homme':f.sexe==='F'?'Femme':''],['Date de naissance',f.dateNaissance && (ageOf(f)!==null ? `${f.dateNaissance} (${ageOf(f)} ans)` : f.dateNaissance)],['Lieu de naissance',f.lieuNaissance],['Nationalité',f.nationalite],['Profession',f.profession], ...(cif ? [['Téléphone',tel,true]] : []), ['Adresse',f.adresse], ...(cif ? [['Filiation',f.filiation],['Signalisation',signaLabel(f)]] : [])]);
@@ -642,8 +650,10 @@ function renderVehicles(){
     <div class="chips">${VEH_TYPES.map(t=>`<label><input type="radio" name="vt${i}" value="${t}" ${v.type===t?'checked':''}><span>${t}</span></label>`).join('')}</div>
     ${VEH_FIELDS.map(([k,l])=> k==='plaque'
       ? `<label class="f">Plaque</label><div class="platerow"><label class="pays"><span>${esc(v.pays||'F')}</span><small>▾</small><select data-k="pays" aria-label="Pays de la plaque">${paysOptions(v.pays||'F')}</select></label><input data-k="plaque" value="${esc(v.plaque||'')}" autocomplete="off" spellcheck="false" autocapitalize="characters"></div><div class="phint" data-k="hint" style="font-size:13px;color:#9cc0ff;margin-top:6px;min-height:0"></div>`
+      : k==='propLien' ? `<div class="propL"${v.propLien ? '' : ' hidden'}><label class="f">${l}</label><select data-k="propLien" aria-label="${l}"><option value="">Choisir…</option>${Object.keys(PROP_LIENS).map(x=>`<option${v.propLien===x?' selected':''}>${x}</option>`).join('')}</select></div>`
       : `<label class="f">${l}</label><input data-k="${k}" value="${esc(v[k]||'')}" autocomplete="off" spellcheck="false"${k==='marque'?' data-sg="brands"':''}${k==='couleur'?' data-sg="colors"':''}>`).join('')}
   </div>`).join('');
+  document.querySelectorAll('#vehicles .veh').forEach(propPaint);
 }
 $('#addVeh').onclick = ()=>{ readVehicles(); EDIT.f.vehicules.push({type:'VL', pays:'F'}); renderVehicles(); $('#vehicles .veh:last-child').scrollIntoView({behavior:'smooth', block:'start'}); };
 $('#vehicles').addEventListener('click', async e=>{
