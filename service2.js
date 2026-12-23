@@ -317,6 +317,14 @@ try {
     return groupOf(st, id) === morning ? 'M' : 'A';
   }
   // texte d'un jour : « PS1 05h00–13h00 · avec A31 » / « Repos »
+  /* v3.9.13 : horaires d'un jour travaillé {s, e}, ou null (repos, absence, code sans horaire connu) */
+  function dayHours(st, id, date){
+    const W = monday(date), c = st.weeks?.[W]?.cells?.[id]?.[Math.round((P(date) - P(W)) / 864e5)]; if (!c || ABS[c]) return null;
+    const f = st.settings?.fixed?.[id]; if (f && c === (f.code || 'CS')) return f.end ? {s:f.start, e:f.end} : null;
+    if (VAC[c]) return {s:VAC[c].s, e:VAC[c].e};
+    const u = (st.urgents || []).find(x=>x.code === c) || (st.extraVacs || []).find(x=>x.id === c); if (u) return u.end ? {s:u.start, e:u.end} : null;
+    return /^DISPO2?$/.test(c) ? (shiftOf(st, id, W) === 'M' ? {s:'05:00', e:'13:00'} : {s:'13:00', e:'20:00'}) : null;
+  }
   function dayText(st, id, date){
     const W = monday(date), wk = st.weeks?.[W]; if (!wk?.cells?.[id]) return null;
     const d = Math.round((P(date) - P(W)) / 864e5), c = wk.cells[id][d]; if (!c) return null;
@@ -533,7 +541,7 @@ try {
       const W = monday(dt), wk = st.weeks?.[W], d = Math.round((P(dt) - P(W)) / 864e5), mine = wk?.cells?.[LINK.id]?.[d];
       if (!mine || ABS[mine]) continue;
       const k = sectKey(mine);
-      out[dt] = { code: mine, key: k, mates: Object.keys(wk.cells).filter(id => id !== LINK.id && wk.cells[id][d] && !ABS[wk.cells[id][d]] && sectKey(wk.cells[id][d]) === k) };
+      out[dt] = { code: mine, key: k, h: dayHours(st, LINK.id, dt), mates: Object.keys(wk.cells).filter(id => id !== LINK.id && wk.cells[id][d] && !ABS[wk.cells[id][d]] && sectKey(wk.cells[id][d]) === k) };
     }
     return out;
   }
@@ -554,6 +562,7 @@ try {
     key: dt => LINK?.key2 && LINK.tk && LINK.sect?.[dt] ? LINK.sect[dt].key : null,
     me: () => LINK?.id || '',
     mates: dt => LINK?.sect?.[dt]?.mates || [],
+    hours: dt => LINK?.sect?.[dt]?.h || null,
     async pull(){   // missions partagées des secteurs où je suis : [{date, key, items}]
       if (!canWrite() || !LINK.sect) return null;
       const tk = await tkOpen(); if (!tk) return null;
@@ -569,7 +578,10 @@ try {
         const {doc, sha} = await misRead(tk, true);
         for (const {date, key, item} of list) {
           const day = doc.days[date] = doc.days[date] || {}, arr = day[key] = day[key] || [], j = arr.findIndex(x => x.sid === item.sid);
-          if (j < 0) arr.push(item); else if ((item.at || 0) >= (arr[j].at || 0)) arr[j] = item;
+          if (j < 0) { arr.push(item); continue; }
+          const old = arr[j]; if ((item.at || 0) >= (old.at || 0)) arr[j] = item;
+          const done = [item, old].filter(x => x.st).sort((a, b) => (b.stAt || 0) - (a.stAt || 0))[0];   // v3.9.13 : une mission faite le reste, même si un collègue l'a modifiée après
+          if (done) { arr[j] = {...arr[j], st:done.st, stAt:done.stAt}; }
         }
         Object.keys(doc.days).forEach(dt => { if (!keep.has(dt)) delete doc.days[dt]; });
         const e = await encBytes(new TextEncoder().encode(JSON.stringify(doc)));
@@ -664,7 +676,7 @@ try {
         <div class="row2" style="margin-top:6px"><button class="btn sec" id="s2Img">Image du QR (PC)</button><button class="btn sec" id="s2TkBtn">Jeton (administrateur)</button></div>
         <div id="s2TkBox" hidden><label class="f">Jeton GitHub</label><input id="s2TkIn" type="password" autocomplete="off" placeholder="github_pat_…"><div class="row2"><button class="btn" id="s2TkOk">Valider le jeton</button><span></span></div></div>
         <input type="file" id="s2File" accept="image/*" hidden>`}
-        ${window.cifPush?.on() ? `<div class="row2"><button class="btn sec" id="s2Push">Notifications sur ce téléphone : ${window.cifPush.active() ? 'activées' : 'désactivées'}</button><span></span></div>` : ''}
+        ${window.cifPush?.on() ? `<div class="row2"><button class="btn sec" id="s2Push">Notifications sur ce téléphone : ${window.cifPush.active() ? 'activées' : 'désactivées'}</button>${window.cifPush.active() ? '<button class="btn sec" id="s2PushT">Tester un rappel (2 min)</button>' : '<span></span>'}</div><p class="hint" id="s2PushR"></p>` : ''}
         <div class="row2"><button class="btn sec" id="s2Now">Relire maintenant</button><button class="btn sec" id="s2Off">Retirer la liaison</button></div>`
       : `<label class="f">Indicatif SERVICE 2.0</label><input id="s2Id" placeholder="ex. A29" autocapitalize="characters" autocomplete="off">
         <label class="f">Code maître</label><input id="s2Code" type="password" inputmode="text" autocapitalize="off" autocorrect="off" spellcheck="false" autocomplete="off">
@@ -698,6 +710,7 @@ try {
     el.querySelector('#s2TkBtn')?.addEventListener('click', ()=>{ const b = el.querySelector('#s2TkBox'); b.hidden = !b.hidden; if (!b.hidden) el.querySelector('#s2TkIn').focus(); });
     el.querySelector('#s2TkOk')?.addEventListener('click', ()=>{ const t = el.querySelector('#s2TkIn').value.trim(); if (!t) return toast('Colle le jeton GitHub'); el.querySelector('#s2TkIn').value = ''; go({token:t}); });
     el.querySelector('#s2Push')?.addEventListener('click', async ()=>{ await window.cifPush.toggle(); paintSec(); });
+    el.querySelector('#s2PushT')?.addEventListener('click', async e=>{ e.target.disabled = true; el.querySelector('#s2PushR').textContent = 'Envoi…'; el.querySelector('#s2PushR').textContent = await window.cifPush.test().catch(x => 'Essai impossible : ' + x.message); e.target.disabled = false; });
     el.querySelector('#s2Now')?.addEventListener('click', async ()=>{ await refresh(true); toast(LINK?.last?.err ? '' + LINK.last.err : 'Planning relu'); });
     el.querySelector('#s2Off')?.addEventListener('click', async ()=>{ LINK = null; await save(); paintSec(); paint(); window.cifReadyPaint?.(); toast('Liaison retirée'); });
   }

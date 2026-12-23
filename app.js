@@ -2020,7 +2020,23 @@ const hm = t => String(t||'').replace(':','h');
 const nowHM = () => new Date().toTimeString().slice(0,5);
 /* v3.3.1 : une mission est UNIQUE (pas quotidienne) : elle est datée à l'ajout (ts = début, te = fin). Une heure déjà passée de plus
    de 6 h est pour le lendemain (ex. à 23 h, une mission à 5 h). Sans heure de fin : 1 h. Une fois finie, elle disparaît de l'écran du code. */
-const tsAt = (hhmm, ref) => { const [h, m] = String(hhmm || '0:0').split(':').map(Number); const d = new Date(ref); d.setHours(h, m || 0, 0, 0); if (d.getTime() < ref - 6 * 3600e3) d.setDate(d.getDate() + 1); return d.getTime(); };
+const tsAt = (hhmm, ref) => { const [h, m] = String(hhmm || '0:0').split(':').map(Number); const d = new Date(ref); d.setHours(h, m || 0, 0, 0);
+  if (d.getTime() < ref - 6 * 3600e3 && !svcMine(d.getTime())) d.setDate(d.getDate() + 1); return d.getTime(); };   // v3.9.13 : heure de mon service du jour : c'est aujourd'hui, même notée tard
+/* v3.9.13 : horaires de mon service (planning SERVICE 2.0) */
+const svcHrs = ts => { const h = window.cifMis?.hours?.(svcDay(ts)); if (!h) return null; const at = t => { const [a, b] = t.split(':').map(Number), d = new Date(ts); d.setHours(a, b || 0, 0, 0); return d.getTime(); }; const s = at(h.s); let e = at(h.e); if (e <= s) e += 864e5; return {s, e}; };
+const svcMine = ts => { const h = svcHrs(ts); return !!h && ts >= h.s && ts < h.e; };
+/* v3.9.13 : une mission s'efface d'office 1 h 30 après la fin de mon service (ou après sa propre fin si elle déborde) ; sans horaire connu :
+   à minuit, ou 1 h 30 après sa fin si elle passe minuit. Effacée, elle ne peut plus revenir des missions partagées. */
+const SVC_AFTER = 90 * 60e3;
+function svcOver(it, now = Date.now()){
+  if (!it.ts) return false; const te = it.te || it.ts + 3600e3, h = svcHrs(it.ts); if (h) return now >= Math.max(te, h.e) + SVC_AFTER;
+  const mid = new Date(it.ts); mid.setHours(24, 0, 0, 0); return now >= (te > mid.getTime() ? te + SVC_AFTER : mid.getTime());
+}
+async function svcClean(){
+  const out = SVC.items.filter(it => svcOver(it)); if (!out.length) return false;
+  SVC.skip = (SVC.skip || []).concat(out.filter(x => x.sid).map(x => x.sid)).slice(-200); SVC.items = SVC.items.filter(it => !out.includes(it)); if (svcOpen && out.includes(svcOpen)) svcOpen = null;
+  svcEditI = -1; await svcSave(); return true;
+}
 function svcStamp(it, ref){
   if (!it.d) return; it.ts = tsAt(it.d, ref);
   if (it.f) { const e = new Date(it.ts); const [h, m] = it.f.split(':').map(Number); e.setHours(h, m || 0, 0, 0); if (e.getTime() <= it.ts) e.setDate(e.getDate() + 1); it.te = e.getTime(); }
@@ -2044,21 +2060,53 @@ function svcShare(it){   // nouvelle mission : partagée si je suis dans un sect
 }
 const svcTag = it => { const me = window.cifMis?.me(), m = window.cifMis?.mates(it.sk.split('|')[0]) || [];
   return it.by && it.by !== me ? `de ${esc(it.by)}` : `partagée${m.length ? ' avec ' + esc(m.join(', ')) : ''}`; };
-/* v3.8.0 : rappel 15 min avant une mission (moi et, si elle est partagée, mon secteur) ; annulé si faite, annulée ou supprimée */
+/* v3.8.0 : rappel 15 min avant une mission (moi et, si elle est partagée, mon secteur) ; annulé si faite, annulée ou supprimée
+   v3.9.13 : deux rappels (15 min avant et à l'heure), et une demande n'est plus jamais perdue. Elle reste notée dans la mission (rq)
+   jusqu'à ce que le relais ait répondu « ok » (rOk) : sans réseau, elle repart toute seule. L'état se lit sous la mission. */
+const svcTo = it => [window.cifS2Me?.()].concat(it.sid ? window.cifMis?.mates(it.sk.split('|')[0]) || [] : []);
+const svcSig = it => `${it.ts}|${svcTo(it).join()}`;
 function svcRemind(it, off){
-  const P = window.cifPush; if (!P?.on()) return;
   if (!it.rid) it.rid = it.sid || Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
-  const ref = 'm:' + it.rid, at = (it.ts || 0) - 15 * 60e3;
-  if (off || it.st || at <= Date.now()) return P.cancel(ref);
-  P.later(ref, at, [window.cifS2Me?.()].concat(it.sid ? window.cifMis?.mates(it.sk.split('|')[0]) || [] : []), 'soon');
+  SVC.canc = (SVC.canc || []).filter(r => r !== it.rid);
+  if (off || it.st) { it.rq = 0; it.rOk = ''; SVC.canc.push(it.rid); } else { it.rq = 1; it.rOk = ''; it.rNext = 0; }
+  setTimeout(svcRemFlush, 0);
 }
+function svcRemTxt(it){
+  if (!it.rq || it.st || !(it.ts > Date.now())) return '';
+  const P = window.cifPush, h = t => { const d = new Date(t); return `${d.getHours()}h${String(d.getMinutes()).padStart(2, '0')}`; };
+  if (!P?.on()) return ''; if (!P.active()) return 'Pas de rappel : notifications désactivées sur ce téléphone';
+  if (it.rOk !== svcSig(it)) return 'Rappel pas encore programmé (réseau ?) : nouvel essai automatique';
+  const a = it.ts - 15 * 60e3; return a > Date.now() ? `Rappels programmés : ${h(a)}${it.rOld ? '' : ' et ' + h(it.ts)}` : it.rOld ? 'Moins de 15 min : pas de rappel' : `Rappel programmé : ${h(it.ts)}`;
+}
+const svcRemPaint = () => document.querySelectorAll('#svcEd [data-rm]').forEach(e => { const it = SVC.items.find(x => x.rid === e.dataset.rm), t = it ? svcRemTxt(it) : ''; e.textContent = t; const j = document.documentElement.classList.contains('jour'); e.style.color = /^Rappels? programm/.test(t) ? (j ? '#17692f' : '#46b96a') : (j ? '#7a4f00' : '#d9a440'); });
+let svcRemBusy = false, svcRemMore = false;
+async function svcRemFlush(){
+  const P = window.cifPush; if (!P?.on() || !navigator.onLine) return svcRemPaint();
+  if (svcRemBusy) { svcRemMore = true; return; } svcRemBusy = true;
+  try { let ch = false;
+    for (const r of [...(SVC.canc || [])]) { const a = await P.cancel('m:' + r), b = await P.cancel('n:' + r); if (a === 200 && b === 200) { SVC.canc = (SVC.canc || []).filter(x => x !== r); ch = true; } }
+    for (const it of [...SVC.items]) {
+      if (!it.rq || it.st || !(it.ts > Date.now()) || (it.rNext || 0) > Date.now()) continue;
+      const sig = svcSig(it), to = svcTo(it), a = it.ts - 15 * 60e3; if (it.rOk === sig) continue;
+      const r1 = a > Date.now() ? await P.later('m:' + it.rid, a, to, 'soon') : await P.cancel('m:' + it.rid), r2 = await P.later('n:' + it.rid, it.ts, to, 'now');
+      if (!SVC.items.includes(it) || svcSig(it) !== sig) continue;   // modifiée ou supprimée pendant l'envoi
+      ch = true; if (r1 === 200 && (r2 === 200 || r2 === 400)) { it.rOk = sig; it.rOld = r2 === 400; } else it.rNext = Date.now() + 45e3;   // 400 : relais d'avant, sans le rappel « à l'heure »
+    }
+    if (ch) await svcSave();
+  } finally { svcRemBusy = false; svcRemPaint(); if (svcRemMore) { svcRemMore = false; svcRemFlush(); } }
+}
+setInterval(svcRemFlush, 60e3); setTimeout(svcRemFlush, 5000);
+window.addEventListener('online', () => setTimeout(svcRemFlush, 2000));
+document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') setTimeout(svcRemFlush, 1500); });
 let svcSyncing = false;
+let svcAgain = false;
 async function svcSync(){   // envoie mes changements en attente, puis reprend ceux des collègues
-  const M = window.cifMis; if (!M || svcSyncing || !navigator.onLine) return; svcSyncing = true;
+  const M = window.cifMis; if (svcSyncing) { svcAgain = true; return; } if (!M || !navigator.onLine) return; svcSyncing = true;
   try {
     const dirty = SVC.items.filter(it => it.sid && it.dirty).concat((SVC.gone || []).filter(x => x.dirty));
+    const ats = new Map(dirty.map(it => [it, it.at]));
     if (dirty.length && await M.push(dirty.map(it => { const [date, key] = it.sk.split('|'); return {date, key, item:svcPub(it)}; }))) {
-      dirty.forEach(it => { window.cifPush?.ping(M.mates(it.sk.split('|')[0]), it.fresh ? 'mis' : 'mist'); delete it.fresh; delete it.dirty; });
+      dirty.forEach(it => { window.cifPush?.ping(M.mates(it.sk.split('|')[0]), it.fresh ? 'mis' : 'mist'); delete it.fresh; if (it.at === ats.get(it)) delete it.dirty; });   // changée pendant l'envoi (ex. validée) : repart au tour suivant
       SVC.gone = (SVC.gone || []).filter(x => x.dirty); }
     const rem = await M.pull(); if (!rem) return;
     let ch = !!dirty.length;
@@ -2066,11 +2114,13 @@ async function svcSync(){   // envoie mes changements en attente, puis reprend c
       const sk = date + '|' + key, i = SVC.items.findIndex(x => x.sid === r.sid), loc = SVC.items[i];
       if (r.del) { if (loc && !loc.dirty) { SVC.items.splice(i, 1); ch = true; } continue; }
       if ((SVC.skip || []).includes(r.sid)) continue;
+      if (svcOver(r)) continue;
       if (!loc) { SVC.items.push({sid:r.sid, sk, d:r.d, f:r.f, t:r.t, ts:r.ts, te:r.te, st:r.st || undefined, stAt:r.stAt, by:r.by, at:r.at}); ch = true; continue; }
-      if (!loc.dirty && (r.at || 0) > (loc.at || 0)) { Object.assign(loc, {d:r.d, f:r.f, t:r.t, ts:r.ts, te:r.te, st:r.st || undefined, stAt:r.stAt, at:r.at}); ch = true; }
+      if (!loc.dirty && (r.at || 0) > (loc.at || 0)) { Object.assign(loc, {d:r.d, f:r.f, t:r.t, ts:r.ts, te:r.te, st:loc.st || r.st || undefined, stAt:loc.st ? loc.stAt : r.stAt, at:r.at}); ch = true; }
+      else if (r.st && !loc.st) { loc.st = r.st; loc.stAt = r.stAt; ch = true; }
     }
     if (ch) { await svcSave(); if (!$('#lock').classList.contains('hidden')) renderLockSvc(); if (!$('#svcEd').classList.contains('hidden')) renderSvcEd(); }
-  } catch {} finally { svcSyncing = false; }
+  } catch {} finally { svcSyncing = false; if (svcAgain) { svcAgain = false; setTimeout(svcSync, 300); } }
 }
 function svcChanged(it, del){   // une mission partagée a changé ici : à envoyer
   if (!it.sid) return; it.at = Date.now(); it.dirty = 1;
@@ -2090,8 +2140,7 @@ const svcLine = it => `${esc(hm(it.d))}${it.f ? ' – ' + esc(hm(it.f)) : ''} : 
 async function svcLoad(){ SVC = await dbGet('meta','svc').catch(()=>null) || {items:[]}; SVC.items ||= []; svcSetUrl();
   /* anciennes missions sans date : datées par rapport au début du service ; finies depuis plus de 12 h : retirées */
   let ch = false; SVC.items.forEach(it => { if (it.d && !it.ts) { svcStamp(it, SVC.start || Date.now()); ch = true; } });
-  const keep = SVC.items.filter(it => !it.te || Date.now() - it.te < 12 * 3600e3); if (keep.length !== SVC.items.length) { SVC.items = keep; ch = true; }
-  if (ch) await svcSave(); }
+  if (ch) await svcSave(); await svcClean(); }
 function svcSetUrl(){ if (svcUrl) URL.revokeObjectURL(svcUrl); svcUrl = SVC.photo ? URL.createObjectURL(new Blob([SVC.photo], {type:'image/jpeg'})) : ''; }
 async function svcSave(){ await dbPut('meta', SVC, 'svc').catch(()=>{}); }
 const svcTouch = () => { if (!SVC.start) SVC.start = Date.now(); };
@@ -2103,9 +2152,11 @@ function svcExpired(){
 }
 async function svcReset(){   // v3.7.6 : les missions partagées effacées ici ne reviennent pas (elles restent chez les collègues)
   const skip = (SVC.skip || []).concat(SVC.items.filter(x => x.sid).map(x => x.sid)).slice(-200);
-  SVC = {items:[], type:SVC.type, skip, gone:(SVC.gone || []).filter(x => x.dirty)}; svcSetUrl(); await svcSave(); }
+  const canc = (SVC.canc || []).concat(SVC.items.filter(x => !x.sid && x.rq && x.ts > Date.now()).map(x => x.rid));   // missions à moi seul effacées : plus de rappel
+  SVC = {items:[], type:SVC.type, canc, skip, gone:(SVC.gone || []).filter(x => x.dirty)}; svcSetUrl(); await svcSave(); }
 async function renderLockSvc(){
   if (svcExpired()) await svcReset();
+  await svcClean();
   const el = $('#lsvc'), items = svcSorted().filter(it => !svcGone(it)), cur = items.find(it=>isNow(it));
   /* Au plus 3 missions affichées : celles finies à confirmer (3 h), la mission en cours puis les suivantes */
   const nx = svcNext(items, cur), wait = items.filter(svcWait);
@@ -2129,11 +2180,12 @@ function renderSvcEd(){
     ${svcUrl ? `<img src="${svcUrl}" alt="" data-se="view" style="display:block;width:100%;max-height:260px;object-fit:contain;margin-top:8px;border-radius:10px;background:#000">` : ''}
     <div class="btns"><button type="button" data-se="photo">${svcUrl ? 'Changer la photo' : 'Prendre la feuille en photo'}</button>${svcUrl ? '<button type="button" data-se="rmphoto">Retirer</button>' : ''}</div>
     <div class="sect">Missions</div>
-    ${items.map(it=>{ const i = SVC.items.indexOf(it); return `<div class="row${i===svcEditI?' editing':''}"${isNow(it)&&!it.st&&i!==svcEditI?' style="background:#f2f2f2;color:#111"':svcDone(it)||it.st?' style="opacity:.55"':''}><span data-se="edit" data-i="${i}"><b>${esc(hm(it.d))}${it.f ? ' – ' + esc(hm(it.f)) : ''}</b> : ${esc(it.t)}${it.sid ? `<small style="display:block;font-size:11px;color:var(--muted)">${svcTag(it)}</small>` : ''}</span>${(k => k ? `<small style="flex:none;font-size:11px;font-weight:700;padding:3px 8px;border-radius:999px;background:${SVC_ST[k][1]};color:${SVC_ST[k][2]}">${SVC_ST[k][0]}</small>` : svcWait(it) ? '<small style="flex:none;font-size:11px;font-weight:700;color:#d9a440">À confirmer</small>' : '')(svcStOf(it))}<button type="button" data-se="edit" data-i="${i}" aria-label="Modifier">✎</button><button type="button" data-se="del" data-i="${i}" aria-label="Supprimer">✕</button></div>`; }).join('')}
+    ${items.map(it=>{ const i = SVC.items.indexOf(it); return `<div class="row${i===svcEditI?' editing':''}"${isNow(it)&&!it.st&&i!==svcEditI?' style="background:#f2f2f2;color:#111"':svcDone(it)||it.st?' style="opacity:.55"':''}><span data-se="edit" data-i="${i}"><b>${esc(hm(it.d))}${it.f ? ' – ' + esc(hm(it.f)) : ''}</b> : ${esc(it.t)}${it.sid ? `<small style="display:block;font-size:11px;color:var(--muted)">${svcTag(it)}</small>` : ''}${it.rid ? `<small data-rm="${esc(it.rid)}" style="display:block;font-size:11.5px;margin-top:2px"></small>` : ''}</span>${(k => k ? `<small style="flex:none;font-size:11px;font-weight:700;padding:3px 8px;border-radius:999px;background:${SVC_ST[k][1]};color:${SVC_ST[k][2]}">${SVC_ST[k][0]}</small>` : svcWait(it) ? '<small style="flex:none;font-size:11px;font-weight:700;color:#d9a440">À confirmer</small>' : '')(svcStOf(it))}<button type="button" data-se="edit" data-i="${i}" aria-label="Modifier">✎</button><button type="button" data-se="del" data-i="${i}" aria-label="Supprimer">✕</button></div>`; }).join('')}
     ${items.length ? '<div class="hint" style="margin-top:6px;font-size:12px;color:var(--muted)">Touche une mission (ou ✎) pour changer ses heures ou son texte.</div>' : ''}
     <div class="add"><input type="time" id="svcD" aria-label="Heure de début"><input type="time" id="svcF" aria-label="Heure de fin"><input id="svcT" placeholder="Mission (ex. ronde secteur X)" autocomplete="off"></div>
     <div class="btns">${svcEditI >= 0 ? '<button type="button" data-se="editno">Annuler</button><button type="button" data-se="add"><b>✓ Enregistrer la modification</b></button>' : '<button type="button" data-se="add"><b>+ Ajouter la mission</b></button>'}</div>
     <div class="btns" style="margin-top:22px"><button type="button" data-se="reset" style="color:#ff8a80">Nouveau service (tout effacer)</button></div>`;
+  svcRemPaint();
 }
 function openSvcEd(){ svcEditI = -1; renderSvcEd(); $('#svcEd').classList.remove('hidden'); }
 /* v3.7.5 : état d'une mission (faite / annulée / impossibilité) : elle quitte l'écran du code, reste grisée dans « Modifier » */
@@ -2206,7 +2258,8 @@ $('#svcFile').onchange = async e=>{
 setInterval(()=>{ if (!$('#lock').classList.contains('hidden') && $('#svcEd').classList.contains('hidden')) renderLockSvc(); }, 60000);
 /* v3.7.6 : missions partagées — à l'ouverture, au retour dans l'appli, puis toutes les 2 min tant qu'elle est affichée */
 setInterval(()=>{ if (!document.hidden) svcSync(); }, 120000);
-document.addEventListener('visibilitychange', ()=>{ if (!document.hidden) setTimeout(svcSync, 800); });
+document.addEventListener('visibilitychange', ()=>{ if (document.hidden) return; if (!$('#lock').classList.contains('hidden') && $('#svcEd').classList.contains('hidden')) renderLockSvc();   // v3.9.13 : l'écran est refait tout de suite (il montrait celui de la veille)
+  setTimeout(svcSync, 800); });
 window.addEventListener('online', ()=>setTimeout(svcSync, 800));
 setTimeout(svcSync, 3000);
 
