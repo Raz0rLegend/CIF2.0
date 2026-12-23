@@ -1473,30 +1473,19 @@ $('#formCancel').addEventListener('click', ()=>$('#idSug').classList.add('hidden
 /* ---------- Adresse : rue + ville avec code postal (toutes les communes de France + Monaco) ----------
    La liste publique des communes (Etalab) est téléchargée une seule fois puis gardée sur le téléphone :
    la recherche se fait hors ligne, aucune donnée de fiche n'est envoyée. */
-const COMMUNES_URLS = ['https://cdn.jsdelivr.net/npm/@etalab/decoupage-administratif@6.0.0/data/communes.json',
-                       'https://unpkg.com/@etalab/decoupage-administratif@6.0.0/data/communes.json'];
 let CITIES = null, citiesLoading = null;
 function cityIndex(txt){
   const names = [], cps = [], nk = [];
   for (const l of txt.split('\n')) { const i = l.indexOf(';'); if (i < 0) continue; const n = l.slice(0,i); names.push(n); cps.push(l.slice(i+1)); nk.push(' ' + norm(n).replace(/[-'’]/g,' ')); }
   return {names, cps, nk};
 }
-function compactCommunes(d){
-  const rows = [], seen = new Set();
-  const add = (n, cp, pop) => { const k = n + ';' + cp; if (!seen.has(k)) { seen.add(k); rows.push([pop, k]); } };
-  for (const x of d) if (x.type === 'commune-actuelle') for (const cp of (x.codesPostaux||[])) add(x.nom, cp, x.population||0);
-  for (const x of d) if (x.type === 'commune-deleguee' || x.type === 'commune-associee') for (const cp of (x.codesPostaux||[])) add(x.nom, cp, (x.population||0)/4);
-  rows.sort((a,b)=>b[0]-a[0]);
-  return ['Monaco;98000','Monte-Carlo;98000', ...rows.map(r=>r[1])].join('\n');
-}
 function loadCities(){
   if (CITIES) return Promise.resolve(CITIES);
   if (citiesLoading) return citiesLoading;
   citiesLoading = (async ()=>{
     let txt = await dbGet('meta','communes').catch(()=>null);
-    if (!txt) {
-      for (const u of COMMUNES_URLS) { try { const r = await fetch(u); if (r.ok) { txt = compactCommunes(await r.json()); break; } } catch {} }
-      if (!txt) throw new Error('offline');
+    if (!await libOk('cities', txt)) {   // v3.9.17 : liste hébergée avec l'appli, empreinte vérifiée ; hors réseau, l'ancienne liste du téléphone sert encore
+      const fresh = await libGet('cities').catch(()=>null); if (!fresh && !txt) throw new Error('offline'); if (!fresh) return CITIES = cityIndex(txt); txt = fresh;
       await dbPut('meta', txt, 'communes').catch(()=>{});
     }
     return CITIES = cityIndex(txt);
@@ -1883,16 +1872,19 @@ document.head.insertAdjacentHTML('beforeend', `<style>
 
 /* ---------- v1.0.1 : fiche en image JPG ----------
    La fiche est dessinée sur le téléphone (bibliothèque html2canvas, téléchargée une fois puis gardée) : rien n'est envoyé. */
-/* v3.9.5 : modules extérieurs (lecture des pièces et plaques, fiche en image), un seul endroit pour les télécharger.
-   Leur empreinte SHA-256 est vérifiée au téléchargement ET à chaque chargement depuis le téléphone : un fichier modifié
-   (site extérieur piraté, copie altérée) est refusé et n'est jamais exécuté. Changer de version = changer l'empreinte. */
+/* v3.9.5 / 3.9.17 : modules et listes extérieurs (lecture des pièces, fiche en image, communes, matières dangereuses).
+   Ils sont hébergés avec l'appli (dossier lib/) : plus aucun site extérieur. Leur empreinte SHA-256 est vérifiée au téléchargement
+   ET à chaque chargement depuis le téléphone : un fichier modifié est refusé et n'est jamais exécuté. Changer de version = changer
+   l'empreinte (origine, versions et licences : lib/README.md). */
 const LIBX = {
-  tess:   {h:'a8e29918d098b2b06e1012bdaeffb4aec0445c5d5654709023e0bd1f442a80e8', u:['https://cdn.jsdelivr.net/npm/tesseract.js@5.1.1/dist/tesseract.min.js', 'https://unpkg.com/tesseract.js@5.1.1/dist/tesseract.min.js']},
-  worker: {h:'aca1229639fc9907d86f96e825955a2b7c5716d17f3bc3acd71f9c7ab66181fc', u:['https://cdn.jsdelivr.net/npm/tesseract.js@5.1.1/dist/worker.min.js', 'https://unpkg.com/tesseract.js@5.1.1/dist/worker.min.js']},
-  core:   {h:'8f04aa0cc81e7bde33f80e92fa01a7a665f0b4884d098acf5de9c7104a11dfaa', u:['https://cdn.jsdelivr.net/npm/tesseract.js-core@5.1.1/tesseract-core-lstm.wasm.js', 'https://unpkg.com/tesseract.js-core@5.1.1/tesseract-core-lstm.wasm.js']},
-  lang:   {bin:1, h:'ece2a54f125a73792f9cec74e6f8e62f6e5e00c7f19153ba865af689be5b5f01', u:['https://cdn.jsdelivr.net/gh/DoubangoTelecom/tesseractMRZ@1e7adfecda5f3c9ae1fb12cf6b4b8c3958c63e46/tessdata_fast/mrz.traineddata', 'https://raw.githubusercontent.com/DoubangoTelecom/tesseractMRZ/1e7adfecda5f3c9ae1fb12cf6b4b8c3958c63e46/tessdata_fast/mrz.traineddata']},
-  fra:    {bin:1, h:'d611139672b3752c7097e671e4a1d9209dfd37f2aeb081ef6487fba3351e9255', u:['https://cdn.jsdelivr.net/npm/@tesseract.js-data/fra@1.0.0/4.0.0_best_int/fra.traineddata.gz', 'https://unpkg.com/@tesseract.js-data/fra@1.0.0/4.0.0_best_int/fra.traineddata.gz']},
-  h2c:    {h:'e87e550794322e574a1fda0c1549a3c70dae5a93d9113417a429016838eab8cb', u:['https://cdn.jsdelivr.net/npm/html2canvas@1.4.1/dist/html2canvas.min.js', 'https://unpkg.com/html2canvas@1.4.1/dist/html2canvas.min.js']}
+  tess: {h:'a8e29918d098b2b06e1012bdaeffb4aec0445c5d5654709023e0bd1f442a80e8', u:['./lib/tesseract.min.js']},
+  worker: {h:'aca1229639fc9907d86f96e825955a2b7c5716d17f3bc3acd71f9c7ab66181fc', u:['./lib/tesseract-worker.min.js']},
+  core: {h:'8f04aa0cc81e7bde33f80e92fa01a7a665f0b4884d098acf5de9c7104a11dfaa', u:['./lib/tesseract-core-lstm.wasm.js']},
+  lang: {bin:1, h:'ece2a54f125a73792f9cec74e6f8e62f6e5e00c7f19153ba865af689be5b5f01', u:['./lib/mrz.bin']},
+  fra: {bin:1, h:'d611139672b3752c7097e671e4a1d9209dfd37f2aeb081ef6487fba3351e9255', u:['./lib/fra.bin']},
+  h2c: {h:'e87e550794322e574a1fda0c1549a3c70dae5a93d9113417a429016838eab8cb', u:['./lib/html2canvas.min.js']},
+  cities: {h:'10a7a235063ff31484698f00507bdd659eaf28d47165b20c2bbfe2504acb2798', u:['./lib/communes.txt']},
+  adr: {h:'1768f12723a2a7b03bed6def58f66991c94d498c4f6f650d4d96ec38f07bb7ae', u:['./lib/adr.json']}
 };
 const libOk = async (k, d) => { if (!d) return false; const b = await crypto.subtle.digest('SHA-256', typeof d === 'string' ? new TextEncoder().encode(d) : d);
   return [...new Uint8Array(b)].map(x=>x.toString(16).padStart(2,'0')).join('') === LIBX[k].h; };

@@ -1,0 +1,15 @@
+# Modules extérieurs
+
+Copies non modifiées (sauf mise en forme indiquée) des paquets officiels. L'appli vérifie l'empreinte SHA-256 de chaque fichier avant de s'en servir.
+
+| Fichier | Origine | Licence |
+|---|---|---|
+| tesseract.min.js, tesseract-worker.min.js | tesseract.js 5.1.1 | Apache-2.0 |
+| tesseract-core-lstm.wasm.js | tesseract.js-core 5.1.1 | Apache-2.0 |
+| fra.bin | @tesseract.js-data/fra 1.0.0 (4.0.0_best_int/fra.traineddata.gz) | MIT (paquet), Apache-2.0 (modèle) |
+| mrz.bin | DoubangoTelecom/tesseractMRZ, commit 1e7adfe (tessdata_fast/mrz.traineddata) | voir le dépôt d'origine |
+| html2canvas.min.js | html2canvas 1.4.1 | MIT |
+| qrcode.js | qrcode-generator 1.4.4 | MIT |
+| jsQR.js | jsqr 1.4.0 | Apache-2.0 |
+| communes.txt | @etalab/decoupage-administratif 6.0.0 (data/communes.json, mis en forme « nom;code postal ») | voir LICENSE du paquet |
+| adr.json | hazmat-cfr-mcp 0.3.0 (hmt-generated.js, regroupé par numéro ONU) | MIT |

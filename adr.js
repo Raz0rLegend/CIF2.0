@@ -86,24 +86,13 @@ function kemler(code){
 }
 
 /* Liste complète (plus de 2 000 numéros ONU, désignations anglaises de la liste ONU/US 49 CFR), téléchargée une fois puis stockée sur le téléphone */
-const SRC = 'https://cdn.jsdelivr.net/npm/hazmat-cfr-mcp@0.3.0/dist/data/hmt-generated.js';
 let FULL = null, loading = null;
 async function loadFull(force){
   if (FULL && !force) return FULL;
-  if (!force) { try { const c = await dbGet('meta','adrdb'); if (c && c.rows) return (FULL = c.rows); } catch {} }
-  if (!loading) loading = (async ()=>{
-    const r = await fetch(SRC, {cache:'no-cache'}); if (!r.ok) throw new Error(r.status);
-    let t = await r.text(); t = t.replace(/^[\s\S]*?=\s*/,'').replace(/;\s*$/,'').replace(/,\s*\]\s*$/,']');
-    const rows = {};
-    for (const x of JSON.parse(t)) {
-      const m = /^UN(\d{4})$/.exec(x.idNumber||''); if (!m) continue;
-      const k = +m[1], e = rows[k] || (rows[k] = {n:[], c:x.hazardClass, s:[]});
-      if (x.properShippingName && !e.n.includes(x.properShippingName) && e.n.length < 6) e.n.push(x.properShippingName);
-      for (const s of (x.subsidiaryRisks||[])) if (!e.s.includes(s)) e.s.push(s);
-    }
-    await dbPut('meta', {rows, date:Date.now()}, 'adrdb');
-    return (FULL = rows);
-  })().finally(()=>{ loading = null; });
+  const c = await dbGet('meta','adrdb').catch(()=>null), h = LIBX.adr.h; if (!force && c && c.rows && c.h === h) return (FULL = c.rows);
+  if (!loading) loading = (async ()=>{   // v3.9.17 : liste hébergée avec l'appli, empreinte vérifiée
+    const rows = JSON.parse(await libGet('adr')); await dbPut('meta', {rows, h, date:Date.now()}, 'adrdb'); return (FULL = rows);
+  })().catch(e=>{ if (c && c.rows && !force) return (FULL = c.rows); throw e; }).finally(()=>{ loading = null; });
   return loading;
 }
 

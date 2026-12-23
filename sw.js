@@ -62,6 +62,7 @@ async function versionFirst(req, e, reload) {
 self.addEventListener('fetch', e => {
   const req = e.request, u = new URL(req.url);
   if (req.method !== 'GET' || u.origin !== location.origin) return;
+  if (u.pathname.includes('/lib/')) return;   // v3.9.17 : modules volumineux, déjà rangés (et vérifiés) dans la base du téléphone
   const reload = req.cache === 'reload' || req.cache === 'no-store';
   if (u.pathname.endsWith('/version.js')) { e.respondWith(versionFirst(req, e, reload)); return; }
   // Bouton « Mettre à jour » : réseau obligatoire
