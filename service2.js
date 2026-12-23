@@ -86,7 +86,17 @@ try {
       .map(x => ({id:x.id, title:x.title, from:x.from, to:x.to, places:x.places || [], infr:x.infr || [], closed:!!x.closed, by:x.by}));
     const r = (Array.isArray(st.campReports) ? st.campReports : []).filter(x => x.by === me || (x.with || []).includes(me)).filter(x => c.some(y => y.id === x.camp))
       .map(x => ({id:x.id, camp:x.camp, by:x.by, with:x.with || [], date:x.date, counts:x.counts || {}, status:x.status, note:x.note || ''}));
-    return {p: Array.isArray(st.diffP) ? st.diffP : [], v: Array.isArray(st.diffV) ? st.diffV : [], c, r, ts: Date.now()};
+    return {p: Array.isArray(st.diffP) ? st.diffP : [], v: Array.isArray(st.diffV) ? st.diffV : [], o: Array.isArray(st.diffOld) ? st.diffOld : [], c, r, ts: Date.now()};
+  }
+  /* v3.9.13 : recherches terminées (st.diffOld : la fiche + k 'p' ou 'v' + off {at, by, why : 'cess' cessation, 'fin' éphémère éteinte}).
+     Rangées à part : une ancienne version de l'appli ne les voit pas. Ménage fait à chaque écriture, jamais pour lui seul. */
+  const phsOf = d => [d.ph, ...(d.phs || [])].filter(Boolean);
+  function sweepDiff(st){
+    st.diffOld = Array.isArray(st.diffOld) ? st.diffOld : []; const now = new Date().toISOString();
+    for (const [k, key] of [['p', 'diffP'], ['v', 'diffV']]) { const off = st[key].filter(d => !diffOn(d)); if (!off.length) continue;
+      st[key] = st[key].filter(diffOn); for (const d of off) st.diffOld.push({...d, k, off:{at:now, by:'', why:'fin'}}); }
+    const live = new Set(st.diffP.concat(st.diffV).map(d => d.id)), keep = st.diffOld.filter(d => !live.has(d.id) && cifOldKeep(d)), dead = st.diffOld.filter(d => !live.has(d.id) && !cifOldKeep(d)).flatMap(phsOf);
+    st.diffOld = keep; if (!keep.length) delete st.diffOld; return dead;
   }
   const QUIET = ['Alerte codes', 'Clé de partage'];
   async function comEdit(fn, what){   // what : « Campagne » pour une déclaration de PV (v3.7.0), sinon diffusions
@@ -98,13 +108,14 @@ try {
       const txt = j.content ? new TextDecoder().decode(b2u(j.content.replace(/\s/g, ''))) : await (await gh('planning.json', tk)).text();
       const st = await decDoc(JSON.parse(txt));
       st.diffP = Array.isArray(st.diffP) ? st.diffP : []; st.diffV = Array.isArray(st.diffV) ? st.diffV : [];
+      const dead = sweepDiff(st);
       const known = new Set(st.diffP.concat(st.diffV).map(x => x.id)), nRep = (st.campReports || []).length;   // v3.8.0 : pour les notifications
       const msg = fn(st); if (!msg) return st;
       if (Array.isArray(st.log) && !QUIET.includes(what)) { st.log.push({at:new Date().toISOString(), by:LINK.id, action:what || 'Diffusion', detail:msg + ' (depuis CIF 2.0)'}); if (st.log.length > 2000) st.log.splice(0, st.log.length - 2000); }
       const e = await encBytes(new TextEncoder().encode(JSON.stringify(st)));
       const doc = {enc:'AES-GCM', v:2, iv:e.iv, ct:e.ct};
       const put = await ghReq('planning.json', tk, {method:'PUT', body:JSON.stringify({message:`${QUIET.includes(what) ? what : what === 'Campagne' ? 'Campagne : déclaration de PV' : 'Diffusions de recherche mises à jour'} — ${LINK.id} (CIF)`, content:u8b(new TextEncoder().encode(JSON.stringify(doc))), sha:j.sha, branch:'main'})});
-      if (put.ok) { LINK.shared = sharedFrom(st); await save();
+      if (put.ok) { LINK.shared = sharedFrom(st); await save(); dead.forEach(comPhotoDel);
         try { const P = window.cifPush;
           if (st.diffP.concat(st.diffV).some(x => x.id && !known.has(x.id))) P?.ping((st.order?.A || []).concat(st.order?.B || []), 'diff');
           if ((st.campReports || []).length > nRep) { const g = (st.order?.A || []).includes(LINK.id) ? 'A' : 'B';
@@ -191,12 +202,13 @@ try {
       await comEdit(st => {
         const d = x.nom && x.prenom ? st.diffP.find(y => y.nom && nk(y.nom) === nk(x.nom) && nk(y.prenom) === nk(x.prenom)) : null;
         if (d) {
-          if (!ids.length) { out = {id:d.id, ph:'', ids:[], added:false, dup:true}; return ''; }
+          const plus = d.end && !x.end; if (plus) d.end = '';   // éphémère redemandée en permanente
+          if (!ids.length) { out = {id:d.id, ph:'', ids:[], added:false, dup:!plus}; if (plus) { d.mod = LINK.id; d.modAt = new Date().toISOString(); } return plus ? `${lbl(d)} : permanente` : ''; }
           const all = [d.ph, ...(d.phs || []), ...ids].filter(Boolean); d.ph = all[0]; d.phs = all.slice(1); if (x.motif && !d.motif) d.motif = x.motif;
           const nia = ids.filter((p, i) => iaFlags && iaFlags[i]); if (nia.length) d.ia = [...(d.ia || []), ...nia];
           d.mod = LINK.id; d.modAt = new Date().toISOString(); out = {id:d.id, ph:ids[0], ids, added:false}; return `photo ajoutée à ${lbl(d)}`;
         }
-        const id = comId(), ia = ids.filter((p, i) => iaFlags && iaFlags[i]); st.diffP.push({id, nom:x.nom || '', prenom:x.prenom || '', dn:x.dn || '', le:x.le || today(), motif:x.motif || '', ...(x.sig ? {sig:String(x.sig).slice(0, 600)} : {}), ph:ids[0] || '', phs:ids.slice(1), ...(ia.length ? {ia} : {}), by:LINK.id, at:new Date().toISOString(), from:'CIF'});
+        const id = comId(), ia = ids.filter((p, i) => iaFlags && iaFlags[i]); st.diffP.push({id, nom:x.nom || '', prenom:x.prenom || '', dn:x.dn || '', le:x.le || today(), motif:x.motif || '', ...(x.end ? {end:x.end} : {}), ...(x.sig ? {sig:String(x.sig).slice(0, 600)} : {}), ph:ids[0] || '', phs:ids.slice(1), ...(ia.length ? {ia} : {}), by:LINK.id, at:new Date().toISOString(), from:'CIF'});
         out = {id, ph:ids[0] || '', ids, added:true}; return `${lbl(x)} ajouté(e)`;
       });
     } catch (e) { ids.forEach(comPhotoDel); throw e; }
@@ -214,7 +226,7 @@ try {
         const del = new Set(delIds || []), all = [d.ph, ...(d.phs || [])].filter(Boolean);
         gone = all.filter(p => del.has(p)); const keep = all.filter(p => !del.has(p)).concat(ids);
         const ia = keep.filter(p => (iaKeep || []).includes(p) || ids.some((q, i) => q === p && iaAdd && iaAdd[i]));
-        Object.assign(d, {nom:x.nom || '', prenom:x.prenom || '', dn:x.dn || '', motif:x.motif || '', ph:keep[0] || '', phs:keep.slice(1), ia, mod:LINK.id, modAt:new Date().toISOString()});
+        Object.assign(d, {nom:x.nom || '', prenom:x.prenom || '', dn:x.dn || '', motif:x.motif || '', end:x.end || '', ph:keep[0] || '', phs:keep.slice(1), ia, mod:LINK.id, modAt:new Date().toISOString()});
         return `${lbl(d)} modifié(e)`;
       });
     } catch (e) { ids.forEach(comPhotoDel); throw e; }
@@ -253,11 +265,22 @@ try {
     let out = null;
     await comEdit(st => {
       if (st.diffV.some(y => nk(y.plaque) === nk(x.plaque))) { out = {dup:true}; return ''; }
-      const id = comId(); st.diffV.push({id, type:x.type === '2RM' ? '2RM' : 'VL', plaque:x.plaque, pays:x.pays || 'F', desc:x.desc || '', motif:x.motif || 'Vol', le:x.le || today(), by:LINK.id, at:new Date().toISOString(), from:'CIF'});
+      const id = comId(); st.diffV.push({id, type:x.type === '2RM' ? '2RM' : 'VL', plaque:x.plaque, pays:x.pays || 'F', desc:x.desc || '', motif:x.motif || 'Vol', le:x.le || today(), ...(x.end ? {end:x.end} : {}), by:LINK.id, at:new Date().toISOString(), from:'CIF'});
       out = {id, added:true}; return `${x.plaque} ajouté`;
     });
     return out;
   };
+  /* v3.9.13 : cessation (la fiche passe dans les recherches terminées), remise en recherche, effacement d'une recherche terminée */
+  window.cifComCess = async (kind, id) => { let n = 0;
+    await comEdit(st => { const key = kind === 'v' ? 'diffV' : 'diffP', d = st[key].find(y => y.id === id); if (!d) return '';
+      st[key] = st[key].filter(y => y !== d); (st.diffOld ||= []).push({...d, k:kind, off:{at:new Date().toISOString(), by:LINK.id, why:'cess'}}); n = 1; return `cessation : ${kind === 'v' ? d.plaque : lbl(d)}`; });
+    return !!n; };
+  const oldPop = (st, id) => { const d = (st.diffOld || []).find(y => y.id === id); if (d) { st.diffOld = st.diffOld.filter(y => y !== d); if (!st.diffOld.length) delete st.diffOld; } return d; };
+  window.cifComBack = id => comEdit(st => { const d = oldPop(st, id); if (!d) throw new Error('fiche retirée entre-temps');
+    const {k, off, ...x} = d, L = k === 'v' ? st.diffV : st.diffP;
+    if (L.some(y => k === 'v' ? nk(y.plaque) === nk(x.plaque) : x.nom && x.prenom && nk(y.nom) === nk(x.nom) && nk(y.prenom) === nk(x.prenom))) throw new Error('déjà de nouveau en recherche');
+    if (x.end) x.end = dayISO(); L.push({...x, mod:LINK.id, modAt:new Date().toISOString()}); return `${k === 'v' ? x.plaque : lbl(x)} : de nouveau en recherche`; });
+  window.cifComOldDel = async id => { let ph = []; await comEdit(st => { const d = oldPop(st, id); if (!d) return ''; ph = phsOf(d); return 'recherche terminée effacée'; }); ph.forEach(comPhotoDel); };
   /* retrait pour tout le monde (personne 'p' ou véhicule 'v', identifiant de la liste commune) */
   window.cifComDel = async (kind, id) => {
     let ph = [];
@@ -490,7 +513,9 @@ try {
   window.cifS2Id = () => LINK?.key ? LINK.id : '';
   window.cifS2Key = v => keyFor(v === 2 ? 2 : 1) || null;
   /* v3.1.0 : diffusions communes + chiffrement des fiches partagées d'appli à appli (clé du code maître) */
-  window.cifShared = () => LINK?.key && LINK.shared ? LINK.shared : { p: [], v: [], ts: 0 };
+  window.cifShared = () => { if (!LINK?.key || !LINK.shared) return { p: [], v: [], o: [], ts: 0 };
+    const S = LINK.shared, P = S.p || [], V = S.v || [], fin = (d, k) => ({...d, k, off:{at:d.end + 'T23:59:59', by:'', why:'fin'}});   // l'échéance est relue à chaque fois : elle vaut aussi hors réseau
+    return {...S, p:P.filter(diffOn), v:V.filter(diffOn), o:(S.o || []).concat(P.filter(d => !diffOn(d)).map(d => fin(d, 'p')), V.filter(d => !diffOn(d)).map(d => fin(d, 'v')))}; };
   window.cifS2Refresh = () => refresh(true);
   /* ----- v3.7.6 : missions du jour partagées avec les collègues du même secteur -----
      Secteur : une PS (ou toute autre vacation) avec ceux qui ont le même code ce jour-là ; WURT, MV, SBM, SR et JE par
