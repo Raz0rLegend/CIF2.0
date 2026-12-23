@@ -89,7 +89,7 @@ html.jour #diffusion .vtyp button.on{background:#222;color:#fff;border-color:#22
   function vList_(){
     const L = [...vList()].sort((a,b)=>key(a.plaque).localeCompare(key(b.plaque)));
     $v('vdCount').textContent = `Répertoire (${L.length})`;
-    $v('vdList').innerHTML = L.length ? L.map(d=>`<div class="drow" data-id="${d.id}"><span class="noph vic">${ICO(d.type)}</span><div class="dn"><b>${esc(plateTxt(d))}</b>${d.desc ? ' ' + esc(d.desc) : ''}<br><small>${esc(d.motif || 'Diffusion')}${d.le ? ' · diffusée le ' + esc(d.le) : ''}</small><br><small class="ctag">${d.shared ? 'Liste commune · ' + esc(d.by || '?') : ((window.cifShared && window.cifShared().v) || []).some(x => key(x.plaque) === key(d.plaque)) ? 'Ma fiche · aussi dans la liste commune' : 'Seulement sur ce téléphone'}</small>${d.end ? '<br><span class="eph">Éphémère · ce soir minuit</span>' : ''}</div>${!d.shared || window.cifComCanWrite?.() ? `<button type="button" class="okc" data-k="v" aria-label="Cessation de recherche">${ICON.check}</button>` : ''}${d.shared ? (window.cifComCanWrite?.() ? `<button type="button" data-va="del" aria-label="Retirer de la liste commune">${ICON.trash}</button>` : '') : `<button type="button" data-va="edit" aria-label="Modifier">${ICON.edit}</button><button type="button" data-va="del" aria-label="Supprimer">${ICON.trash}</button>`}</div>`).join('') : '<p class="hint" style="color:var(--muted);font-size:14px;margin:10px 0">Aucun véhicule en diffusion.</p>';
+    $v('vdList').innerHTML = L.length ? L.map(d=>`<div class="drow" data-id="${d.id}"><span class="noph vic">${ICO(d.type)}</span><div class="dn"><b>${esc(plateTxt(d))}</b>${d.desc ? ' ' + esc(d.desc) : ''}<br><small>${esc(d.motif || 'Diffusion')}${d.le ? ' · diffusée le ' + esc(d.le) : ''}</small><br><small class="ctag">${d.shared ? 'Liste commune · ' + esc(d.by || '?') : ((window.cifShared && window.cifShared().v) || []).some(x => key(x.plaque) === key(d.plaque)) ? 'Ma fiche · aussi dans la liste commune' : 'Seulement sur ce téléphone'}</small>${d.end ? '<br><span class="eph">Éphémère · ce soir minuit</span>' : ''}</div>${!d.shared || window.cifComCanWrite?.() ? `<button type="button" class="okc" data-k="v" aria-label="Cessation de recherche">${ICON.check}</button>` : ''}${d.shared ? (window.cifComCanWrite?.() ? `<button type="button" data-va="edit" aria-label="Modifier">${ICON.edit}</button><button type="button" data-va="del" aria-label="Retirer de la liste commune">${ICON.trash}</button>` : '') : `<button type="button" data-va="edit" aria-label="Modifier">${ICON.edit}</button><button type="button" data-va="del" aria-label="Supprimer">${ICON.trash}</button>`}</div>`).join('') : '<p class="hint" style="color:var(--muted);font-size:14px;margin:10px 0">Aucun véhicule en diffusion.</p>';
   }
   $v('v_plaque').addEventListener('input', e=>{ const p = e.target.selectionStart; e.target.value = e.target.value.toUpperCase(); e.target.setSelectionRange(p, p); });
   $v('v_plaque').addEventListener('blur', e=>{ if (e.target.value.trim()) e.target.value = formatPlate(e.target.value, $v('v_pays').value); });
@@ -109,6 +109,13 @@ html.jour #diffusion .vtyp button.on{background:#222;color:#fff;border-color:#22
       finally { btn.disabled = false; }
       return;
     }
+    if (vEdit && String(vEdit).startsWith('c:')) {   // v3.9.14 : véhicule de la liste commune, modifié pour tout le monde
+      const btn = $v('v_save'); if (btn.disabled) return; btn.disabled = true; toast('Mise à jour de la liste commune…');
+      try { await window.cifComUpdV(vEdit.slice(2), rec); vReset(); window.cifDiffChanged?.(); vList_(); toast('Véhicule mis à jour pour tout le monde'); }
+      catch (e) { toast('Modification impossible : ' + e.message); }
+      finally { btn.disabled = false; }
+      return;
+    }
     const L = LEARN.diffVeh ||= [], old = vEdit && L.find(x=>x.id === vEdit);
     if (!old && L.some(x=>key(x.plaque) === key(plaque))) return toast('Cette plaque est déjà en diffusion');
     if (old) Object.assign(old, rec); else L.push({id:uid(), ...rec, at:Date.now()});
@@ -123,9 +130,9 @@ html.jour #diffusion .vtyp button.on{background:#222;color:#fff;border-color:#22
       try { toast('Retrait…'); await window.cifComDel('v', d.id.slice(2)); toast('Retiré de la liste commune'); window.cifDiffChanged?.(); vList_(); } catch (er) { toast('Retrait impossible : ' + er.message); }
       return;
     }
-    if (d.shared) return;
+    if (d.shared && a !== 'edit') return;
     if (a === 'del') { if (!await ask(`Retirer ${plateTxt(d)} de ta liste sur ce téléphone ?`, 'Retirer')) return; LEARN.diffVeh = (LEARN.diffVeh || []).filter(x=>x.id !== d.id); await saveLearn().catch(()=>{}); if (vEdit === d.id) vReset(); return vList_(); }
-    if (a === 'edit') { vEdit = d.id; setType(d.type || 'VL'); $v('v_pays').value = d.pays || 'F'; $v('v_plaque').value = d.plaque; $v('v_desc').value = d.desc || ''; $v('v_motif').value = d.motif || ''; $v('v_le').value = d.le || ''; window.cifDurSet?.('v', d.end); $v('v_save').textContent = 'Enregistrer'; $v('v_cancel').style.display = ''; sh.querySelector('.body').scrollTop = 0; }
+    if (a === 'edit') { vEdit = d.id; setType(d.type || 'VL'); $v('v_pays').value = d.pays || 'F'; $v('v_plaque').value = d.plaque; $v('v_desc').value = d.desc || ''; $v('v_motif').value = d.motif || ''; $v('v_le').value = d.le || ''; window.cifDurSet?.('v', d.end); $v('v_save').textContent = d.shared ? 'Enregistrer dans la liste commune' : 'Enregistrer'; $v('v_cancel').style.display = ''; vDestUi(); sh.querySelector('.body').scrollTop = 0; }
   });
 
   /* ----- Formulaire : alerte sous la plaque ----- */
