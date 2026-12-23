@@ -616,8 +616,7 @@ try {
   async function fillVerso(V){
     own(); const got = [];
     const put = (id, v, lbl) => { if (!W(id, v)) return; mark(id); got.push(lbl); };
-    if ((V.rue || V.cp) && adrMine()) { const t = [cap(V.rue || ''), V.cp, V.ville].filter(Boolean).join(' '); if (!same(t, $('#f_adrRue').value + $('#f_adrVille').value)) KEPT.set('f_adrRue', t); }
-    else if (V.rue || V.cp) {
+    if ((V.rue || V.cp) && !adrMine()) {
       put('f_adrRue', cap(V.rue || '').replace(/\b(Bis|Ter)\b/g, x=>x.toLowerCase()), 'adresse');
       if (V.cp) put('f_adrVille', `${V.cp} ${await villeOff(V.cp, V.ville || '')}`, 'ville');
       const pays = V.pays || (V.cp ? (V.cp === '98000' ? 'Monaco' : 'France') : '');
@@ -707,15 +706,12 @@ try {
 
   /* ----- Formulaire ----- */
   /* v3.9.16 : ce que l'agent a écrit passe avant la lecture. Un champ n'est rempli que s'il est vide, ou si son contenu vient d'une lecture
-     (data-ocr) et que personne n'y a touché depuis : le verso peut donc encore corriger le recto, jamais l'agent. Les valeurs écartées sont
-     rappelées sous le nom. Si la fiche a été fermée ou changée pendant la lecture, rien n'est écrit. */
-  let OWN = null, KEPT = new Map(), segHum = false;
-  const LBL = {f_nom:'nom', f_prenom:'prénom', f_dateNaissance:'date de naissance', f_sexe:'sexe', f_nationalite:'nationalité', f_naisVille:'lieu de naissance', f_docType:'type de pièce', f_docPays:'pays', f_docNumero:'numéro', f_docDate:'date de délivrance', f_docExp:'expiration', f_docLieu:'autorité', f_adrRue:'adresse', f_adrVille:'ville'};
+     (data-ocr) et que personne n'y a touché depuis : le verso peut donc encore corriger le recto, jamais l'agent. Si la fiche a été fermée ou changée pendant la lecture, rien n'est écrit. */
+  let OWN = null, segHum = false;
   const own = () => { if (!EDIT || EDIT.f.id !== OWN) throw new Error('autre fiche'); };
-  const same = (a, b) => norm(String(a)).replace(/[^a-z0-9]/g, '') === norm(String(b)).replace(/[^a-z0-9]/g, '');
   const mine = el => el.id === 'f_docPays' ? el.dataset.hum === '1' : el.id === 'f_sexe' ? !!el.value && el.dataset.ocr !== '1' && el.dataset.auto !== '1' : !!el.value.trim() && el.dataset.ocr !== '1';
   const W = (id, v) => { own(); const el = $('#'+id); if (!el || !v) return false;
-    if (mine(el)) { if (!same(el.value, v)) KEPT.set(id, v); return false; }
+    if (mine(el)) return false;
     el.value = v; el.dataset.ocr = '1'; if (id === 'f_sexe') { el.dataset.auto = ''; $('#sxAuto')?.classList.add('hidden'); } return true; };
   const segOff = () => { if (!(segHum && segVal('docSeg') === 'Sur dires')) setSeg('docSeg', 'Officiel'); };
   const adrMine = () => mine($('#f_adrRue')) || mine($('#f_adrVille'));   // l'adresse est un tout : jamais une rue de l'agent avec la ville de la carte
@@ -723,7 +719,6 @@ try {
   $('#form').addEventListener('change', e=>{ if (!e.isTrusted) return; delete e.target.dataset.ocr; if (e.target.id === 'f_docPays') e.target.dataset.hum = '1'; }, true);
   document.addEventListener('click', e=>{ if (e.target.closest?.('#sexeSeg [data-sx]')) delete $('#f_sexe').dataset.ocr; if (e.target.closest?.('#docSeg button')) segHum = true; }, true);
   { const _of = openForm; openForm = function(f, d){ _of(f, d); segHum = false; document.querySelectorAll('#form [data-ocr]').forEach(el=>delete el.dataset.ocr); const p = $('#f_docPays'); if (p.value) p.dataset.hum = '1'; else delete p.dataset.hum; }; }
-  function keptNote(){ if (!KEPT.size) return; const t = [...KEPT].map(([id, v])=>`${LBL[id] || id} (lu « ${v} »)`).join(', '), el = $('#mrzInfo'); if (el) el.textContent += ` · Laissé comme tu l'as écrit : ${t}`; }
   function fill(r){
     own();
     const set = (id, v, force) => { const el = $('#'+id); if (el && v && (force || !el.value.trim())) W(id, v); };
@@ -836,12 +831,11 @@ try {
   }
   window.cifRectify = rectify;
   async function scan(file){
-    if (!EDIT) return; OWN = EDIT.f.id; KEPT = new Map(); segHum = false;
+    if (!EDIT) return; OWN = EDIT.f.id; segHum = false;
     let fixed = file; try { fixed = await rectify(file); } catch (e) { console.warn('[CIF] redressement', e); }
     await scan1(fixed);
     /* le redressement n'a rien donné : on relit la photo telle quelle */
     if (fixed !== file && EDIT && /Rien de lisible|Lecture impossible/.test($('#mrzInfo')?.textContent || '')) await scan1(file);
-    if (EDIT?.f.id === OWN) keptNote();
   }
   async function scan1(file){
     const btn = $('#mrzBtn'); btn.disabled = true; btn.style.opacity = '.6';
