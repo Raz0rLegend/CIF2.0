@@ -1175,7 +1175,7 @@ try {
     if (!f || !f.passager || !f.vehRef) { b.classList.add('hidden'); b.innerHTML = ''; return; }
     const v = f.vehRef;
     b.innerHTML = `<div>${SEAT.replace('<svg ','<svg width="18" height="18" style="vertical-align:-3px;margin-right:4px" ')}<b>Passager</b> du véhicule ${v.plaque ? `<b>${esc(plateTxt(v))}</b>` : ''} ${esc(vehTxt(v))}</div>
-      ${f.conducteur ? `<div>Conducteur : <b>${esc(f.conducteur)}</b></div>` : ''}${v.proprio ? `<div>Propriétaire : ${esc(v.proprio)}</div>` : ''}
+      ${f.conducteur ? `<div>Conducteur : <b>${esc(f.conducteur)}</b></div>` : ''}${v.proprio ? `<div>Propriétaire : ${esc(propTxt(v, true))}</div>` : ''}
       <div class="row2"><button type="button" id="passOff">Ce n'est pas un passager</button></div>`;
     b.classList.remove('hidden');
     $('#passOff').onclick = ()=>{ f.passager = false; f.vehRef = null; f.qualite = ''; passBox(); draftSoon(); };
@@ -1190,7 +1190,7 @@ try {
       const v = f.vehRef, drv = FICHES.find(x=>x.id === f.avec);
       $('#detTitle').insertAdjacentHTML('afterbegin', PASS_BADGE);
       const html = panel(`Passager du véhicule${v.type ? ` · ${v.type}` : ''}`, [['Marque', v.marque], ['Modèle', v.modele], ['Couleur', v.couleur],
-        ['Conducteur', drv ? `<button type="button" data-mate="${drv.id}" style="border:0;background:none;color:#7fb3ff;padding:0;font-size:inherit;text-decoration:underline">${esc(ficheName(drv))}</button>` : esc(f.conducteur||''), true], ['Propriétaire', v.proprio]], v.plaque ? plateHTML(v) : '');
+        ['Conducteur', drv ? `<button type="button" data-mate="${drv.id}" style="border:0;background:none;color:#7fb3ff;padding:0;font-size:inherit;text-decoration:underline">${esc(ficheName(drv))}</button>` : esc(f.conducteur||''), true], ['Propriétaire', propTxt(v, true)]], v.plaque ? plateHTML(v) : '');
       const id = [...$('#detBody').querySelectorAll('section.panel')].find(s=>s.querySelector('h4 span')?.textContent === 'Identité');
       id ? id.insertAdjacentHTML('beforebegin', html) : $('#detBody .hero')?.insertAdjacentHTML('afterend', html);
       $('#detBody .hero .vics')?.replaceChildren(); $('#detBody .hero .vics')?.insertAdjacentHTML('beforeend', `<span class="vic" title="Passager">${SEAT}</span>`);
@@ -1215,7 +1215,7 @@ try {
   { const _fs = ficheSections; ficheSections = function(f){
     const S = _fs(f);
     for (const [t, rows] of S) if (/^Véhicule/.test(t)) for (const r of rows) if (r[0] === 'Propriétaire' && isLM(r[1])) r[1] = f.sexe === 'F' ? 'elle-même' : 'lui-même';
-    if (f.passager && f.vehRef) { const v = f.vehRef; S.splice(1, 0, ['Passager du véhicule', [['Plaque', plateTxt(v)], ['Véhicule', [v.type, vehTxt(v)].filter(Boolean).join(' — ')], ['Conducteur', f.conducteur], ['Propriétaire', v.proprio]].filter(r=>r[1])]); }
+    if (f.passager && f.vehRef) { const v = f.vehRef; S.splice(1, 0, ['Passager du véhicule', [['Plaque', plateTxt(v)], ['Véhicule', [v.type, vehTxt(v)].filter(Boolean).join(' — ')], ['Conducteur', f.conducteur], ['Propriétaire', propTxt(v, true)]].filter(r=>r[1])]); }
     const pas = FICHES.filter(x=>x.passager && x.avec === f.id);
     if (pas.length) S.splice(1, 0, ['Passagers', pas.map((m,i)=>[`Passager ${i+1}`, ficheName(m)])]);
     return S; }; }
@@ -1237,7 +1237,7 @@ try {
     const F = f.sexe === 'F', own = isLM(v.proprio), nm = VNOM[v.type] || VNOM.VL;
     const bits = [v.marque && `de marque ${v.marque}`, v.modele && `de type ${v.modele}`, v.couleur && `de couleur ${v.couleur.toLowerCase()}`, v.plaque && `immatriculé ${mcPlate(v)}`].filter(Boolean);
     const head = `${F ? 'Elle' : 'Il'} était ${F ? "l'utilisatrice" : "l'utilisateur"}${own ? `, propriétaire ${nm[0]}` : ` ${nm[1]}`}`;
-    const rest = [...bits.slice(1), ...(!own && v.proprio ? [`appartenant à ${v.proprio}`] : []), window.vehDocsPhrase ? vehDocsPhrase(v, own) : own ? 'dont les documents étaient en règle' : 'dont les documents de bord étaient en règle'];
+    const rest = [...bits.slice(1), ...(!own && v.proprio ? [`appartenant à ${PROP_LIENS[v.propLien] ? PROP_LIENS[v.propLien] + ', ' : ''}${v.proprio}`] : []), window.vehDocsPhrase ? vehDocsPhrase(v, own) : own ? 'dont les documents étaient en règle' : 'dont les documents de bord étaient en règle'];
     return [head + (bits[0] ? ' ' + bits[0] : ''), ...rest].join(', ') + '.';
   }
   { const _mc0 = mcText; mcText = function(f, i, arr){
