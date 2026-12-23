@@ -126,8 +126,8 @@ $('#sgShare').onclick = async () => {
   if (!await ask(mode === 'p' ? `Ajouter cette personne recherchée (${mot}) à la liste commune ? Tous les collègues la verront.` : `Ajouter le véhicule ${plaque} (${mot}) à la liste commune ? Tous les collègues le verront.`, 'Diffuser')) return;
   const b = $('#sgShare'); b.disabled = true; toast('Envoi…');
   try {
-    if (mode === 'p') await window.cifComAddP({nom:'', prenom:'', motif:mot.slice(0, 80), sig:lines.join(' ').slice(0, 600), end:window.cifDur?.('s') || ''}, []);
-    else { const r = await window.cifComAddV({plaque, pays:PAYS[W.pays] || (W.pays ? 'X' : 'F'), type:/scooter|moto/.test(W.genre || '') ? '2RM' : 'VL', desc:lines.join(' ').slice(0, 600), motif:mot.slice(0, 80), end:window.cifDur?.('s') || ''});
+    if (mode === 'p') await window.cifComAddP({nom:'', prenom:'', motif:mot.slice(0, 80), sig:lines.join(' ').slice(0, 600), le:new Date().toLocaleDateString('fr-FR'), end:window.cifDur?.('s') || ''}, []);
+    else { const r = await window.cifComAddV({plaque, pays:PAYS[W.pays] || (W.pays ? 'X' : 'F'), type:/scooter|moto/.test(W.genre || '') ? '2RM' : 'VL', desc:lines.join(' ').slice(0, 600), motif:mot.slice(0, 80), le:new Date().toLocaleDateString('fr-FR'), end:window.cifDur?.('s') || ''});
       if (r?.dup) { toast(`${plaque} est déjà dans la liste commune`); return; } }
     toast('Diffusion ajoutée à la liste commune'); window.cifDiffChanged?.();
   } catch (e) { toast('Envoi impossible : ' + e.message); }

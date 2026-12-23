@@ -72,6 +72,12 @@ html.jour .oalert{background:#fff4e0;color:#1c1300}html.jour .oalert b{color:#8a
   window.cifDur = k => durs[k] ? durs[k].get() : '';
   window.cifDurSet = (k, end) => { durs[k]?.set(!!end); pC.paint(); vC.paint(); document.getElementById('sig')?._chips?.forEach(c => c.paint()); };
 
+  /* ----- date de diffusion (v3.9.14) : celle où la recherche a été diffusée, pas celle de la saisie. Vide si inconnue, jamais devinée. ----- */
+  document.head.insertAdjacentHTML('beforeend', '<style>.leRow{display:flex;gap:8px}.leRow input{flex:1;min-width:0}.leRow button{flex:none;border:1px solid #4a4a4a;background:#202020;color:var(--text);border-radius:10px;padding:0 12px;font:inherit;font-size:14px}html.jour .leRow button{background:#fff;color:#333;border-color:#8f8f98}#d_phs .dph button.crb{position:static;width:100%;height:34px;margin-top:6px;border-radius:8px;background:#3a3a3f;color:#fff;font-size:12.5px;font-weight:700;line-height:34px;padding:0}</style>');
+  const dFR = n => { const d = new Date(); d.setDate(d.getDate() - n); return `${String(d.getDate()).padStart(2, '0')}/${String(d.getMonth() + 1).padStart(2, '0')}/${d.getFullYear()}`; };
+  window.cifLeOk = v => { if (!v) return true; const m = /^(\d\d)\/(\d\d)\/(\d{4})$/.exec(v); if (!m) return false; const d = new Date(+m[3], +m[2] - 1, +m[1]); return d.getMonth() === +m[2] - 1 && d.getTime() <= Date.now(); };
+  sh.addEventListener('click', e => { const b = e.target.closest('[data-le]'); if (b) $('#' + b.dataset.le).value = dFR(+b.dataset.n); });
+
   /* ----- recherches terminées ----- */
   const olds = () => { const loc = (LEARN.diffOld || []).map(d => ({...d, loc: true})), com = (window.cifShared?.().o || []);
     return com.concat(loc).sort((a, b) => String(b.off?.at || '').localeCompare(String(a.off?.at || ''))); };
@@ -100,7 +106,7 @@ html.jour .oalert{background:#fff4e0;color:#1c1300}html.jour .oalert b{color:#8a
   function paintOld(){
     const can = !!window.cifComCanWrite?.();
     sh.querySelectorAll('.oldD').forEach(el => { const L = olds().filter(d => d.k === el.dataset.k); el.hidden = !L.length;
-      el.innerHTML = `<summary>Recherches terminées (${L.length})</summary>` + L.map(d => `<div class="oldr" data-id="${esc(d.id)}" data-loc="${d.loc ? 1 : ''}"><div><b>${esc(title(d))}</b>${d.dn ? ` · né(e) le ${esc(d.dn)}` : ''}${d.motif && (d.nom || d.k === 'v') ? `<small>${esc(d.motif)}</small>` : ''}<small>${esc(why(d))}</small></div>${d.loc || can ? `<button type="button" data-o="back" aria-label="Remettre en recherche">${ICON.restore}</button><button type="button" data-o="del" aria-label="Effacer définitivement">${ICON.trash}</button>` : ''}</div>`).join(''); });
+      el.innerHTML = `<summary>Recherches terminées (${L.length})</summary>` + L.map(d => `<div class="oldr" data-id="${esc(d.id)}" data-loc="${d.loc ? 1 : ''}"><div><b>${esc(title(d))}</b>${d.dn ? ` · né(e) le ${esc(d.dn)}` : ''}${d.motif && (d.nom || d.k === 'v') ? `<small>${esc(d.motif)}</small>` : ''}${d.le ? `<small>Diffusée le ${esc(d.le)}</small>` : ''}<small>${esc(why(d))}</small></div>${d.loc || can ? `<button type="button" data-o="back" aria-label="Remettre en recherche">${ICON.restore}</button><button type="button" data-o="del" aria-label="Effacer définitivement">${ICON.trash}</button>` : ''}</div>`).join(''); });
   }
   const after = () => { window.cifDiffChanged?.(); };
   sh.addEventListener('click', async e => {
@@ -136,7 +142,7 @@ html.jour .oalert{background:#fff4e0;color:#1c1300}html.jour .oalert b{color:#8a
   const oldV = p => pk(p).length < 3 || window.cifVehList().some(d => pk(d.plaque) === pk(p)) ? [] : uniq(olds().filter(d => d.k === 'v' && pk(d.plaque) === pk(p)));
   const vehs = f => [...(f.vehicules || []), ...(f.vehRef ? [f.vehRef] : [])].filter(v => v && v.plaque);
   const oldF = f => oldP(f).concat(uniq(vehs(f).flatMap(v => oldV(v.plaque))));
-  const oAlert = d => `<div class="oalert"><b>${d.k === 'v' ? 'VÉHICULE ANCIENNEMENT RECHERCHÉ' : 'PERSONNE ANCIENNEMENT RECHERCHÉE'}</b><br>${esc(title(d))}${d.dn ? ` · né(e) le ${esc(d.dn)}` : ''}${d.motif ? `<br>Motif : ${esc(d.motif)}` : ''}<small>${d.off?.why === 'cess' ? `${esc(why(d))}. Rien en cours dans la liste.` : `Diffusée pour la journée du ${esc(fr(d.end))}, aucune cessation notée : à vérifier.`}</small></div>`;
+  const oAlert = d => `<div class="oalert"><b>${d.k === 'v' ? 'VÉHICULE ANCIENNEMENT RECHERCHÉ' : 'PERSONNE ANCIENNEMENT RECHERCHÉE'}</b><br>${esc(title(d))}${d.dn ? ` · né(e) le ${esc(d.dn)}` : ''}${d.motif ? `<br>Motif : ${esc(d.motif)}` : ''}<small>${d.le ? `Diffusée le ${esc(d.le)}. ` : ''}${d.off?.why === 'cess' ? `${esc(why(d))}. Rien en cours dans la liste.` : `Diffusée pour la journée du ${esc(fr(d.end))}, aucune cessation notée : à vérifier.`}</small></div>`;
   $('#diffAlert').insertAdjacentHTML('afterend', '<div class="oldB" id="oldP"></div>');
   let seen = '';
   { const _s = diffAlertShow; diffAlertShow = function(){ _s.apply(this, arguments); if (!EDIT) return;
