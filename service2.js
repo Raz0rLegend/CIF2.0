@@ -269,6 +269,12 @@ try {
     });
     return out;
   };
+  /* v3.9.14 : date écrite à la fin du motif (« Vol - 20/12 ») → date de diffusion ; ids : fiches montrées et acceptées à l'écran */
+  window.cifComFixLe = async ids => { let n = 0;
+    await comEdit(st => { n = 0; const at = new Date().toISOString();
+      for (const d of st.diffP.concat(st.diffV)) { const r = ids.includes(d.id) && window.cifMotDate(d.motif); if (r) { Object.assign(d, {motif:r.motif, le:r.le, mod:LINK.id, modAt:at}); n++; } }
+      return n ? `${n} date${n > 1 ? 's' : ''} de diffusion reprise${n > 1 ? 's' : ''} du motif` : ''; });
+    return n; };
   /* v3.9.14 : modifier un véhicule de la liste commune ; la plaque ne peut pas devenir celle d'un autre véhicule déjà diffusé */
   window.cifComUpdV = (id, x) => comEdit(st => {
     const d = st.diffV.find(y => y.id === id); if (!d) throw new Error('fiche retirée entre-temps');

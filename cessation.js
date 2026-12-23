@@ -73,10 +73,35 @@ html.jour .oalert{background:#fff4e0;color:#1c1300}html.jour .oalert b{color:#8a
   window.cifDurSet = (k, end) => { durs[k]?.set(!!end); pC.paint(); vC.paint(); document.getElementById('sig')?._chips?.forEach(c => c.paint()); };
 
   /* ----- date de diffusion (v3.9.14) : celle où la recherche a été diffusée, pas celle de la saisie. Vide si inconnue, jamais devinée. ----- */
-  document.head.insertAdjacentHTML('beforeend', '<style>.leRow{display:flex;gap:8px}.leRow input{flex:1;min-width:0}.leRow button{flex:none;border:1px solid #4a4a4a;background:#202020;color:var(--text);border-radius:10px;padding:0 12px;font:inherit;font-size:14px}html.jour .leRow button{background:#fff;color:#333;border-color:#8f8f98}#d_phs .dph button.crb{position:static;width:100%;height:34px;margin-top:6px;border-radius:8px;background:#3a3a3f;color:#fff;font-size:12.5px;font-weight:700;line-height:34px;padding:0}</style>');
+  document.head.insertAdjacentHTML('beforeend', '<style>#mMsg{max-height:56vh;overflow-y:auto}.leRow{display:flex;gap:8px}.leRow input{flex:1;min-width:0}.leRow button{flex:none;border:1px solid #4a4a4a;background:#202020;color:var(--text);border-radius:10px;padding:0 12px;font:inherit;font-size:14px}html.jour .leRow button{background:#fff;color:#333;border-color:#8f8f98}#d_phs .dph button.crb{position:static;width:100%;height:34px;margin-top:6px;border-radius:8px;background:#3a3a3f;color:#fff;font-size:12.5px;font-weight:700;line-height:34px;padding:0}</style>');
   const dFR = n => { const d = new Date(); d.setDate(d.getDate() - n); return `${String(d.getDate()).padStart(2, '0')}/${String(d.getMonth() + 1).padStart(2, '0')}/${d.getFullYear()}`; };
   window.cifLeOk = v => { if (!v) return true; const m = /^(\d\d)\/(\d\d)\/(\d{4})$/.exec(v); if (!m) return false; const d = new Date(+m[3], +m[2] - 1, +m[1]); return d.getMonth() === +m[2] - 1 && d.getTime() <= Date.now(); };
   sh.addEventListener('click', e => { const b = e.target.closest('[data-le]'); if (b) $('#' + b.dataset.le).value = dFR(+b.dataset.n); });
+
+  /* ----- date écrite à la fin du motif : « Vol - 20/12 », « Vol – 20/12/2026 », « Vol - le 20 décembre » → {motif, le}, sinon null.
+     Sans année : la dernière fois que cette date est passée. Une date au milieu du texte, ou à venir, n'est pas touchée. ----- */
+  const MOIS = ['janvier', 'fevrier', 'mars', 'avril', 'mai', 'juin', 'juillet', 'aout', 'septembre', 'octobre', 'novembre', 'decembre'];
+  window.cifMotDate = t => {
+    const m = /^(.*\S)\s+[-–—]\s*(?:du |le )?(\d{1,2})(?:er)?(?:\s*[\/.-]\s*(\d{1,2})(?:\s*[\/.-]\s*(\d{4}|\d{2}))?|\s+([a-zà-ÿ]+)\.?(?:\s+(\d{4}))?)\s*\.?$/i.exec(String(t || '').trim()); if (!m) return null;
+    const mo = m[3] ? +m[3] : MOIS.indexOf(m[5].normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase()) + 1, day = +m[2], now = new Date(); if (mo < 1 || mo > 12) return null;
+    let y = +(m[4] || m[6] || 0); if (y && y < 100) y += 2000; const ok = yy => { const d = new Date(yy, mo - 1, day); return d.getMonth() === mo - 1 && d <= now; };
+    if (!y) y = ok(now.getFullYear()) ? now.getFullYear() : now.getFullYear() - 1; if (y < 2000 || !ok(y)) return null;
+    return {motif: m[1].replace(/\s*[-–—,;:]$/, ''), le: `${String(day).padStart(2, '0')}/${String(mo).padStart(2, '0')}/${y}`};
+  };
+  const fix = document.createElement('button'); fix.type = 'button'; fix.className = 'addveh'; fix.id = 'fixLe'; fix.hidden = true; document.getElementById('comBox')?.after(fix);
+  const fixList = () => { const S = window.cifShared?.() || {p: [], v: []}, com = window.cifS2Me?.() === 'A29' && window.cifComCanWrite?.() ? S.p.concat(S.v).map(d => ({d, com: 1})) : [];
+    return com.concat((LEARN.diff || []).concat(LEARN.diffVeh || []).map(d => ({d}))).map(x => ({...x, r: window.cifMotDate(x.d.motif)})).filter(x => x.r); };
+  const paintFix = () => { const n = fixList().length; fix.hidden = !n; fix.textContent = `Date écrite dans le motif : ${n} diffusion${n > 1 ? 's' : ''} à mettre à jour`; };
+  fix.onclick = async () => {
+    const L = fixList(); if (!L.length) return paintFix();
+    const txt = L.map(({d, r}) => `• ${d.plaque ? plate(d) : diffName({...d, motif: ''})} : ${r.motif}, diffusée le ${r.le}`);
+    if (!await ask(`Mettre la date du motif dans « Date de diffusion » ?\n\n${txt.join('\n')}`, 'Mettre à jour', false)) return;
+    fix.disabled = true;
+    try { const ids = L.filter(x => x.com).map(x => x.d.id); if (ids.length) { toast('Mise à jour de la liste commune…'); await window.cifComFixLe(ids); }
+      const loc = L.filter(x => !x.com); loc.forEach(({d, r}) => Object.assign(d, r)); if (loc.length) await saveLearn();
+      window.cifDiffChanged?.(); toast(`${L.length} date${L.length > 1 ? 's' : ''} de diffusion mise${L.length > 1 ? 's' : ''} à jour`);
+    } catch (e) { toast('Mise à jour impossible : ' + e.message); } finally { fix.disabled = false; paintFix(); }
+  };
 
   /* ----- recherches terminées ----- */
   const olds = () => { const loc = (LEARN.diffOld || []).map(d => ({...d, loc: true})), com = (window.cifShared?.().o || []);
@@ -133,8 +158,8 @@ html.jour .oalert{background:#fff4e0;color:#1c1300}html.jour .oalert b{color:#8a
       after(); toast(back ? 'Remis en recherche' : 'Effacé');
     } catch (er) { toast('Impossible : ' + er.message); }
   }, true);
-  (window.cifDiffLists ||= []).push(() => { sweepLocal().then(() => { if (!sh.classList.contains('hidden')) paintOld(); }); });
-  new MutationObserver(() => { if (!sh.classList.contains('hidden')) sweepLocal().then(paintOld); }).observe(sh, {attributes: true, attributeFilter: ['class']});
+  (window.cifDiffLists ||= []).push(() => { sweepLocal().then(() => { if (!sh.classList.contains('hidden')) { paintOld(); paintFix(); } }); });
+  new MutationObserver(() => { if (!sh.classList.contains('hidden')) sweepLocal().then(() => { paintOld(); paintFix(); }); }).observe(sh, {attributes: true, attributeFilter: ['class']});
 
   /* ----- au contrôle : anciennement recherché ----- */
   const uniq = L => { const s = new Set(); return L.filter(d => { const k = d.k + (d.k === 'v' ? pk(d.plaque) : normK(d.nom) + normK(d.prenom)); if (s.has(k)) return false; s.add(k); return true; }); };   // la plus récente seulement
