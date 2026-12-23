@@ -106,7 +106,7 @@ header>#title{margin-left:4px;white-space:nowrap;overflow:hidden;text-overflow:e
         return null; }
     };
   };
-  setTimeout(() => { wrap('cifComAddP', 'Diffusion'); wrap('cifComAddV', 'Diffusion'); wrap('cifCampDeclare', 'Déclaration de campagne'); }, 0);
+  setTimeout(() => { wrap('cifComAddP', 'Diffusion'); wrap('cifComAddV', 'Diffusion'); wrap('cifComCess', 'Cessation'); wrap('cifCampDeclare', 'Déclaration de campagne'); }, 0);
   window.addEventListener('online', () => setTimeout(flush, 1500));
   document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') setTimeout(flush, 1500); });
   setInterval(flush, 60e3);

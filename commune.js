@@ -100,7 +100,7 @@ html.jour #comBox{background:rgba(0,0,0,.03)} html.jour #comBox .cb button{backg
     if (!await ensureEnc()) return;
     const p = [];
     for (const d of list) {
-      const x = {nom:d.nom||'', prenom:d.prenom||'', dn:d.dn||'', motif:d.motif||''}, P = d.photos && d.photos.length ? d.photos : d.photo ? [d.photo] : [];
+      const x = {nom:d.nom||'', prenom:d.prenom||'', dn:d.dn||'', motif:d.motif||'', end:d.end||''}, P = d.photos && d.photos.length ? d.photos : d.photo ? [d.photo] : [];
       x.photos = []; x.ia = []; for (const id of P) { try { const b = await photoBuf(id); if (b) { if ((d.ia || []).includes(id)) x.ia.push(x.photos.length); x.photos.push(u8b64(new Uint8Array(b))); } } catch {} }
       if (!x.ia.length) delete x.ia;   // v3.6.3 : positions des photos IA
       if (x.photos.length) x.photo = x.photos[0]; else delete x.photos;   // « photo » : lisible par les CIF plus anciens
@@ -115,7 +115,7 @@ html.jour #comBox{background:rgba(0,0,0,.03)} html.jour #comBox .cb button{backg
   async function b64s(locals, flags){ const L = [], B = [], F = []; for (const [i, id] of locals.entries()) { try { const b = await photoBuf(id); const x = b && await shrink(b); if (x) { L.push(id); B.push(x); F.push(!!(flags && flags[i])); } } catch {} } return {L, B, F}; }
   async function comSaveP(d, localPh, own, iaFlags){   // own : les photos locales n'appartiennent à aucune fiche locale → elles deviennent la copie des photos communes
     const loc = (Array.isArray(localPh) ? localPh : [localPh]).filter(Boolean), {L, B, F} = await b64s(loc, iaFlags || loc.map(id => (d.ia || []).includes(id)));
-    const r = await window.cifComAddP({nom:d.nom || '', prenom:d.prenom || '', dn:d.dn || '', motif:d.motif || ''}, B, F);
+    const r = await window.cifComAddP({nom:d.nom || '', prenom:d.prenom || '', dn:d.dn || '', motif:d.motif || '', end:d.end || ''}, B, F);
     if (r) r.kept = [];
     if (r && r.ids && own) { const map = LEARN.comPh ||= {}; r.ids.forEach((ph, i) => { if (L[i]) { map[ph] = L[i]; r.kept.push(L[i]); } }); await saveLearn().catch(()=>{}); }
     return r;
@@ -136,8 +136,8 @@ html.jour #comBox{background:rgba(0,0,0,.03)} html.jour #comBox .cb button{backg
     if (a === 'pour') {
       const S = window.cifShared();
       /* v3.1.7 : une personne déjà dans la liste commune mais sans photo est reversée si ce téléphone a sa photo */
-      const P0 = (LEARN.diff || []).filter(d => d.nom && d.prenom && (!S.p.some(x => sameP(d, x)) || (d.photo && S.p.some(x => sameP(d, x) && !x.ph))));
-      const v = (LEARN.diffVeh || []).filter(d => pk(d.plaque).length >= 3 && !S.v.some(x => pk(x.plaque) === pk(d.plaque))).map(d => ({type:d.type||'VL', plaque:d.plaque, pays:d.pays||'F', desc:d.desc||'', motif:d.motif||'', le:d.le||''}));
+      const P0 = (LEARN.diff || []).filter(d => diffOn(d) && d.nom && d.prenom && (!S.p.some(x => sameP(d, x)) || (d.photo && S.p.some(x => sameP(d, x) && !x.ph))));
+      const v = (LEARN.diffVeh || []).filter(d => diffOn(d) && pk(d.plaque).length >= 3 && !S.v.some(x => pk(x.plaque) === pk(d.plaque))).map(d => ({type:d.type||'VL', plaque:d.plaque, pays:d.pays||'F', desc:d.desc||'', motif:d.motif||'', le:d.le||'', end:d.end||''}));
       if (!P0.length && !v.length) return toast('Tout ta liste figure déjà dans la liste commune');
       const nph = P0.filter(d => d.photo).length;
       /* v3.2.0 : liaison active avec le jeton d'accès → envoi direct dans la liste commune, sans fichier */
@@ -151,7 +151,7 @@ html.jour #comBox{background:rgba(0,0,0,.03)} html.jour #comBox .cb button{backg
       if (!await ask(`Créer le fichier chiffré (${P0.length} personne${P0.length > 1 ? 's' : ''}${nph ? ` dont ${nph} avec photo réduite` : ''}, ${v.length} véhicule${v.length > 1 ? 's' : ''}) à importer dans SERVICE 2.0 › Diffusions de recherche ?`, 'Créer', false)) return;
       if (!await ensureEnc()) return;
       const p = [];
-      for (const d of P0) { const x = {nom:d.nom, prenom:d.prenom, dn:d.dn||''}; if (d.photo) { try { const b = await photoBuf(d.photo); if (b) x.photo = await shrink(b); } catch {} } if (!x.photo) delete x.photo; p.push(x); }
+      for (const d of P0) { const x = {nom:d.nom, prenom:d.prenom, dn:d.dn||'', motif:d.motif||'', end:d.end||''}; if (d.photo) { try { const b = await photoBuf(d.photo); if (b) x.photo = await shrink(b); } catch {} } if (!x.photo) delete x.photo; p.push(x); }
       const doc = await window.cifS2Enc({kind:'cif-diffusion', v:1, at:Date.now(), by:window.cifS2Id(), p, v});
       await shareFile(doc, 'Diffusions CIF vers SERVICE.json', 'Diffusions à verser (chiffré)');
       toast('Ouvre SERVICE 2.0 › Diffusions de recherche › Importer');
@@ -164,12 +164,12 @@ html.jour #comBox{background:rgba(0,0,0,.03)} html.jour #comBox .cb button{backg
     let data;
     try { data = await window.cifS2Dec(JSON.parse(await f.text())); if (!data || data.kind !== 'cif-diffusion') throw 0; }
     catch { return toast('Fiche illisible : pas une fiche diffusion, ou autre code maître'); }
-    let np = 0, nv = 0, nph = 0;
+    let np = 0, nv = 0, nph = 0; const okEnd = e => /^\d{4}-\d\d-\d\d$/.test(e || '') ? e : '';
     const L = LEARN.diff ||= [];
     for (const x of data.p || []) {
       if (!x.nom && !x.prenom && !x.motif) continue;
       let d = x.nom ? L.find(l => sameP(l, x)) : L.find(l => !l.nom && !l.prenom && l.motif === x.motif);
-      if (!d) { d = {id:uid(), nom:String(x.nom||'').toUpperCase(), prenom:x.prenom||'', dn:x.dn||'', motif:x.motif||'', photo:null, photos:[], at:Date.now()}; L.push(d); np++; }
+      if (!d) { d = {id:uid(), nom:String(x.nom||'').toUpperCase(), prenom:x.prenom||'', dn:x.dn||'', motif:x.motif||'', end:okEnd(x.end), photo:null, photos:[], at:Date.now()}; L.push(d); np++; }
       if (!d.motif && x.motif) d.motif = x.motif;
       /* v3.6.0 : toutes les photos de la fiche reçue (si ma fiche n'en a pas encore) */
       const got = x.photos || (x.photo ? [x.photo] : []);
@@ -178,7 +178,7 @@ html.jour #comBox{background:rgba(0,0,0,.03)} html.jour #comBox .cb button{backg
     const V = LEARN.diffVeh ||= [];
     for (const x of data.v || []) {
       if (pk(x.plaque).length < 3 || V.some(l => pk(l.plaque) === pk(x.plaque))) continue;
-      V.push({id:uid(), type:x.type||'VL', plaque:x.plaque, pays:x.pays||'F', desc:x.desc||'', motif:x.motif||'', le:x.le||'', at:Date.now()}); nv++;
+      V.push({id:uid(), type:x.type||'VL', plaque:x.plaque, pays:x.pays||'F', desc:x.desc||'', motif:x.motif||'', le:x.le||'', end:okEnd(x.end), at:Date.now()}); nv++;
     }
     try { await saveLearn(); } catch { return toast('Enregistrement impossible'); }
     window.cifDiffChanged();
