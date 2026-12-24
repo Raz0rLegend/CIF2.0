@@ -1239,8 +1239,7 @@ $('#f_sds').onclick = ()=>{ if (!EDIT) return; EDIT.f.sds = !sdsForm(); syncSds(
 $('#f_signa').addEventListener('change', ()=>{ syncSigna(); if ($('#f_signa').checked && !$('#f_signaAn').value) $('#f_signaAn').value = String(new Date().getFullYear()); });
 
 /* ---------- Lieu du contrôle : géolocalisation ----------
-   Le GPS reste sur le téléphone. En mode « adresse », seules les coordonnées sont envoyées
-   à OpenStreetMap (Nominatim) pour obtenir le nom de la rue : aucune donnée de fiche. */
+   Le GPS reste sur le téléphone : la rue est cherchée dans lieux.js, sans réseau (v3.9.18). */
 (()=>{
   const inp = $('#f_lieuControle'), row = document.createElement('div'); row.style.cssText = 'display:flex;gap:8px;align-items:stretch';
   inp.replaceWith(row); row.appendChild(inp); inp.style.flex = '1'; inp.style.minWidth = '0';
@@ -1249,23 +1248,15 @@ $('#f_signa').addEventListener('change', ()=>{ syncSigna(); if ($('#f_signa').ch
   const h = [...document.querySelectorAll('#settings h3')].find(x=>x.textContent==='Sécurité');
   h.insertAdjacentHTML('beforebegin', `<h3>Localisation</h3>
     <label class="f" for="s_geo">À la création d'une fiche</label>
-    <select id="s_geo"><option value="addr">Remplir le lieu avec l'adresse</option><option value="gps">Coordonnées GPS seules (hors ligne)</option><option value="off">Ne pas localiser automatiquement</option></select>
-    <p class="hint">« Adresse » envoie uniquement la position (pas la fiche) à OpenStreetMap pour trouver le nom de la rue. Le bouton de localisation du formulaire reste toujours disponible.</p>`);
+    <select id="s_geo"><option value="addr">Remplir le lieu avec l'adresse</option><option value="gps">Coordonnées GPS seules</option><option value="off">Ne pas localiser automatiquement</option></select>
+    <p class="hint">La rue est trouvée sur le téléphone, même sans réseau : la position n'est envoyée à personne. Le bouton de localisation du formulaire reste toujours disponible.<br>Adresses : © contributeurs OpenStreetMap (licence ODbL).</p>`);
 })();
 $('#s_geo').onchange = async e=>{ SETTINGS.geoMode = e.target.value; await dbPut('meta', SETTINGS, 'settings'); };
 $('#btnSettings').addEventListener('click', ()=>{ $('#s_geo').value = SETTINGS.geoMode || 'addr'; });
-async function reverseGeo(lat, lng){
-  const ctl = new AbortController(), t = setTimeout(()=>ctl.abort(), 7000);
-  try {
-    const r = await fetch(`https://nominatim.openstreetmap.org/reverse?format=jsonv2&lat=${lat}&lon=${lng}&zoom=18&addressdetails=1&accept-language=fr`, {signal:ctl.signal});
-    if (!r.ok) return '';
-    const a = (await r.json()).address || {};
-    if (a.country_code && a.country_code !== 'mc') { const e = nearestEntry(lat, lng); geoNote = ` — position en France, ramenée à l'${e.n[0].toLowerCase() + e.n.slice(1)}`; return e.n; }
-    const street = [a.house_number, a.road || a.pedestrian || a.footway || a.square || a.place].filter(Boolean).join(' ');
-    const area = a.suburb || a.quarter || a.neighbourhood || a.city_district || '';
-    const city = a.city || a.town || a.village || a.municipality || '';
-    return [street, area, city].filter((x,i,arr)=>x && arr.indexOf(x)===i).join(', ');
-  } catch { return ''; } finally { clearTimeout(t); }
+function reverseGeo(lat, lng){   /* v3.9.18 : recherche faite sur le téléphone (lieux.js), rien n'est envoyé */
+  const r = window.cifLieu?.(lat, lng); if (!r) return '';
+  if (r.out) { const e = nearestEntry(lat, lng); geoNote = ` — position en France, ramenée à l'${e.n[0].toLowerCase() + e.n.slice(1)}`; return e.n; }
+  return r.t;
 }
 /* Lieux connus (rayon en mètres) et entrées de ville de Monaco */
 const GEO_PLACES = [
@@ -1289,7 +1280,7 @@ async function geoFill(auto){
     const lat = +pos.coords.latitude.toFixed(6), lng = +pos.coords.longitude.toFixed(6);
     EDIT.f.geo = {lat, lng, acc:Math.round(pos.coords.accuracy||0)};
     geoNote = ''; const known = namedPlace(lat, lng);
-    let label = known ? known.n : SETTINGS.geoMode === 'gps' ? '' : await reverseGeo(lat, lng);
+    let label = known ? known.n : SETTINGS.geoMode === 'gps' ? '' : reverseGeo(lat, lng);
     if (!EDIT || EDIT.f.id !== id) return;
     const inp = $('#f_lieuControle');
     if (!inp.value.trim() || !auto) inp.value = label || `GPS ${lat.toFixed(5)}, ${lng.toFixed(5)}`;
