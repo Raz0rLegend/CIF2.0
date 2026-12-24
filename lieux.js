@@ -17,7 +17,7 @@
   const inside = (x, y, p) => { let c = false; for (let i = 0, j = p.length - 1; i < p.length; j = i++) if ((p[i][1] > y) !== (p[j][1] > y) && x < (p[j][0] - p[i][0]) * (y - p[i][1]) / (p[j][1] - p[i][1]) + p[i][0]) c = !c; return c; };
   /* → { out:true } hors de Monaco ; { t:'12 Avenue de la Costa, Monaco' } ; { t:'' } si aucune rue à moins de 150 m.
      Le numéro n'est mis que s'il est à moins de 30 m et dans la rue retenue ; sinon la rue seule. */
-  window.cifLieu = (lat, lng) => {
+  window.cifLieu = (lat, lng, acc) => {
     const { r, a, b } = data(), x = (lng - LO) * 1e5 * KX, y = (lat - LA) * 1e5 * KY;
     if (!inside(x, y, b)) return { out: true };
     const near = new Map(); for (const s of r) { const d = s.m === 2 && inside(x, y, s.p) ? 0 : dist(x, y, s.p) + (s.m === 1 ? PM : 0); if (d < (near.get(s.n) ?? 150)) near.set(s.n, d); }   // escalier, passerelle, galerie : la rue voisine passe avant, à distance presque égale
@@ -26,7 +26,10 @@
     if (ad[0] && ad[0].d < PA && (!st || st[1] > PB)) n = ad[0].n;   // dans un immeuble, ou devant sa porte : l'adresse de l'immeuble l'emporte
     if (n == null) n = ad[0] ? ad[0].n : null;
     if (n == null) return { t: '' };
-    const h = ad.find(s => s.n === n);
-    return { t: (h ? h.h + ' ' : '') + N[n] + (!h && st[1] > 45 ? ' (à proximité)' : '') + ', Monaco' };
+    const lab = k => { const h = ad.find(s => s.n === k), d = near.get(k) ?? 0; return (h ? h.h + ' ' : '') + N[k] + (!h && d > 45 ? ' (à proximité)' : '') + ', Monaco'; };
+    /* doute : d'autres rues presque aussi proches que la rue retenue, vu la précision du GPS → 3 choix au plus, la retenue en tête */
+    const dn = k => Math.min(near.get(k) ?? 999, ad.find(s => s.n === k)?.d ?? 999), m = Math.max(6, Math.min(15, (acc || 0) / 2)), d0 = dn(n);
+    const alt = [...new Set([...near.keys(), ...ad.map(s => s.n)])].filter(k => k !== n && dn(k) <= d0 + m).sort((p, q) => dn(p) - dn(q)).slice(0, 2);
+    return { t: lab(n), alt: alt.length ? [n, ...alt].map(lab) : [] };
   };
 })();

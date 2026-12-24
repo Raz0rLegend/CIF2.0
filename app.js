@@ -559,7 +559,7 @@ function openForm(f, d){
   $('#formDelete').classList.toggle('hidden', isNew);
   $('#formErr').textContent = '';
   renderPhotos();
-  syncExtra(); $('#geoHint').textContent = EDIT.f.geo ? 'Position GPS enregistrée' : '';
+  syncExtra(); $('#geoHint').textContent = EDIT.f.geo ? 'Position GPS enregistrée' : ''; geoAlt = []; geoChoix();
   $('#form').classList.remove('hidden'); $('#form .body').scrollTop = 0;
   if (isNew && !d && SETTINGS.geoMode !== 'off') geoFill(true);
 }
@@ -1253,10 +1253,21 @@ $('#f_signa').addEventListener('change', ()=>{ syncSigna(); if ($('#f_signa').ch
 })();
 $('#s_geo').onchange = async e=>{ SETTINGS.geoMode = e.target.value; await dbPut('meta', SETTINGS, 'settings'); };
 $('#btnSettings').addEventListener('click', ()=>{ $('#s_geo').value = SETTINGS.geoMode || 'addr'; });
-function reverseGeo(lat, lng){   /* v3.9.18 : recherche faite sur le téléphone (lieux.js), rien n'est envoyé */
-  const r = window.cifLieu?.(lat, lng); if (!r) return '';
+function reverseGeo(lat, lng, acc){   /* v3.9.18 : recherche faite sur le téléphone (lieux.js), rien n'est envoyé */
+  const r = window.cifLieu?.(lat, lng, acc); if (!r) return '';
   if (r.out) { const e = nearestEntry(lat, lng); geoNote = ` — position en France, ramenée à l'${e.n[0].toLowerCase() + e.n.slice(1)}`; return e.n; }
-  return r.t;
+  geoAlt = r.alt || []; return r.t;
+}
+/* doute entre deux rues : les adresses les plus proches en boutons sous le champ « Lieu » */
+let geoAlt = [];
+function geoChoix(){
+  let box = $('#geoAlt'); const inp = $('#f_lieuControle');
+  if (!box) { box = document.createElement('div'); box.id = 'geoAlt'; box.style.cssText = 'display:flex;flex-direction:column;gap:7px;margin-top:8px'; $('#geoHint').after(box);
+    box.addEventListener('click', e=>{ const b = e.target.closest('button'); if (!b) return; inp.value = b.dataset.l; inp.dispatchEvent(new Event('input', {bubbles:true})); mark(); });
+    inp.addEventListener('input', ()=>mark()); }
+  const mark = () => box.querySelectorAll('button').forEach(b=>{ const on = b.dataset.l === $('#f_lieuControle').value; b.setAttribute('aria-pressed', on); b.style.borderColor = on ? '#2f6fe0' : 'var(--line)'; b.style.borderWidth = on ? '2px' : '1px'; });
+  box.innerHTML = geoAlt.length ? '<div style="font-size:13px;color:var(--muted)">Plusieurs rues possibles, touche la bonne :</div>' + geoAlt.map(l=>`<button type="button" data-l="${esc(l)}" style="min-height:44px;text-align:left;padding:9px 13px;border-radius:12px;border:1px solid var(--line);background:var(--panel);color:inherit;font:inherit;font-size:15px">${esc(l.replace(/, Monaco$/, ''))}</button>`).join('') : '';
+  mark();
 }
 /* Lieux connus (rayon en mètres) et entrées de ville de Monaco */
 const GEO_PLACES = [
@@ -1273,17 +1284,17 @@ let geoBusy = false;
 async function geoFill(auto){
   if (!EDIT || geoBusy) return;
   if (!navigator.geolocation) { if (!auto) toast('Localisation indisponible sur cet appareil'); return; }
-  const id = EDIT.f.id, hint = $('#geoHint'); geoBusy = true; hint.textContent = 'Localisation en cours…';
+  const id = EDIT.f.id, hint = $('#geoHint'); geoBusy = true; hint.textContent = 'Localisation en cours…'; geoAlt = []; geoChoix();
   try {
     const pos = await new Promise((res,rej)=>navigator.geolocation.getCurrentPosition(res, rej, {enableHighAccuracy:true, timeout:15000, maximumAge:60000}));
     if (!EDIT || EDIT.f.id !== id) return;
     const lat = +pos.coords.latitude.toFixed(6), lng = +pos.coords.longitude.toFixed(6);
     EDIT.f.geo = {lat, lng, acc:Math.round(pos.coords.accuracy||0)};
     geoNote = ''; const known = namedPlace(lat, lng);
-    let label = known ? known.n : SETTINGS.geoMode === 'gps' ? '' : reverseGeo(lat, lng);
+    let label = known ? known.n : SETTINGS.geoMode === 'gps' ? '' : reverseGeo(lat, lng, pos.coords.accuracy);
     if (!EDIT || EDIT.f.id !== id) return;
     const inp = $('#f_lieuControle');
-    if (!inp.value.trim() || !auto) inp.value = label || `GPS ${lat.toFixed(5)}, ${lng.toFixed(5)}`;
+    if (!inp.value.trim() || !auto) { inp.value = label || `GPS ${lat.toFixed(5)}, ${lng.toFixed(5)}`; geoChoix(); }
     hint.textContent = `Position enregistrée (précision ± ${EDIT.f.geo.acc} m)` + (known ? ' — lieu connu' : geoNote) + (label || SETTINGS.geoMode === 'gps' ? '' : ' — adresse introuvable, coordonnées notées');
   } catch (e) {
     hint.textContent = e && e.code === 1 ? 'Localisation refusée : autorise-la dans Réglages iPhone › Confidentialité › Service de localisation › Safari' : (auto ? '' : 'Position introuvable, réessaie');
