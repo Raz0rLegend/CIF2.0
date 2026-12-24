@@ -82,7 +82,7 @@ try {
   const banner = () => INTERV.map(s=>{
     const mins = Math.max(0, Math.round((Date.now() - s.ts)/6e4));
     const ago = mins < 1 ? 'à l\'instant' : mins < 60 ? `il y a ${mins} min` : mins < 1440 ? `il y a ${Math.round(mins/60)} h` : `le ${fmtD(s.ts)}`;
-    return `<div class="ivBan" data-iv="${s.id}">
+    return `<div class="ivBan" data-iv="${esc(s.id)}">
       <button type="button" class="ivOpen"><b>${s.nature ? esc(s.nature) : 'Intervention'} — appel PC à ${hm(s.at)}</b><br><small>${esc(fmtDT(s.at))} · ${ago} · ouvrir la fiche</small></button>
       ${s.nature ? '' : '<button type="button" class="ivNatB">＋ Nature</button>'}<button type="button" class="ivDrop">Annuler</button></div>`;
   }).join('');

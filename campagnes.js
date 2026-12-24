@@ -95,16 +95,16 @@ function paint(){
   }
   if (!cur.length && !decl) h += '<p class="hint" style="color:var(--muted);font-size:14px;margin:8px 2px 14px">Aucune campagne en cours qui te concerne.</p>';
   for (const c of cur) { if (decl) break; const n = cnt(c);
-    h += `<div class="cpc" data-c="${c.id}"><h3>${esc(c.title)}</h3><div class="meta">du ${dmy(c.from)} au ${dmy(c.to)}${c.by ? ' · créée par ' + esc(c.by) : ''}</div>
+    h += `<div class="cpc" data-c="${esc(c.id)}"><h3>${esc(c.title)}</h3><div class="meta">du ${dmy(c.from)} au ${dmy(c.to)}${c.by ? ' · créée par ' + esc(c.by) : ''}</div>
       ${c.places.length ? `<div class="chips">${c.places.map(p => `<span>${esc(p)}</span>`).join('')}</div>` : ''}
-      ${c.infr.map(i => `<div class="row"><div class="l">${esc(i.label)}</div><button type="button" class="m" data-d="-1" data-i="${i.id}" aria-label="Retirer un PV">−</button><span class="n">${n[i.id] || 0}</span><button type="button" class="p" data-d="1" data-i="${i.id}" aria-label="Ajouter un PV">+</button></div>`).join('')}
+      ${c.infr.map(i => `<div class="row"><div class="l">${esc(i.label)}</div><button type="button" class="m" data-d="-1" data-i="${esc(i.id)}" aria-label="Retirer un PV">−</button><span class="n">${n[i.id] || 0}</span><button type="button" class="p" data-d="1" data-i="${esc(i.id)}" aria-label="Ajouter un PV">+</button></div>`).join('')}
       <div class="tot"><span>Aujourd'hui, ${dayTxt(today())}</span><b>${total(n)} PV</b></div>
-      <button type="button" class="btn" data-decl="${c.id}" style="margin-top:12px">Déclarer ma journée</button></div>`; }
+      <button type="button" class="btn" data-decl="${esc(c.id)}" style="margin-top:12px">Déclarer ma journée</button></div>`; }
   if (soon.length && !decl) h += `<div class="sect">À venir</div>` + soon.map(c => `<div class="cpc soon"><h3>${esc(c.title)}</h3><div class="meta">du ${dmy(c.from)} au ${dmy(c.to)}</div></div>`).join('');
   const mine = D.r.slice().sort((a, b) => (b.date || '').localeCompare(a.date || ''));
   if (mine.length && !decl) h += `<div class="sect">Mes déclarations</div><div class="mine">${mine.map(r => { const c = D.c.find(x => x.id === r.camp), s = ST[r.status] || ST.wait;
     const crew = [r.by, ...(r.with || [])].filter(x => x !== D.me);
-    return `<div><span>${dmy(r.date)} · ${crew.length ? 'avec ' + esc(crew.join(', ')) : 'seul'} · ${total(r.counts)} PV${c && D.c.filter(active).length > 1 ? ' · ' + esc(c.title) : ''}</span>${r.status === 'wait' && r.by === D.me ? `<button type="button" data-cancel="${r.id}">annuler</button>` : ''}<i class="cst ${s[1]}">${s[0]}</i></div>`; }).join('')}</div>`;
+    return `<div><span>${dmy(r.date)} · ${crew.length ? 'avec ' + esc(crew.join(', ')) : 'seul'} · ${total(r.counts)} PV${c && D.c.filter(active).length > 1 ? ' · ' + esc(c.title) : ''}</span>${r.status === 'wait' && r.by === D.me ? `<button type="button" data-cancel="${esc(r.id)}">annuler</button>` : ''}<i class="cst ${s[1]}">${s[0]}</i></div>`; }).join('')}</div>`;
   B.innerHTML = h;
 }
 

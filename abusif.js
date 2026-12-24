@@ -202,7 +202,7 @@ async function loadThumbs(){
   try { for (const el of sheet.querySelectorAll('.abTh[data-ph]')) {
       const id = el.dataset.ph; let u = PH.get(id);
       if (!u) { try { const b = await window.cifBlobGet(phPath(id)); if (b) { u = urlOf(b); PH.set(id, u); } } catch {} }
-      sheet.querySelectorAll(`.abTh[data-ph="${id}"]`).forEach(t => { t.classList.remove('ld'); if (u) t.querySelector('img').src = u; else { t.title = 'Photo indisponible'; t.classList.add('ko'); } });
+      sheet.querySelectorAll(`.abTh[data-ph="${CSS.escape(id)}"]`).forEach(t => { t.classList.remove('ld'); if (u) t.querySelector('img').src = u; else { t.title = 'Photo indisponible'; t.classList.add('ko'); } });
     } } finally { loading = false; }
   /* la liste a été redessinée pendant la lecture : on reprend les vignettes restées vides */
   if (sheet.querySelector('.abTh.ld[data-ph]') && !sheet.classList.contains('hidden') && typeof KEY !== 'undefined' && KEY) setTimeout(loadThumbs, 50);

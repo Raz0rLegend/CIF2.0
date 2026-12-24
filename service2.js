@@ -72,7 +72,7 @@ try {
     return r;
   }
   async function decDoc(doc){
-    if (!doc.enc) return doc;
+    if (!doc?.enc) throw new Error('fichier non chiffré refusé');   // v3.9.18 : tout est écrit chiffré, un fichier en clair n'est pas authentique
     const key = keyFor(doc.v === 2 ? 2 : 1); if (!key) throw new Error('code maître à ressaisir (menu › SERVICE 2.0)');
     return JSON.parse(new TextDecoder().decode(await crypto.subtle.decrypt({name:'AES-GCM', iv:b2u(doc.iv)}, key, b2u([].concat(doc.ct).join('')))));
   }
@@ -420,7 +420,7 @@ try {
     const r = await gh('planning.json', tk);
     if (!r.ok) throw new Error('planning introuvable (HTTP ' + r.status + ')');
     const doc = await r.json();
-    if (!doc.enc) return doc;
+    if (!doc?.enc) throw new Error('fichier non chiffré refusé');   // v3.9.18 : tout est écrit chiffré, un fichier en clair n'est pas authentique
     const key = keys[doc.v === 2 ? 2 : 1];
     if (!key) throw new Error('sécurité renforcée : ressaisis le code maître (menu › SERVICE 2.0)');
     try { const pt = await crypto.subtle.decrypt({name:'AES-GCM', iv:b2u(doc.iv)}, key, b2u([].concat(doc.ct).join(''))); return JSON.parse(new TextDecoder().decode(pt)); }

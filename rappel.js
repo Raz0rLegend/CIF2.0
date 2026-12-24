@@ -30,7 +30,7 @@ html.jour .rap{background:#fff4d9;color:#1c1300}html.jour .rap .h{color:#7a4f00}
   const past = () => { const now = $('#f_dateHeure').value || '9999'; return FICHES.filter(f => f.id !== EDIT.f.id && !f.obsOk && text(f) && (f.dateHeure || '') <= now).sort((a, b) => (b.dateHeure || '').localeCompare(a.dateHeure || '')); };
   const sameWho = () => { const n = normK($('#f_nom').value), p = normK($('#f_prenom').value), dn = $('#f_dateNaissance').value.trim(), full = /^\d{2}\/\d{2}\/\d{4}$/.test(dn) ? dn : '';
     return !n || !p ? [] : past().filter(f => normK(f.nom) === n && normK(f.prenom) === p && (!full || !f.dateNaissance || f.dateNaissance === full)).map(f => ({f, sure: !!full && f.dateNaissance === full})); };
-  const card = (f, head, sub) => `<div class="rap"><span class="h">${head} · ${esc(when(f))}</span><span class="o">${esc(text(f))}</span>${sub ? `<span class="p">${sub}</span>` : ''}<button type="button" data-rapok="${f.id}">C'est réglé</button></div>`;
+  const card = (f, head, sub) => `<div class="rap"><span class="h">${head} · ${esc(when(f))}</span><span class="o">${esc(text(f))}</span>${sub ? `<span class="p">${sub}</span>` : ''}<button type="button" data-rapok="${esc(f.id)}">C'est réglé</button></div>`;
   const put = (box, L, html) => { const h = L.slice(0, MAX).map(html).join('') + (L.length > MAX ? `<div class="rapM">+ ${L.length - MAX} observation${L.length - MAX > 1 ? 's' : ''} plus ancienne${L.length - MAX > 1 ? 's' : ''}</div>` : ''); if (box.dataset.h !== h) { box.dataset.h = h; box.innerHTML = h; } };
 
   const seen = new Set();

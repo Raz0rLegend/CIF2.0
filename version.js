@@ -2,9 +2,10 @@
    Petit fichier mis à jour seul lors des petites mises à jour (app.js n'a plus besoin d'être modifié).
    Nouveautés : seule la dernière version est détaillée, les précédentes sont résumées. */
 window.CIF = {
-  version: '3.9.17',
+  version: '3.9.18',
   modules: ['pieces.js', 'affichage.js', 'acces.js', 'fiche.js', 'outils.js', 'plaque.js', 'galerie.js', 'recherche.js', 'direct.js', 'secours.js', 'menu.js', 'theme.js', 'service2.js', 'infractions.js', 'commune.js', 'abusif.js', 'onboard.js', 'guide.js', 'fiche2.js', 'campagnes.js', 'signal.js', 'cifpush.js', 'terrain.js', 'sections.js', 'pret.js', 'amelio.js', 'rappel.js', 'mineur.js', 'recadrage.js', 'cessation.js'],
-  changelog: [ ['3.9.17',['Sécurité : tous les modules et listes sont hébergés avec l\'appli, plus aucun téléchargement depuis un site extérieur','Menu : lien vers le fichier des véhicules assurés (FVA) pour les plaques françaises']],
+  changelog: [ ['3.9.18',['Sécurité : un fichier de données non chiffré est refusé, les identifiants reçus de la liste commune sont neutralisés avant affichage']],
+    ['3.9.17',['Sécurité : tous les modules et listes sont hébergés avec l\'appli, plus aucun téléchargement depuis un site extérieur','Menu : lien vers le fichier des véhicules assurés (FVA) pour les plaques françaises']],
     ['3.9.16',['Lecture d\'une pièce : ce que tu as déjà écrit n\'est plus jamais remplacé','Fiche fermée ou changée pendant la lecture : rien n\'est écrit dans l\'autre fiche','Archiver depuis une fiche ouverte passe directement à la suivante, de la plus ancienne à la plus récente']],
     ['3.9.15',['Saisie d\'une fiche : la page ne revient plus toute seule sur le champ en cours quand tu la fais défiler']],
     ['3.9.14',['Diffusions : « Date de diffusion », distincte du jour de la saisie, affichée dans la liste et dans l\'alerte','Photo de diffusion : recadrage juste après la prise (déplacer, zoomer, pivoter)','Véhicules recherchés : le crayon permet de modifier ceux de la liste commune','Véhicule au nom d\'un proche : menu « Lien avec le propriétaire » (mère, père, épouse, ami…), repris dans la fiche envoyée']],
