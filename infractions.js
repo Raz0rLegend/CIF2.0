@@ -13,7 +13,7 @@ try {
   const b2u = b => Uint8Array.from(atob(b), c=>c.charCodeAt(0));
   async function decrypt(doc){
     if (!doc) return null;
-    if (!doc.enc) return doc;
+    if (!doc.enc) { const e = new Error('plain'); e.code = 'PLAIN'; throw e; }   // v3.9.18
     const key = window.cifS2Key?.(doc.v === 2 ? 2 : 1); if (!key) { const e = new Error('nokey'); e.code = 'NOKEY'; throw e; }
     let buf;
     try { buf = await crypto.subtle.decrypt({name:'AES-GCM', iv:b2u(doc.iv)}, key, b2u([].concat(doc.ct).join(''))); }
@@ -25,7 +25,7 @@ try {
   async function load(net){
     let doc = await dbGet('meta', META).catch(()=>null);
     if (net) {
-      try { const t = await window.cifS2Get?.('infractions.json'); if (t) { const d = JSON.parse(t); if (d && (d.enc || d.items)) { doc = d; await dbPut('meta', d, META).catch(()=>{}); } } } catch {}   /* v3.1.6 : dépôt privé, lu avec le jeton de la liaison */
+      try { const t = await window.cifS2Get?.('infractions.json'); if (t) { const d = JSON.parse(t); if (d && d.enc) { doc = d; await dbPut('meta', d, META).catch(()=>{}); } } } catch {}   /* v3.1.6 : dépôt privé, lu avec le jeton de la liaison */
     }
     return decrypt(doc);
   }
@@ -78,7 +78,7 @@ html.jour #infr .icard .immo{background:#fde3e1;color:#b3261e}
     marks.sort((a, b)=>a[0] - b[0]); const m = []; for (const x of marks) { if (m.length && x[0] <= m[m.length-1][1]) m[m.length-1][1] = Math.max(m[m.length-1][1], x[1]); else m.push(x.slice()); }
     /* norm() garde la longueur du texte (accents retirés lettre par lettre) : les positions valent pour le texte d'origine */
     let o = '', p = 0; for (const [a, b] of m) { o += esc(txt.slice(p, a)) + '<mark>' + esc(txt.slice(a, b)) + '</mark>'; p = b; } return o + esc(txt.slice(p)); };
-  const item = (e, toks) => `<button type="button" class="it" data-id="${e.id}"><b>${hl(e.lib, toks)}${e.immo ? '<span class="imm">IMMO</span>' : ''}</b><small>${esc(short(e))}</small></button>${OPEN === e.id ? card(e) : ''}`;
+  const item = (e, toks) => `<button type="button" class="it" data-id="${esc(e.id)}"><b>${hl(e.lib, toks)}${e.immo ? '<span class="imm">IMMO</span>' : ''}</b><small>${esc(short(e))}</small></button>${OPEN === e.id ? card(e) : ''}`;
   function card(e){
     if (e.renvoi) return '';
     const f = (k, v) => v ? `<div class="k">${k}</div><div class="v">${esc(v)}</div>` : '';
@@ -121,7 +121,7 @@ html.jour #infr .icard .immo{background:#fde3e1;color:#b3261e}
     const e = DATA.items.find(x=>x.id === b.dataset.id); if (!e) return;
     if (e.renvoi) { q.value = e.renvoi.replace(/^(la |le |l')/i, ''); OPEN = null; render(); sheet.querySelector('.body').scrollTop = 0; return; }
     OPEN = OPEN === e.id ? null : e.id; render();
-    const nb = out.querySelector(`.it[data-id="${e.id}"]`); if (nb && OPEN) nb.scrollIntoView({block:'nearest'});
+    const nb = out.querySelector(`.it[data-id="${CSS.escape(e.id)}"]`); if (nb && OPEN) nb.scrollIntoView({block:'nearest'});
   });
   sheet.querySelector('#infrBack').onclick = ()=>sheet.classList.add('hidden');
 

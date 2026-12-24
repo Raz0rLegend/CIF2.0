@@ -315,12 +315,12 @@ function computeGroups(){
    récent des deux qui porte la coupure ou le lien. */
 function linkHTML(a, b){
   const ha = headOf(a), hb = headOf(b), g = GROUPS.get(a.id);
-  if (g && GROUPS.get(b.id) === g) return `<div class="glink${ha === hb ? ' veh' : ''}" data-a="${a.id}" data-b="${b.id}" title="${ha === hb ? 'Même véhicule' : 'Contrôlés ensemble — appui long pour délier'}">${ICON_LINK}</div>`;
+  if (g && GROUPS.get(b.id) === g) return `<div class="glink${ha === hb ? ' veh' : ''}" data-a="${esc(a.id)}" data-b="${esc(b.id)}" title="${ha === hb ? 'Même véhicule' : 'Contrôlés ensemble — appui long pour délier'}">${ICON_LINK}</div>`;
   if (ha === hb) return '';
   const up = chronoCmp(ha, hb) > 0 ? ha : hb, dn = up === ha ? hb : ha;
-  if (cutRecent(up) && (gNear(up, dn) || close3h(up, dn))) return `<div class="glink cut" data-a="${a.id}" data-b="${b.id}" title="Délié — appui long pour relier">${ICON_UNLINK}</div>`;
+  if (cutRecent(up) && (gNear(up, dn) || close3h(up, dn))) return `<div class="glink cut" data-a="${esc(a.id)}" data-b="${esc(b.id)}" title="Délié — appui long pour relier">${ICON_UNLINK}</div>`;
   /* v3.6.1 : maillon pâle entre deux contrôles qui se suivent le même jour, à moins de 3 h : appui long pour les relier */
-  return TAB !== 'archived' && !SEL && close3h(up, dn) ? `<div class="glink add" data-a="${a.id}" data-b="${b.id}" title="Appui long pour relier ces deux contrôles">${ICON_LINK}</div>` : '';
+  return TAB !== 'archived' && !SEL && close3h(up, dn) ? `<div class="glink add" data-a="${esc(a.id)}" data-b="${esc(b.id)}" title="Appui long pour relier ces deux contrôles">${ICON_LINK}</div>` : '';
 }
 /* Maillons posés une fois la liste dans son ordre final (passagers rangés sous leur conducteur) */
 function paintLinks(){
@@ -402,9 +402,9 @@ function render(){
     const sub = [f.dateNaissance && (ageOf(f)!==null ? `${f.dateNaissance} (${ageOf(f)} ans)` : f.dateNaissance), f.nationalite].filter(Boolean).join(' | ');
     const n = (f.photos||[]).length;
     const purgeInfo = f.status==='archived' ? `Archivée le ${fmtD(f.archivedAt)}${+SETTINGS.purgeDays ? ` · suppression le ${fmtD(f.archivedAt + SETTINGS.purgeDays*DAY)}` : ''}` : '';
-    return `<article class="card${SEL&&SEL.has(f.id)?' sel':''}${effRes(f)==='Non contrôlé'?' nc':''}${f.accident?' t-acc':f.at?' t-at':f.ceea?' t-ceea':f.ipm?' t-ipm':f.vif?' t-vif':''}" data-id="${f.id}">
+    return `<article class="card${SEL&&SEL.has(f.id)?' sel':''}${effRes(f)==='Non contrôlé'?' nc':''}${f.accident?' t-acc':f.at?' t-at':f.ceea?' t-ceea':f.ipm?' t-ipm':f.vif?' t-vif':''}" data-id="${esc(f.id)}">
       ${SEL ? `<div class="chk">${SEL.has(f.id)?ICON.check:''}</div>` : ''}
-      ${n ? `<img class="thumb" data-ph="${f.photos[0]}" alt="">` : ''}
+      ${n ? `<img class="thumb" data-ph="${esc(f.photos[0])}" alt="">` : ''}
       <div class="main">
         <div class="r1"><div class="date" style="color:${resColor(f)}">${effRes(f)?`<b>${esc(effRes(f))}</b> · `:''}${esc(fmtDT(f.dateHeure))}</div><div class="name"><span class="badge ${f.type==='CIF'?'cif':''}">${esc(f.type||'CI')}</span>${f.accident?'<span class="badge acc">Accident</span>':''}${f.at?AT_BADGE:''}${f.ceea?CEEA_BADGE:''}${f.ipm?IPM_BADGE:''}${f.verif?VERIF_BADGE:''}${isMinor(f)?MINOR_BADGE:''}<span class="nm">${f.nom||f.prenom ? esc(name) : name}</span></div></div>
         ${sub || idMode(f) ? `<div class="sub idr"><span>${esc(sub)}</span>${idTag(f)}</div>` : ''}
@@ -486,12 +486,12 @@ async function openDetail(f){
   const hero = `<div class="hero"><div class="hl">
       <div class="nm">${nom||f.prenom ? `${esc(nom)} <span>${esc(f.prenom||'')}</span>` : '<span style="color:var(--muted)">Sans identité</span>'}</div>
       <div class="chips2">
-        ${!cif ? (src ? `<button type="button" class="chip" data-mate="${src.id}" style="background:${col}22;color:${col};border:1px solid ${col}66">${esc(src.resultat)} · hérité du CIF ›</button>` : '') : `<label class="chip" style="position:relative;${f.resultat ? `background:${col}22;color:${col};border:1px solid ${col}66` : 'border:1px dashed #666;color:#bdbdbd'}">${f.resultat ? esc(f.resultat) : 'Résultat'} ▾<select id="detRes" aria-label="Changer le résultat" style="position:absolute;inset:0;width:100%;height:100%;opacity:0;padding:0;border:0">${['','NDN','Oméga','CDPA','CDPU','CDPJ','Non contrôlé'].map(r=>`<option value="${r}" ${r===(f.resultat||'')?'selected':''}>${r||'—'}</option>`).join('')}</select></label>`}
+        ${!cif ? (src ? `<button type="button" class="chip" data-mate="${esc(src.id)}" style="background:${col}22;color:${col};border:1px solid ${col}66">${esc(src.resultat)} · hérité du CIF ›</button>` : '') : `<label class="chip" style="position:relative;${f.resultat ? `background:${col}22;color:${col};border:1px solid ${col}66` : 'border:1px dashed #666;color:#bdbdbd'}">${f.resultat ? esc(f.resultat) : 'Résultat'} ▾<select id="detRes" aria-label="Changer le résultat" style="position:absolute;inset:0;width:100%;height:100%;opacity:0;padding:0;border:0">${['','NDN','Oméga','CDPA','CDPU','CDPJ','Non contrôlé'].map(r=>`<option value="${r}" ${r===(f.resultat||'')?'selected':''}>${r||'—'}</option>`).join('')}</select></label>`}
         <button type="button" class="chip" id="detVerif" style="${f.verif ? 'background:#b3261e;color:#fff;border:1px solid #b3261e;font-weight:700' : 'border:1px dashed #666;color:#bdbdbd'}">VERIF</button>
         <button type="button" class="chip" id="detSds" style="${isSDS(f) ? `background:${SDS_COL};color:#fff;border:1px solid ${SDS_COL};font-weight:700` : 'border:1px dashed #666;color:#bdbdbd'}">S.D.S</button>
         <span class="chip" style="color:${col}">${ICON_CLOCK}${esc(fmtDT(f.dateHeure))}</span>
         ${f.lieuControle ? (f.geo ? `<a class="chip" href="https://maps.apple.com/?ll=${f.geo.lat},${f.geo.lng}&q=${encodeURIComponent(f.lieuControle)}" style="text-decoration:none;color:inherit">${ICON_PIN}${esc(f.lieuControle)} ›</a>` : `<span class="chip">${ICON_PIN}${esc(f.lieuControle)}</span>`) : ''}
-      </div>${mates.length ? `<div class="mates">${ICON_LINK}<span>Avec ${mates.map(m=>`<button type="button" data-mate="${m.id}">${esc(ficheName(m))}</button>`).join(', ')}</span></div>` : ''}</div><div class="vics">${vehIcons(f)}</div></div>`;
+      </div>${mates.length ? `<div class="mates">${ICON_LINK}<span>Avec ${mates.map(m=>`<button type="button" data-mate="${esc(m.id)}">${esc(ficheName(m))}</button>`).join(', ')}</span></div>` : ''}</div><div class="vics">${vehIcons(f)}</div></div>`;
   const veh = (f.vehicules||[]).map((v,i)=>panel(`Véhicule ${i+1}${v.type?` · ${v.type}`:''}`,
       [['Marque',v.marque],['Modèle',v.modele],['Couleur',v.couleur],['Propriétaire',propTxt(v)]],
       v.plaque ? plateHTML(v) : '')).join('');
@@ -508,7 +508,7 @@ async function openDetail(f){
   const ipmp = !(f.ipm||f.ceea) ? '' : panel('Examen de comportement (fiche A)', [['Heure de l\'examen',f.ipmHeure], ...IPM_GROUPS.filter(g=>g[0]!=='resume').map(([k,l])=>[l, ipmVal(f,k)]),
       ['Alcool (3 h) — aveu de la personne',f.ipmAveu],['Alcool (3 h) — aveu des témoins',f.ipmTemoins],['Dernière absorption d\'alcool',f.ipmDerniere]]);
   const ctx = panel('Contexte', [['Motif',f.motif],['Observations',f.observations]]);
-  const photos = n ? `<section class="panel"><h4><span>Photos</span><span>${n}</span></h4><div class="photos" style="padding:10px">${f.photos.map(id=>`<div class="ph" data-id="${id}"><img alt=""></div>`).join('')}</div></section>` : '';
+  const photos = n ? `<section class="panel"><h4><span>Photos</span><span>${n}</span></h4><div class="photos" style="padding:10px">${f.photos.map(id=>`<div class="ph" data-id="${esc(id)}"><img alt=""></div>`).join('')}</div></section>` : '';
   const recu = f.recu ? `<p class="hint" style="margin-top:16px;color:var(--muted);font-size:13px">Reçue par QR code le ${fmtD(f.recu)}</p>` : '';
   const arch = f.status==='archived' ? `<p class="hint" style="margin-top:16px;color:var(--muted);font-size:13px">Archivée le ${fmtD(f.archivedAt)}${+SETTINGS.purgeDays?` · suppression auto le ${fmtD(f.archivedAt+SETTINGS.purgeDays*DAY)}`:''}</p>` : '';
   $('#detBody').innerHTML = hero + (cif ? ident + acc + dep + atp + ipmp + doc + veh : veh + ident + acc + dep + atp + ipmp) + ctx + photos + recu + arch;
@@ -735,7 +735,7 @@ $('#f_nom').addEventListener('input', e=>{ const p=e.target.selectionStart; e.ta
 async function renderPhotos(){
   const ids = EDIT.f.photos;
   const box = $('#photos');
-  box.innerHTML = ids.map(id=>`<div class="ph" data-id="${id}"><img alt=""><button class="x" aria-label="Retirer la photo">${ICON.x}</button></div>`).join('')
+  box.innerHTML = ids.map(id=>`<div class="ph" data-id="${esc(id)}"><img alt=""><button class="x" aria-label="Retirer la photo">${ICON.x}</button></div>`).join('')
     + `<button class="addph" id="addph">${ICON.cam}Ajouter</button>`;
   $('#addph').onclick = ()=>$('#phInput').click();
   for (const el of box.querySelectorAll('.ph')) el.querySelector('img').src = await photoURL(el.dataset.id);
@@ -1441,7 +1441,7 @@ function idMatches(q){
 function idSugShow(){
   const box = $('#idSug'), list = idMatches($('#f_nom').value);
   if (!list.length) { box.classList.add('hidden'); box.innerHTML = ''; return; }
-  box.innerHTML = `<div style="padding:7px 12px;font-size:12px;color:#9db4d8;border-bottom:1px solid #2d4a7a">Déjà contrôlé · toucher pour reprendre l'identité</div>` + list.map(({f,n})=>`<button type="button" data-idsrc="${f.id}" style="display:block;width:100%;text-align:left;border:0;border-bottom:1px solid #22355a;background:none;color:#e6eefc;padding:10px 12px;font-size:15px">
+  box.innerHTML = `<div style="padding:7px 12px;font-size:12px;color:#9db4d8;border-bottom:1px solid #2d4a7a">Déjà contrôlé · toucher pour reprendre l'identité</div>` + list.map(({f,n})=>`<button type="button" data-idsrc="${esc(f.id)}" style="display:block;width:100%;text-align:left;border:0;border-bottom:1px solid #22355a;background:none;color:#e6eefc;padding:10px 12px;font-size:15px">
     <b>${esc((f.nom||'').toUpperCase())}</b> ${esc(f.prenom||'')}${f.dateNaissance ? ` <span style="color:#9cc0ff">· né(e) le ${esc(f.dateNaissance)}</span>` : ''}
     <br><small style="color:#9db4d8">${esc(f.type||'CI')} du ${esc(fmtDT(f.dateHeure))}${f.status==='archived'?' · archivé':''}${n>1?` · ${n} contrôles`:''}${f.lieuNaissance?` · ${esc(f.lieuNaissance)}`:''}</small></button>`).join('');
   box.classList.remove('hidden');
@@ -2520,7 +2520,7 @@ document.head.insertAdjacentHTML('beforeend', `<style>
 #viewerCap[hidden]{display:none}
 </style>`);
 function diffAlertHTML(list){
-  return list.map(({d, full})=>`<div class="dalert${full?'':' part'}">${d.photo ? `<img data-dph="${d.photo}" alt="">` : ''}<span>${full ? '<b>PERSONNE RECHERCHÉE</b>' : '<b>NOM DIFFUSÉ</b> — vérifier l\'identité'}<br>${esc(diffName(d))}${d.dn ? ` · né(e) le ${esc(d.dn)}` : ''}${d.le ? `<br>Diffusée le ${esc(d.le)}` : ''}</span></div>`).join('');
+  return list.map(({d, full})=>`<div class="dalert${full?'':' part'}">${d.photo ? `<img data-dph="${esc(d.photo)}" alt="">` : ''}<span>${full ? '<b>PERSONNE RECHERCHÉE</b>' : '<b>NOM DIFFUSÉ</b> — vérifier l\'identité'}<br>${esc(diffName(d))}${d.dn ? ` · né(e) le ${esc(d.dn)}` : ''}${d.le ? `<br>Diffusée le ${esc(d.le)}` : ''}</span></div>`).join('');
 }
 function diffLoadImgs(root){ root.querySelectorAll('img[data-dph]').forEach(async img=>{ img.src = await photoURL(img.dataset.dph); }); }
 /* Formulaire : alerte sous le nom */
@@ -2572,7 +2572,7 @@ function diffAlertShow(){
   let editId = null, phs = [], fresh = new Set(), gone = [], ia = new Set(), imp = new Map();   // imp : photo améliorée → {src, lum, net} (v3.9.8)
     // ia : photos retravaillées par IA   // phs : photos (identifiants locaux) ; fresh : ajoutées ici ; gone : photos communes retirées
   const prev = async () => {
-    $('#d_phs').innerHTML = phs.map((id, i)=>`<div class="dph"><img data-dph="${id}"${ia.has(id) ? ' data-ia="1"' : ''} alt=""><button type="button" data-rm="${i}" aria-label="Retirer la photo">✕</button>${ia.has(id) ? '<i class="iab">IA</i>' : imp.has(id) ? '<i class="iab am">AMÉLIORÉE</i>' : ''}${window.cifImprove && !ia.has(id) && (fresh.has(id) || !String(editId || '').startsWith('c:')) && ![...imp.values()].some(m=>m.src === id) && !(imp.has(id) && !imp.get(id).src) ? `<button type="button" class="amb" data-am="${id}">${imp.has(id) ? 'Régler' : 'Améliorer'}</button>` : ''}${window.photoCrop && !imp.has(id) && ![...imp.values()].some(m=>m.src === id) ? `<button type="button" class="crb" data-cr="${id}">Recadrer</button>` : ''}<label class="dia"><input type="checkbox" data-iat="${id}"${ia.has(id) ? ' checked' : ''}><span>${ia.has(id) ? 'IA ✓' : 'IA ?'}</span></label></div>`).join('');
+    $('#d_phs').innerHTML = phs.map((id, i)=>`<div class="dph"><img data-dph="${esc(id)}"${ia.has(id) ? ' data-ia="1"' : ''} alt=""><button type="button" data-rm="${i}" aria-label="Retirer la photo">✕</button>${ia.has(id) ? '<i class="iab">IA</i>' : imp.has(id) ? '<i class="iab am">AMÉLIORÉE</i>' : ''}${window.cifImprove && !ia.has(id) && (fresh.has(id) || !String(editId || '').startsWith('c:')) && ![...imp.values()].some(m=>m.src === id) && !(imp.has(id) && !imp.get(id).src) ? `<button type="button" class="amb" data-am="${esc(id)}">${imp.has(id) ? 'Régler' : 'Améliorer'}</button>` : ''}${window.photoCrop && !imp.has(id) && ![...imp.values()].some(m=>m.src === id) ? `<button type="button" class="crb" data-cr="${esc(id)}">Recadrer</button>` : ''}<label class="dia"><input type="checkbox" data-iat="${esc(id)}"${ia.has(id) ? ' checked' : ''}><span>${ia.has(id) ? 'IA ✓' : 'IA ?'}</span></label></div>`).join('');
     diffLoadImgs($('#d_phs'));
     $('#d_photo').textContent = phs.length ? `Ajouter une photo (${phs.length}/${MAXPH})` : 'Ajouter une photo';
     $('#d_photo').disabled = phs.length >= MAXPH;
@@ -2593,7 +2593,7 @@ function diffAlertShow(){
       const tag = d.shared ? `Liste commune · ${esc(d.by||'?')}` : d.nom && com.some(x=>sameP(d, x)) ? 'Ma fiche · aussi dans la liste commune' : 'Seulement sur ce téléphone';
       const btns = d.shared ? (canCom ? `<button type="button" data-da="edit" aria-label="Modifier">${ICON.edit}</button><button type="button" data-da="del" aria-label="Retirer de la liste commune">${ICON.trash}</button>` : '')
         : `<button type="button" data-da="share" aria-label="Partager la fiche complète">${ICON.share || 'Partager'}</button><button type="button" data-da="edit" aria-label="Modifier">${ICON.edit}</button><button type="button" data-da="del" aria-label="Supprimer">${ICON.trash}</button>`;
-      return `<div class="drow${d.shared?' com':''}" data-id="${d.id}">${P.length ? `<span class="phs">${P.slice(0, 2).map(id=>(d.ia || []).includes(id) ? `<span class="phw"><img data-dph="${id}" data-ia="1" alt=""><i class="iab">IA</i></span>` : `<img data-dph="${id}" alt="">`).join('')}</span>` : ''}<div class="dn"><b>${anon ? 'INCONNU' : esc((d.nom||'').toUpperCase())}</b> ${esc(d.prenom||'')}${P.length > 2 ? ` <small>· ${P.length} photos</small>` : ''}${d.motif ? `<span class="dmot">${esc(d.motif)}</span>` : ''}${d.sig ? `<span class="dmot" style="font-size:12.5px;color:var(--muted)">${esc(d.sig)}</span>` : ''}${anon ? '' : `<small style="display:block">${d.dn ? 'né(e) le ' + esc(d.dn) : 'date de naissance inconnue'}</small>`}${d.le ? `<small style="display:block">Diffusée le ${esc(d.le)}</small>` : ''}${d.end ? '<span class="eph">Éphémère · ce soir minuit</span>' : ''}<small class="ctag" style="display:block">${tag}</small></div>${!d.shared || canCom ? `<button type="button" class="okc" data-k="p" aria-label="Cessation de recherche">${ICON.check}</button>` : ''}${btns}</div>`; }).join('') : '<p class="hint" style="color:var(--muted);font-size:14px;margin:10px 0">Aucune personne en diffusion.</p>';
+      return `<div class="drow${d.shared?' com':''}" data-id="${esc(d.id)}">${P.length ? `<span class="phs">${P.slice(0, 2).map(id=>(d.ia || []).includes(id) ? `<span class="phw"><img data-dph="${esc(id)}" data-ia="1" alt=""><i class="iab">IA</i></span>` : `<img data-dph="${esc(id)}" alt="">`).join('')}</span>` : ''}<div class="dn"><b>${anon ? 'INCONNU' : esc((d.nom||'').toUpperCase())}</b> ${esc(d.prenom||'')}${P.length > 2 ? ` <small>· ${P.length} photos</small>` : ''}${d.motif ? `<span class="dmot">${esc(d.motif)}</span>` : ''}${d.sig ? `<span class="dmot" style="font-size:12.5px;color:var(--muted)">${esc(d.sig)}</span>` : ''}${anon ? '' : `<small style="display:block">${d.dn ? 'né(e) le ' + esc(d.dn) : 'date de naissance inconnue'}</small>`}${d.le ? `<small style="display:block">Diffusée le ${esc(d.le)}</small>` : ''}${d.end ? '<span class="eph">Éphémère · ce soir minuit</span>' : ''}<small class="ctag" style="display:block">${tag}</small></div>${!d.shared || canCom ? `<button type="button" class="okc" data-k="p" aria-label="Cessation de recherche">${ICON.check}</button>` : ''}${btns}</div>`; }).join('') : '<p class="hint" style="color:var(--muted);font-size:14px;margin:10px 0">Aucune personne en diffusion.</p>';
     diffLoadImgs($('#diffList'));
   }
   (window.cifDiffLists ||= []).push(()=>{ if (!sh.classList.contains('hidden')) list(); });

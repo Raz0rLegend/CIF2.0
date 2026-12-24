@@ -1207,13 +1207,13 @@ try {
       const v = f.vehRef, drv = FICHES.find(x=>x.id === f.avec);
       $('#detTitle').insertAdjacentHTML('afterbegin', PASS_BADGE);
       const html = panel(`Passager du véhicule${v.type ? ` · ${v.type}` : ''}`, [['Marque', v.marque], ['Modèle', v.modele], ['Couleur', v.couleur],
-        ['Conducteur', drv ? `<button type="button" data-mate="${drv.id}" style="border:0;background:none;color:#7fb3ff;padding:0;font-size:inherit;text-decoration:underline">${esc(ficheName(drv))}</button>` : esc(f.conducteur||''), true], ['Propriétaire', propTxt(v, true)]], v.plaque ? plateHTML(v) : '');
+        ['Conducteur', drv ? `<button type="button" data-mate="${esc(drv.id)}" style="border:0;background:none;color:#7fb3ff;padding:0;font-size:inherit;text-decoration:underline">${esc(ficheName(drv))}</button>` : esc(f.conducteur||''), true], ['Propriétaire', propTxt(v, true)]], v.plaque ? plateHTML(v) : '');
       const id = [...$('#detBody').querySelectorAll('section.panel')].find(s=>s.querySelector('h4 span')?.textContent === 'Identité');
       id ? id.insertAdjacentHTML('beforebegin', html) : $('#detBody .hero')?.insertAdjacentHTML('afterend', html);
       $('#detBody .hero .vics')?.replaceChildren(); $('#detBody .hero .vics')?.insertAdjacentHTML('beforeend', `<span class="vic" title="Passager">${SEAT}</span>`);
     }
     const pas = FICHES.filter(x=>x.passager && x.avec === f.id);
-    if (pas.length) $('#detBody .hero .hl')?.insertAdjacentHTML('beforeend', `<div class="mates">${SEAT.replace('<svg ','<svg width="16" height="16" ')}<span>Passager${pas.length>1?'s':''} : ${pas.map(m=>`<button type="button" data-mate="${m.id}">${esc(ficheName(m))}</button>`).join(', ')}</span></div>`);
+    if (pas.length) $('#detBody .hero .hl')?.insertAdjacentHTML('beforeend', `<div class="mates">${SEAT.replace('<svg ','<svg width="16" height="16" ')}<span>Passager${pas.length>1?'s':''} : ${pas.map(m=>`<button type="button" data-mate="${esc(m.id)}">${esc(ficheName(m))}</button>`).join(', ')}</span></div>`);
     /* v3.9.11 : véhicule saisi après coup (il est à la 2e personne) : rattacher les personnes déjà contrôlées, depuis leur fiche ou celle du conducteur */
     if (f.status === 'pending' && !f.passager) {
       const M = groupMates(f), veh = x => !x.passager && (x.vehicules||[]).some(v=>v.plaque || v.marque), L = veh(f) ? M.filter(x=>!x.passager && !(x.vehicules||[]).length && x.status === 'pending').map(p=>[p, f, `${ficheName(p)} était dans ce véhicule`])
