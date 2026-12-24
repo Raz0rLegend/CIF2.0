@@ -1179,7 +1179,7 @@ try {
     if (veh) { f.passager = true; f.vehRef = veh; f.conducteur = drv ? ficheName(drv) : (src.conducteur || ''); f.qualite = 'Passager'; f.vehicules = []; }
     else f.vehicules = [];
     renderVehicles(); passBox();
-    $('#geoHint').textContent = `Même contrôle que ${ficheName(src)} (heure, lieu et motif repris)`;
+    geoAlt = []; geoChoix(); $('#geoHint').textContent = `Même contrôle que ${ficheName(src)} (heure, lieu et motif repris)`;
     $('#formTitle').textContent = veh ? 'Passager du véhicule' : 'Personne du même contrôle';
     syncAge(); window.syncExp?.(); draftSoon();
   }
