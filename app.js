@@ -1239,7 +1239,8 @@ $('#f_sds').onclick = ()=>{ if (!EDIT) return; EDIT.f.sds = !sdsForm(); syncSds(
 $('#f_signa').addEventListener('change', ()=>{ syncSigna(); if ($('#f_signa').checked && !$('#f_signaAn').value) $('#f_signaAn').value = String(new Date().getFullYear()); });
 
 /* ---------- Lieu du contrôle : géolocalisation ----------
-   Le GPS reste sur le téléphone : la rue est cherchée dans lieux.js, sans réseau (v3.9.18). */
+   v3.9.19 : la rue est d'abord cherchée sur le téléphone (lieux.js), puis demandée à OpenStreetMap (Nominatim) s'il y a du réseau.
+   Seules les coordonnées sont envoyées : aucune donnée de fiche. */
 (()=>{
   const inp = $('#f_lieuControle'), row = document.createElement('div'); row.style.cssText = 'display:flex;gap:8px;align-items:stretch';
   inp.replaceWith(row); row.appendChild(inp); inp.style.flex = '1'; inp.style.minWidth = '0';
@@ -1249,15 +1250,29 @@ $('#f_signa').addEventListener('change', ()=>{ syncSigna(); if ($('#f_signa').ch
   h.insertAdjacentHTML('beforebegin', `<h3>Localisation</h3>
     <label class="f" for="s_geo">À la création d'une fiche</label>
     <select id="s_geo"><option value="addr">Remplir le lieu avec l'adresse</option><option value="gps">Coordonnées GPS seules</option><option value="off">Ne pas localiser automatiquement</option></select>
-    <p class="hint">La rue est trouvée sur le téléphone, même sans réseau : la position n'est envoyée à personne. Le bouton de localisation du formulaire reste toujours disponible.<br>Adresses : © contributeurs OpenStreetMap (licence ODbL).</p>`);
+    <p class="hint">« Adresse » : avec du réseau, seule la position (pas la fiche) est envoyée à OpenStreetMap. Sans réseau, la rue est trouvée sur le téléphone. Le bouton de localisation du formulaire reste toujours disponible.<br>Adresses : © contributeurs OpenStreetMap (licence ODbL).</p>`);
 })();
 $('#s_geo').onchange = async e=>{ SETTINGS.geoMode = e.target.value; await dbPut('meta', SETTINGS, 'settings'); };
 $('#btnSettings').addEventListener('click', ()=>{ $('#s_geo').value = SETTINGS.geoMode || 'addr'; });
-function reverseGeo(lat, lng, acc){   /* v3.9.18 : recherche faite sur le téléphone (lieux.js), rien n'est envoyé */
+function reverseGeo(lat, lng, acc){   /* recherche sur le téléphone (lieux.js), rien n'est envoyé */
   const r = window.cifLieu?.(lat, lng, acc); if (!r) return '';
   if (r.out) { const e = nearestEntry(lat, lng); geoNote = ` — position en France, ramenée à l'${e.n[0].toLowerCase() + e.n.slice(1)}`; return e.n; }
   geoAlt = r.alt || []; return r.t;
 }
+/* réponse d'OpenStreetMap, ou null (pas de réseau, trop long, rien trouvé) : le résultat du téléphone reste alors en place */
+async function osmGeo(lat, lng){
+  if (navigator.onLine === false) return null;
+  const ctl = new AbortController(), t = setTimeout(()=>ctl.abort(), 6000);
+  try {
+    const r = await fetch(`https://nominatim.openstreetmap.org/reverse?format=jsonv2&lat=${lat}&lon=${lng}&zoom=18&addressdetails=1&accept-language=fr`, {signal:ctl.signal});
+    if (!r.ok) return null;
+    const a = (await r.json()).address || {}, road = a.road || a.pedestrian || a.footway || a.square || a.place;
+    if (!road || (a.country_code && a.country_code !== 'mc')) return null;
+    const area = a.suburb || a.quarter || a.neighbourhood || a.city_district || '', city = a.city || a.town || a.village || a.municipality || 'Monaco';
+    return { num: !!a.house_number, t: [(a.house_number ? a.house_number + ' ' : '') + road, area, city].filter((x,i,arr)=>x && arr.indexOf(x)===i).join(', ') };
+  } catch { return null; } finally { clearTimeout(t); }
+}
+const rueKey = l => l.split(',')[0].replace(/ \(à proximité\)$/, '').replace(/^\d+(-\d+)?( (bis|ter)|[A-Z])? /, '').normalize('NFD').toLowerCase().replace(/[^a-z0-9]/g, '');
 /* doute entre deux rues : les adresses les plus proches en boutons sous le champ « Lieu » */
 let geoAlt = [];
 function geoChoix(){
@@ -1295,7 +1310,18 @@ async function geoFill(auto){
     if (!EDIT || EDIT.f.id !== id) return;
     const inp = $('#f_lieuControle');
     if (!inp.value.trim() || !auto) { inp.value = label || `GPS ${lat.toFixed(5)}, ${lng.toFixed(5)}`; geoChoix(); }
-    hint.textContent = `Position enregistrée (précision ± ${EDIT.f.geo.acc} m)` + (known ? ' — lieu connu' : geoNote) + (label || SETTINGS.geoMode === 'gps' ? '' : ' — adresse introuvable, coordonnées notées');
+    const say = () => { hint.textContent = `Position enregistrée (précision ± ${EDIT.f.geo.acc} m)` + (known ? ' — lieu connu' : geoNote) + (label || SETTINGS.geoMode === 'gps' ? '' : ' — adresse introuvable, coordonnées notées'); };
+    say();
+    /* en ligne : la réponse remplace celle du téléphone, sauf si l'agent a déjà changé le lieu ou si elle perd le numéro */
+    if (known || geoNote || SETTINGS.geoMode === 'gps') return;
+    const put = inp.value; if (put !== label && !/^GPS /.test(put)) return;
+    const o = await osmGeo(lat, lng);
+    if (!o || !EDIT || EDIT.f.id !== id || inp.value !== put) return;
+    const keep = !o.num && /^\d/.test(label), all = [...new Set([label, ...geoAlt])].filter(Boolean);
+    const best = keep ? label : o.t, seen = new Set();
+    geoAlt = [best, ...(keep ? [o.t] : []), ...all].filter(l=>{ const k = rueKey(l); return seen.has(k) ? false : seen.add(k); }).slice(0, 3);
+    if (geoAlt.length < 2) geoAlt = [];
+    label = best; inp.value = best; geoChoix(); say();
   } catch (e) {
     hint.textContent = e && e.code === 1 ? 'Localisation refusée : autorise-la dans Réglages iPhone › Confidentialité › Service de localisation › Safari' : (auto ? '' : 'Position introuvable, réessaie');
   } finally { geoBusy = false; }
