@@ -86,7 +86,11 @@ try {
       .map(x => ({id:x.id, title:x.title, from:x.from, to:x.to, places:x.places || [], infr:x.infr || [], closed:!!x.closed, by:x.by}));
     const r = (Array.isArray(st.campReports) ? st.campReports : []).filter(x => x.by === me || (x.with || []).includes(me)).filter(x => c.some(y => y.id === x.camp))
       .map(x => ({id:x.id, camp:x.camp, by:x.by, with:x.with || [], date:x.date, counts:x.counts || {}, status:x.status, note:x.note || ''}));
-    return {p: Array.isArray(st.diffP) ? st.diffP : [], v: Array.isArray(st.diffV) ? st.diffV : [], o: Array.isArray(st.diffOld) ? st.diffOld : [], c, r, ts: Date.now()};
+    /* v3.9.20 : PV de campagne pour le compte du mois (stats.js) : toutes les déclarations où figure l'agent, même ajouté par un collègue hors de sa campagne */
+    const all = Array.isArray(st.campaigns) ? st.campaigns : [];
+    const pv = {c: all.map(x => x.id), r: (Array.isArray(st.campReports) ? st.campReports : []).filter(x => x.date && (x.by === me || (x.with || []).includes(me)))
+      .map(x => ({id:x.id, camp:x.camp, date:x.date, status:x.status, title:String(all.find(y => y.id === x.camp)?.title || '').slice(0, 60) || 'campagne', n:Object.values(x.counts || {}).reduce((a, n) => a + (+n || 0), 0)}))};
+    return {p: Array.isArray(st.diffP) ? st.diffP : [], v: Array.isArray(st.diffV) ? st.diffV : [], o: Array.isArray(st.diffOld) ? st.diffOld : [], c, r, pv, ts: Date.now()};
   }
   /* v3.9.13 : recherches terminées (st.diffOld : la fiche + k 'p' ou 'v' + off {at, by, why : 'cess' cessation, 'fin' éphémère éteinte}).
      Rangées à part : une ancienne version de l'appli ne les voit pas. Ménage fait à chaque écriture, jamais pour lui seul. */
@@ -632,6 +636,7 @@ try {
   };
   /* v3.7.0 : campagnes (créées par les gradés dans SERVICE 2.0) ; l'agent déclare ses PV depuis CIF, un gradé valide dans SERVICE */
   window.cifCamp = () => LINK?.key ? { me: LINK.id, c: LINK.shared?.c || [], r: LINK.shared?.r || [], mates: LINK.mates?.date === iso(new Date()) ? LINK.mates.ids : [], agents: LINK.agents || {A: [], B: []} } : null;
+  window.cifCampPv = () => (LINK?.key && LINK.shared?.pv) || null;
   window.cifCampDeclare = async rep => {
     const r = Object.assign({id: comId(), by: LINK.id, at: new Date().toISOString(), status: 'wait', from: 'CIF'}, rep);
     await comEdit(st => {
