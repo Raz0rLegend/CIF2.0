@@ -499,7 +499,7 @@ async function openDetail(f){
   /* v3.9.21 : même ordre que la fenêtre « Contrôles d'identité » du logiciel de service, pour recopier sans chercher */
   const ident = panel('Identité', [['Date de naissance',f.dateNaissance && (ageOf(f)!==null ? `${f.dateNaissance} (${ageOf(f)} ans)` : f.dateNaissance)],['Lieu de naissance',f.lieuNaissance],['Sexe', f.sexe==='H'?'Homme':f.sexe==='F'?'Femme':''],['Nationalité',f.nationalite], ...(cif ? [['Filiation',f.filiation]] : []), ['Profession',f.profession], ['Adresse',f.adresse], ...(cif ? [['Téléphone',tel,true],['Signalisation',signaLabel(f)]] : [])]);
   const doc = !cif ? '' : f.docMode==='Sur dires' ? panel('Pièce d\'identité', [['Identité établie','Sur dires']])
-      : panel('Pièce d\'identité', [['Numéro',f.docNumero],['Type',docLabel(f)],['Délivré à / par',f.docLieu],['Délivré le',f.docDate]]);
+      : panel('Pièce d\'identité', [['Numéro',f.docNumero],['Type',docLabel(f)],['Délivré à / par',prefFull(f.docLieu)],['Délivré le',f.docDate]]);
   const ok = b => b ? '<span style="color:#3ccf4e">✓ photo prise</span>' : '<span style="color:#ff5a52">✗ à faire</span>';
   const acc = !f.accident ? '' : panel('Accident', [['Kilométrage',kmTxt(f.kilometrage)],['Employeur',f.employeur],['Situation familiale',f.sitFam],['E-mail',f.email?`<a href="mailto:${esc(f.email)}">${esc(f.email)}</a>`:'',true],
       ['Enfants',f.nbEnfants],['Dont à charge',f.nbCharge], ...MEMO.map(([k,l])=>[l, k==='memoGR' ? (f[k] ? '<span style="color:#3ccf4e;font-weight:700">✓ Oui</span>' : '<span style="color:#ff5a52;font-weight:700">✗ Non</span>') : ok(f[k]), true])]);
@@ -578,6 +578,7 @@ async function closeForm(save){
     E.f.verif = $('#f_verif').classList.contains('on'); E.f.signa = $('#f_signa').checked; E.f.signaAn = E.f.signa ? $('#f_signaAn').value : '';
     readVehicles(); E.f.vehicules = E.f.vehicules.filter(v=>VEH_FIELDS.some(([k])=>v[k]));
     if (E.f.type === 'CI') { for (const k of CIF_FIELDS) E.f[k] = ''; E.f.resultat = ''; E.f.signa = false; E.f.signaAn = ''; }
+    if (E.f.docLieu) E.f.docLieu = prefFull(E.f.docLieu);
     if (E.f.type === 'CIF' && E.f.docMode === 'Sur dires') for (const k of ['docType','docPays','docNumero','docDate','docLieu']) E.f[k] = '';
     if (!E.f.nom && !E.f.prenom && !E.f.observations && !E.f.photos.length && !E.f.vehicules.length) { $('#formErr').textContent = 'Renseigne au moins un nom, une observation ou une photo.'; return; }
     const miss = E.f.accident ? MEMO.filter(([k])=>k!=='memoGR' && !E.f[k]).map(m=>m[2]) : [];
@@ -792,7 +793,7 @@ function ficheSections(f){
   if (f.ipm || f.ceea) add('Examen de comportement (fiche A)', [['Heure de l\'examen',f.ipmHeure], ...IPM_GROUPS.map(([k,l])=>[l, ipmVal(f,k)]),
     ['Absorption d\'alcool (3 dernières heures) — aveu de la personne',f.ipmAveu],['Absorption d\'alcool (3 dernières heures) — aveu des témoins',f.ipmTemoins],['Dernière heure d\'absorption d\'alcool',f.ipmDerniere]]);
   if (cif) add('Document', f.docMode === 'Sur dires' ? [['Identité établie','Sur dires']]
-    : !(f.docType||f.docPays||f.docNumero||f.docDate||f.docLieu) ? [] : [['Identité établie','Pièce officielle'],['Type',docLabel(f)],['Numéro',f.docNumero],['Délivré le',f.docDate],['Délivré à / par',f.docLieu]]);
+    : !(f.docType||f.docPays||f.docNumero||f.docDate||f.docLieu) ? [] : [['Identité établie','Pièce officielle'],['Type',docLabel(f)],['Numéro',f.docNumero],['Délivré le',f.docDate],['Délivré à / par',prefFull(f.docLieu)]]);
   if (cif) addVeh();
   add('Contexte', [['Motif',f.motif],['Observations',f.observations]]);
   return S;
@@ -857,7 +858,7 @@ async function shareFiches(list){
 const SG_LEARN_MAP = [['nationalite','nats'],['naisVille','villes'],['lieuControle','lieux'],['profession','prof'],['docType','docAbbr'],['docLieu','docLieu'],['motif','motifs']];
 let LEARN = {};
 const norm = s => String(s||'').normalize('NFD').replace(/[̀-ͯ]/g,'').toLowerCase().trim();
-function sgList(key){ const seen=new Set(), out=[]; for (const v of [...(LEARN[key]||[]), ...(SG_BASE[key]||[])]) { const n=norm(v); if (n && !seen.has(n)) { seen.add(n); out.push(v); } } return out; }
+function sgList(key){ const seen=new Set(), out=[]; for (const v of [...(key === 'docLieu' ? (LEARN[key]||[]).map(prefFull) : LEARN[key]||[]), ...(SG_BASE[key]||[])]) { const n=norm(v); if (n && !seen.has(n)) { seen.add(n); out.push(v); } } return out; }
 function learnFrom(f){
   let changed = false;
   const add = (key, val) => { val=(val||'').trim(); if (!val || val.length<2 || (key==='docAbbr' && DOC_ABBR[val])) return; if (sgList(key).some(x=>norm(x)===norm(val))) return; (LEARN[key] ||= []).unshift(val); LEARN[key]=LEARN[key].slice(0,300); changed = true; };
@@ -877,6 +878,11 @@ function sgShow(inp){
   const starts = [], words = [], inc = [];
   for (const v of list) { const n = norm(v); if (n === q) continue; if (n.startsWith(q)) starts.push(v); else if (n.split(/[\s\-'/]+/).some(w=>w.startsWith(q))) words.push(v); else if (q.length>1 && n.includes(q)) inc.push(v); }
   const res = [...starts.sort((a,b)=>a.localeCompare(b,'fr')), ...words, ...inc].slice(0,8);
+  if (inp.dataset.sg === 'docLieu') {   // « pref alp », « 06 » : la préfecture complète d'abord
+    const full = prefFull(inp.value), w = q.split(/[\s\-'’]+/).filter(x=>x && !/^(de|du|des|la|le|les|d|l)$/.test(x));
+    const more = w.length > 1 ? list.filter(v=>{ const n = norm(v).split(/[\s\-'’]+/); return w.every(x=>n.some(y=>y.startsWith(x))); }) : [];
+    const uniq = [...new Set([...(norm(full) !== q ? [full] : []), ...more, ...res])].slice(0, 8); res.length = 0; res.push(...uniq);
+  }
   if (!res.length) return sgHide();
   sgInput = inp;
   sgBox.innerHTML = res.map(v=>{ const n=norm(v), i=n.indexOf(q); return `<button type="button" data-v="${esc(v)}">${i>=0 ? esc(v.slice(0,i))+'<b>'+esc(v.slice(i,i+q.length))+'</b>'+esc(v.slice(i+q.length)) : esc(v)}</button>`; }).join('');
@@ -1661,10 +1667,10 @@ function docPhrase(f){
   return { txt: d[0] + (adj ? ' ' + (fem ? adjFem(adj) : adj) : f.docPays && f.docPays !== '??' ? ` (${f.docPays})` : ''), fem, art: fem ? 'sa ' : 'son ' };
 }
 /* « pref 06 », « préf. 84 » : nom complet de la préfecture d'après le n° de département */
-const DEPTS = {'01':"de l'Ain",'02':"de l'Aisne",'03':"de l'Allier",'04':"des Alpes-de-Haute-Provence",'05':"des Hautes-Alpes",'06':"des Alpes-Maritimes",'07':"de l'Ardèche",'08':"des Ardennes",'09':"de l'Ariège",'10':"de l'Aube",'11':"de l'Aude",'12':"de l'Aveyron",'13':"des Bouches-du-Rhône",'14':"du Calvados",'15':"du Cantal",'16':"de la Charente",'17':"de la Charente-Maritime",'18':"du Cher",'19':"de la Corrèze",'2A':"de la Corse-du-Sud",'2B':"de la Haute-Corse",'21':"de la Côte-d'Or",'22':"des Côtes-d'Armor",'23':"de la Creuse",'24':"de la Dordogne",'25':"du Doubs",'26':"de la Drôme",'27':"de l'Eure",'28':"d'Eure-et-Loir",'29':"du Finistère",'30':"du Gard",'31':"de la Haute-Garonne",'32':"du Gers",'33':"de la Gironde",'34':"de l'Hérault",'35':"d'Ille-et-Vilaine",'36':"de l'Indre",'37':"d'Indre-et-Loire",'38':"de l'Isère",'39':"du Jura",'40':"des Landes",'41':"de Loir-et-Cher",'42':"de la Loire",'43':"de la Haute-Loire",'44':"de la Loire-Atlantique",'45':"du Loiret",'46':"du Lot",'47':"de Lot-et-Garonne",'48':"de la Lozère",'49':"de Maine-et-Loire",'50':"de la Manche",'51':"de la Marne",'52':"de la Haute-Marne",'53':"de la Mayenne",'54':"de Meurthe-et-Moselle",'55':"de la Meuse",'56':"du Morbihan",'57':"de la Moselle",'58':"de la Nièvre",'59':"du Nord",'60':"de l'Oise",'61':"de l'Orne",'62':"du Pas-de-Calais",'63':"du Puy-de-Dôme",'64':"des Pyrénées-Atlantiques",'65':"des Hautes-Pyrénées",'66':"des Pyrénées-Orientales",'67':"du Bas-Rhin",'68':"du Haut-Rhin",'69':"du Rhône",'70':"de la Haute-Saône",'71':"de Saône-et-Loire",'72':"de la Sarthe",'73':"de la Savoie",'74':"de la Haute-Savoie",'75':"de police de Paris",'76':"de la Seine-Maritime",'77':"de Seine-et-Marne",'78':"des Yvelines",'79':"des Deux-Sèvres",'80':"de la Somme",'81':"du Tarn",'82':"de Tarn-et-Garonne",'83':"du Var",'84':"de Vaucluse",'85':"de la Vendée",'86':"de la Vienne",'87':"de la Haute-Vienne",'88':"des Vosges",'89':"de l'Yonne",'90':"du Territoire de Belfort",'91':"de l'Essonne",'92':"des Hauts-de-Seine",'93':"de la Seine-Saint-Denis",'94':"du Val-de-Marne",'95':"du Val-d'Oise",'971':"de la Guadeloupe",'972':"de la Martinique",'973':"de la Guyane",'974':"de La Réunion",'976':"de Mayotte"};
+const DEPTS = {'01':"de l'Ain",'02':"de l'Aisne",'03':"de l'Allier",'04':"des Alpes-de-Haute-Provence",'05':"des Hautes-Alpes",'06':"des Alpes-Maritimes",'07':"de l'Ardèche",'08':"des Ardennes",'09':"de l'Ariège",'10':"de l'Aube",'11':"de l'Aude",'12':"de l'Aveyron",'13':"des Bouches-du-Rhône",'14':"du Calvados",'15':"du Cantal",'16':"de la Charente",'17':"de la Charente-Maritime",'18':"du Cher",'19':"de la Corrèze",'2A':"de la Corse-du-Sud",'2B':"de la Haute-Corse",'21':"de la Côte-d'Or",'22':"des Côtes-d'Armor",'23':"de la Creuse",'24':"de la Dordogne",'25':"du Doubs",'26':"de la Drôme",'27':"de l'Eure",'28':"d'Eure-et-Loir",'29':"du Finistère",'30':"du Gard",'31':"de la Haute-Garonne",'32':"du Gers",'33':"de la Gironde",'34':"de l'Hérault",'35':"d'Ille-et-Vilaine",'36':"de l'Indre",'37':"d'Indre-et-Loire",'38':"de l'Isère",'39':"du Jura",'40':"des Landes",'41':"de Loir-et-Cher",'42':"de la Loire",'43':"de la Haute-Loire",'44':"de la Loire-Atlantique",'45':"du Loiret",'46':"du Lot",'47':"de Lot-et-Garonne",'48':"de la Lozère",'49':"de Maine-et-Loire",'50':"de la Manche",'51':"de la Marne",'52':"de la Haute-Marne",'53':"de la Mayenne",'54':"de Meurthe-et-Moselle",'55':"de la Meuse",'56':"du Morbihan",'57':"de la Moselle",'58':"de la Nièvre",'59':"du Nord",'60':"de l'Oise",'61':"de l'Orne",'62':"du Pas-de-Calais",'63':"du Puy-de-Dôme",'64':"des Pyrénées-Atlantiques",'65':"des Hautes-Pyrénées",'66':"des Pyrénées-Orientales",'67':"du Bas-Rhin",'68':"du Haut-Rhin",'69':"du Rhône",'70':"de la Haute-Saône",'71':"de Saône-et-Loire",'72':"de la Sarthe",'73':"de la Savoie",'74':"de la Haute-Savoie",'75':"de police de Paris",'76':"de la Seine-Maritime",'77':"de Seine-et-Marne",'78':"des Yvelines",'79':"des Deux-Sèvres",'80':"de la Somme",'81':"du Tarn",'82':"de Tarn-et-Garonne",'83':"du Var",'84':"de Vaucluse",'85':"de la Vendée",'86':"de la Vienne",'87':"de la Haute-Vienne",'88':"des Vosges",'89':"de l'Yonne",'90':"du Territoire de Belfort",'91':"de l'Essonne",'92':"des Hauts-de-Seine",'93':"de la Seine-Saint-Denis",'94':"du Val-de-Marne",'95':"du Val-d'Oise",'971':"de la Guadeloupe",'972':"de la Martinique",'973':"de la Guyane",'974':"de La Réunion",'975':"de Saint-Pierre-et-Miquelon",'976':"de Mayotte"};
 /* v3.6.2 : aussi « pref AM », « préf Var », « pref Alpes-Maritimes », « pref Nice » ; « s-pref Grasse » → la sous-préfecture de Grasse */
 const DEP_ABBR = {AM:'06', BDR:'13', VAR:'83', AHP:'04', HA:'05', VAUC:'84', HS:'74', HSAV:'74', HTESAVOIE:'74', CORSEDUSUD:'2A', HAUTECORSE:'2B'};
-const PREF_VILLE = {nice:'06', toulon:'83', marseille:'13', 'digne les bains':'04', digne:'04', gap:'05', avignon:'84', annecy:'74', chambery:'73', grenoble:'38', lyon:'69', montpellier:'34', nimes:'30', ajaccio:'2A', bastia:'2B', bordeaux:'33', toulouse:'31', strasbourg:'67', lille:'59', nantes:'44', rennes:'35', perpignan:'66', valence:'26', privas:'07'};
+const PREF_VILLE = {'bourg en bresse':'01', 'laon':'02', 'moulins':'03', 'digne les bains':'04', 'digne':'04', 'gap':'05', 'nice':'06', 'privas':'07', 'charleville mezieres':'08', 'charleville':'08', 'foix':'09', 'troyes':'10', 'carcassonne':'11', 'rodez':'12', 'marseille':'13', 'caen':'14', 'aurillac':'15', 'angouleme':'16', 'la rochelle':'17', 'bourges':'18', 'tulle':'19', 'ajaccio':'2A', 'bastia':'2B', 'dijon':'21', 'saint brieuc':'22', 'gueret':'23', 'perigueux':'24', 'besancon':'25', 'valence':'26', 'evreux':'27', 'chartres':'28', 'quimper':'29', 'nimes':'30', 'toulouse':'31', 'auch':'32', 'bordeaux':'33', 'montpellier':'34', 'rennes':'35', 'chateauroux':'36', 'tours':'37', 'grenoble':'38', 'lons le saunier':'39', 'mont de marsan':'40', 'blois':'41', 'saint etienne':'42', 'le puy en velay':'43', 'le puy':'43', 'nantes':'44', 'orleans':'45', 'cahors':'46', 'agen':'47', 'mende':'48', 'angers':'49', 'saint lo':'50', 'chalons en champagne':'51', 'chalons':'51', 'chaumont':'52', 'laval':'53', 'nancy':'54', 'bar le duc':'55', 'vannes':'56', 'metz':'57', 'nevers':'58', 'lille':'59', 'beauvais':'60', 'alencon':'61', 'arras':'62', 'clermont ferrand':'63', 'pau':'64', 'tarbes':'65', 'perpignan':'66', 'strasbourg':'67', 'colmar':'68', 'lyon':'69', 'vesoul':'70', 'macon':'71', 'le mans':'72', 'chambery':'73', 'annecy':'74', 'rouen':'76', 'melun':'77', 'versailles':'78', 'niort':'79', 'amiens':'80', 'albi':'81', 'montauban':'82', 'toulon':'83', 'avignon':'84', 'la roche sur yon':'85', 'poitiers':'86', 'limoges':'87', 'epinal':'88', 'auxerre':'89', 'belfort':'90', 'evry courcouronnes':'91', 'evry':'91', 'nanterre':'92', 'bobigny':'93', 'creteil':'94', 'cergy pontoise':'95', 'cergy':'95', 'basse terre':'971', 'fort de france':'972', 'cayenne':'973', 'saint denis':'974', 'mamoudzou':'976'};
 function prefLieu(t){
   t = String(t||'').trim();
   const sp = /^(s\.?|sous)[\s-]*pr[ée]f(?:ecture|\.)?\s*(?:de\s+|d')?(.+)$/i.exec(t);
@@ -1677,6 +1683,22 @@ function prefLieu(t){
   const d = code && DEPTS[code];
   return d ? `la préfecture ${d}` : /^pr[ée]f(ecture)?\b/i.test(t) && !/^pr[ée]fecture/i.test(t) ? `la préfecture ${/^(de|du|des)\s|^d'/i.test(r) ? r : 'de ' + r}` : null;
 }
+/* v3.9.21 : champ « Délivré à / par » : « pref 06 », « préfecture du 06 », « 06 », « pref alpes 04 », « pref Digne »… → « Préfecture des Alpes-Maritimes ».
+   Ce qui n'est pas reconnu avec certitude reste tel quel. */
+function prefFull(v){
+  const t = String(v||'').trim().replace(/\s+/g, ' '); if (!t) return v;
+  if (/^(0?\d|\d{2}|2[AB]|97\d)$/i.test(t)) { const d = DEPTS[t.toUpperCase().replace(/^(\d)$/, '0$1')]; return d ? 'Préfecture ' + d : v; }
+  if (/^pr[ée]f(ecture|\.)?\s*(de\s+)?(la\s+)?police\b/i.test(t)) return t.replace(/^pr[ée]f(ecture|\.)?\s*(de\s+)?(la\s+)?police/i, 'Préfecture de police');
+  const s = /^(?:s\.?\s?p\.?|(?:s\.?\/?|sous)[\s-]*pr[ée]f(?:ecture|\.)?)\s+(?:de\s+|d')?(\D+)$/i.exec(t);
+  if (s) return 'Sous-préfecture de ' + s[1].trim().replace(/(^|[\s-])(\p{Ll})/gu, (m, a, c, i)=>i && /^(sur|les|en|le|la|de|du)(?=[\s-])/i.test(s[1].trim().slice(i + a.length)) ? m : a + c.toUpperCase());
+  if (!/^pr[ée]f/i.test(t)) return v;
+  if (/^pr[ée]f(ecture|\.)?\s*(de\s+)?paris$/i.test(t)) return 'Préfecture ' + DEPTS['75'];
+  const c = /(?:^pr[ée]f\.?|[\s(])(\d{2,3}|2[AB])\)?$/i.exec(t), d = c && DEPTS[c[1].toUpperCase()]; if (d) return 'Préfecture ' + d;
+  const p = prefLieu(t), full = p && Object.values(DEPTS).find(x=>p === 'la préfecture ' + x);
+  return full ? 'Préfecture ' + full : v;
+}
+SG_BASE.docLieu = [...SG_BASE.docLieu, ...Object.keys(DEPTS).sort().map(k=>'Préfecture ' + DEPTS[k])];
+$('#f_docLieu').addEventListener('change', e=>{ const n = prefFull(e.target.value); if (n !== e.target.value) e.target.value = n; });
 /* « FR », « Italie », « MCO », « UK »… : « par les autorités françaises / italiennes », Monaco : « par nos autorités » */
 const PAYS_ALIAS = {M:'MC',MCO:'MC',MON:'MC',UK:'GB',GBR:'GB',ANGLETERRE:'GB',F:'FR',FRA:'FR',I:'IT',ITA:'IT',D:'DE',DEU:'DE',ALL:'DE',CHE:'CH',SUI:'CH',BEL:'BE',ESP:'ES',PRT:'PT',POR:'PT',NLD:'NL',LUX:'LU',USA:'US',ROU:'RO',POL:'PL',MAR:'MA',DZA:'DZ',ALG:'DZ',TUN:'TN',AUT:'AT',GRC:'GR',RUS:'RU',UKR:'UA',TUR:'TR',CHN:'CN',SEN:'SN'};
 function paysLieu(t){

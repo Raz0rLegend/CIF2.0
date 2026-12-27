@@ -586,7 +586,7 @@ try {
       const l = L[i];
       if (!F.exp) { const m = /valable\s*jusqu.{0,4}au\s*[:.]?\s*(.*)$/i.exec(l); if (m) { const d = dateIn(m[1]); if (d) F.exp = d.v; } }
       if (!F.del) { const m = /(d[ée]livr[ée]e?\s*le|date\s*de\s*d[ée]livrance|date\s*of\s*issue)[^0-9A-Za-z]*(?:[A-Za-z ]*issue)?\s*[:.]?\s*(.*)$/i.exec(l); if (m) { const d = dateIn(m[2]) || (L[i+1] && dateIn(L[i+1])); if (d) F.del = d.v; } }
-      if (!F.aut) { const m = /\bpar\s*[:.]\s*(.{3,})$/i.exec(l); if (m) { const a = m[1].trim(), dep = /pr[ée]fecture.*?\(?\b(\d{2,3}|2[AB])\)?\s*$/i.exec(a); F.aut = dep ? `Préfecture ${dep[1].toUpperCase()}` : a[0].toUpperCase() + a.slice(1).toLowerCase(); } }
+      if (!F.aut) { const m = /\bpar\s*[:.]\s*(.{3,})$/i.exec(l); if (m) { const a = m[1].trim(), dep = /pr[ée]fecture.*?\(?\b(\d{2,3}|2[AB])\)?\s*$/i.exec(a); F.aut = dep ? prefFull(`Préfecture ${dep[1].toUpperCase()}`) : a[0].toUpperCase() + a.slice(1).toLowerCase(); } }
       if (!F.rue && /^\W*adresse|^\W*address/i.test(l)) {
         const parts = [], first = l.replace(/^\W*adresse\s*(\/\s*address)?\s*[:.]?\s*/i,'').trim();
         if (first.length > 2) parts.push(first);
