@@ -1223,7 +1223,7 @@ try {
         $('#detBody .hero')?.after(b); });
     }
     if (f.status === 'pending') {
-      $('#detBody .hero')?.insertAdjacentHTML('afterend', `<button type="button" class="addveh" id="detPass" style="margin:10px 0 0">Ajouter ${f.passager || (f.vehicules||[]).length ? 'un passager' : 'une personne au même contrôle'}</button>`);
+      ([...$('#detBody').querySelectorAll(':scope > section.panel')].pop() || $('#detBody .hero'))?.insertAdjacentHTML('afterend', `<button type="button" class="addveh" id="detPass" style="margin:8px 0 0;height:44px">Ajouter ${f.passager || (f.vehicules||[]).length ? 'un passager' : 'une personne au même contrôle'}</button>`);
       $('#detPass').onclick = ()=>openPassenger(f);
     }
   }; }

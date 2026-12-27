@@ -321,8 +321,9 @@ try {
   /* Fiche ouverte : case « Employeur » dans l'identité */
   { const _od = openDetail; openDetail = async function(f){ await _od(f); if (DETAIL !== f.id || !emp(f) || f.accident) return;
     const id = [...$('#detBody').querySelectorAll('section.panel')].find(s=>s.querySelector('h4 span')?.textContent === 'Identité'); if (!id) return;
-    const html = `<div class="cell full"><div class="k">Employeur</div><div class="v">${esc(emp(f))}</div></div>`;
     const prof = [...id.querySelectorAll('.cell')].find(c=>c.querySelector('.k')?.textContent === 'Profession');
+    const duo = prof?.classList.contains('full') && (f.profession||'').length <= 22 && emp(f).length <= 22; if (duo) prof.classList.remove('full');   // côte à côte s'ils sont courts
+    const html = `<div class="cell${duo ? '' : ' full'}"><div class="k">Employeur</div><div class="v">${esc(emp(f))}</div></div>`;
     prof ? prof.insertAdjacentHTML('afterend', html) : id.querySelector('.grid')?.insertAdjacentHTML('beforeend', html);
   }; }
 })();
