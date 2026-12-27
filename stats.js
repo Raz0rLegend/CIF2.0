@@ -19,9 +19,9 @@
 
   document.head.insertAdjacentHTML('beforeend', `<style>
 #vfPill{flex:none}
-#stPill{display:inline-flex;align-items:center;gap:11px;margin-left:auto;padding:7px 12px;min-height:34px;border-radius:18px;border:1px solid var(--line);background:var(--panel);color:var(--muted);font:inherit;font-size:14px;white-space:nowrap}
-#stPill b{color:var(--text,inherit);font-weight:700} #stPill span{display:inline-flex;align-items:center;gap:5px} #stPill svg{width:20px;height:20px}
-@media(max-width:380px){#stPill{gap:7px;padding:7px 9px;font-size:13px} #stPill svg{width:17px;height:17px} #vfBar{padding-left:10px!important;padding-right:10px!important}}
+#stPill{display:inline-flex;align-items:center;gap:9px;margin-left:auto;padding:7px 10px;min-height:34px;border-radius:18px;border:1px solid var(--line);background:var(--panel);color:var(--muted);font:inherit;font-size:13px;white-space:nowrap}
+#stPill b{color:var(--text,inherit);font-weight:700} #stPill span{display:inline-flex;align-items:center;gap:3px} #stPill svg{width:18px;height:18px}
+@media(max-width:380px){#stPill{gap:6px;padding:7px 8px;font-size:12.5px} #stPill svg{width:16px;height:16px} #vfBar{padding-left:10px!important;padding-right:10px!important}}
 #stBox{position:fixed;inset:0;z-index:29;background:rgba(0,0,0,.55);display:flex;align-items:flex-end;justify-content:center}
 #stBox>div{width:100%;max-width:560px;max-height:80vh;overflow-y:auto;background:var(--panel);border-radius:18px 18px 0 0;padding:18px 18px calc(env(safe-area-inset-bottom) + 18px)}
 #stBox h2{margin:0 0 10px;font-size:18px} #stBox table{width:100%;border-collapse:collapse;font-size:16px} #stBox th{font-size:13px;font-weight:600;color:var(--muted)}
@@ -38,8 +38,8 @@
     if (!KEY) return; sync();
     const m = ym(new Date()), c = count(m), p = $('#stPill');
     p.classList.toggle('hidden', !!VFILTER);
-    p.setAttribute('aria-label', `${name(m, {month: 'long'})} : ${c.C} CIF, ${c.M} CI deux-roues, ${c.V} CI voiture`);
-    p.innerHTML = `<span>${esc(name(m, {month: 'short'}))}</span><span>CIF <b>${c.C}</b></span><span>CI ${VICON['2RM']}<b>${c.M}</b></span><span>CI ${VICON.VL}<b>${c.V}</b></span>`;
+    p.setAttribute('aria-label', `${name(m, {month: 'long'})} : ${c.C} CIF, ${c.M} CI deux-roues, ${c.V} CI voiture, ${pvN(m)} PV`);
+    p.innerHTML = `<span>${esc(name(m, {month: 'short'}))}</span><span>CIF <b>${c.C}</b></span><span>CI ${VICON['2RM']}<b>${c.M}</b></span><span>CI ${VICON.VL}<b>${c.V}</b></span><span>PV <b>${pvN(m)}</b></span>`;
   }
   /* ---------- Détail par mois et PV ----------
      LEARN.pv  : { 'AAAA-MM-JJ': nombre }, compté à la main avec « + » (aucun motif, ni nom, ni plaque)
@@ -55,7 +55,7 @@
     const P = LEARN.pvc ||= {}, was = JSON.stringify(P), ids = new Set(D.r.map(r => r.id));
     for (const id in P) if (!ids.has(id) && D.c.includes(P[id][3])) delete P[id];   // déclaration annulée (une campagne supprimée ou archivée garde ses PV)
     for (const r of D.r) if (r.status === 'no' || !r.n) delete P[r.id]; else P[r.id] = [r.date, r.n, r.title, r.camp];
-    if (JSON.stringify(P) !== was) save();
+    if (JSON.stringify(P) !== was) { save(); paint(); }
   }
   let cur = '', day = '';   // mois affiché, jour compté
   function view() {
@@ -79,7 +79,7 @@
     if (!b) return;
     if (b.dataset.m) { cur = b.dataset.m; const t = today(); day = cur === t.slice(0, 7) ? t : cur + '-' + String(new Date(+cur.slice(0, 4), +cur.slice(5), 0).getDate()).padStart(2, '0'); }
     else if (b.dataset.day) day = b.dataset.day;
-    else if (b.dataset.n) { const P = LEARN.pv ||= {}, n = Math.max(0, Math.min(999, (P[day] || 0) + +b.dataset.n)); if (n) P[day] = n; else delete P[day]; save(); }
+    else if (b.dataset.n) { const P = LEARN.pv ||= {}, n = Math.max(0, Math.min(999, (P[day] || 0) + +b.dataset.n)); if (n) P[day] = n; else delete P[day]; save(); paint(); }
     view();
   }
   $('#stPill').onclick = () => {
