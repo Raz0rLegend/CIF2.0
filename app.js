@@ -837,6 +837,7 @@ async function shareFiches(list){
   if (!choice || choice === 'cancel') return;
   if (choice === 'sec') return;   // v3.9.5 : la suite est dans sections.js
   if (choice === 'qr') { if (SEL) { SEL = null; render(); } return window.QRS?.show(list); }
+  if (choice === 'liasse') return window.cifLiasse ? window.cifLiasse.open(list) : liasseWip();
   if (choice === 'jpg') { await shareJPG(list); if (SEL) { SEL = null; render(); } return; }
   if (choice === 'mc' || choice === 'mcd') { MC_LIGHT = choice === 'mc'; let t; try { t = list.map(mcText).join('\n\n'); } finally { MC_LIGHT = true; } await shareOut({title:list.map(ficheSubject).join(' / '), text:t}, t); if (SEL) { SEL = null; render(); } return; }
   const subject = list.map(ficheSubject).join(' / ');
@@ -2870,3 +2871,16 @@ $('#f_naisVille').addEventListener('focus', ()=>loadCities().catch(()=>{}));
 })();
 /* Ancien module de lecture de plaque (retiré en 3.5) : on libère son cache */
 setTimeout(()=>{ if (db) dbDel('meta','ocrlib').catch(()=>{}); }, 3000);
+/* v3.9.23 : « Liasse » dans la feuille d'envoi, en attendant la vraie (branche liasse) */
+(()=>{ const c = document.querySelector('#shareSheet [data-sh=cancel]'); if (c) c.insertAdjacentHTML('beforebegin', '<button data-sh="liasse"><b>Liasse</b><small>Préparer une liasse</small></button>'); })();
+function liasseWip(){
+  $('#wip')?.remove();
+  document.body.insertAdjacentHTML('beforeend', `<div id="wip" role="dialog" aria-label="Work in progress" style="position:fixed;inset:0;z-index:60;display:flex;align-items:center;justify-content:center;padding:24px;background:rgba(0,0,0,.6)">
+    <div style="width:100%;max-width:340px;padding:26px 22px 20px;border-radius:18px;border:1px solid var(--line);background:var(--panel);text-align:center">
+      <svg viewBox="0 0 24 24" width="52" height="52" fill="none" stroke="#e8a72c" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" style="display:block;margin:0 auto 12px"><path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h4M14 3v5h5M14 3l5 5v3M8.5 12.5h5M8.5 16h2.5"/><path d="m14.5 21 .6-2.6 4.4-4.4 2 2-4.4 4.4z"/></svg>
+      <div style="font-size:21px;font-weight:700">Work in progress</div>
+      <p style="margin:12px 0 20px;font-size:17px;line-height:1.45">Petit malin, je te vois traficoter&nbsp;! Une surprise arrive…</p>
+      <button type="button" class="btn">OK, je n'ai rien vu</button></div></div>`);
+  const w = $('#wip'); w.onclick = e=>{ if (e.target === w || e.target.closest('button')) w.remove(); };
+}
+{ const base = lock; lock = function(...a){ $('#wip')?.remove(); return base.apply(this, a); }; }

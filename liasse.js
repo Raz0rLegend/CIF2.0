@@ -107,7 +107,7 @@
 #ls .lig span{flex:1;min-width:0} #ls .lig small{display:block;color:var(--muted);font-size:13px} #ls .lig i{flex:0 0 22px;height:22px;border-radius:6px;border:2px solid var(--border);font-style:normal;display:flex;align-items:center;justify-content:center;font-size:15px;line-height:1} #ls .lig.on i{background:#2f6fe0;border-color:#2f6fe0;color:#fff} #ls .lig.rd i{border-radius:50%}
 #ls .pers{padding:10px 14px;margin-bottom:8px;border:1px solid var(--line);border-radius:12px;background:var(--card)} #ls .pers b{display:block;margin-bottom:7px}
 #ls select,#ls input{width:100%;min-height:46px;box-sizing:border-box;padding:9px 12px;border-radius:10px;border:1px solid var(--line);background:var(--field);color:inherit;font:inherit;font-size:16px} #ls label{display:block;margin:0 0 10px;font-size:14px;color:var(--muted)} #ls label>*{margin-top:4px;color:var(--text)}
-#ls .ok{text-align:center;padding:22px 10px 6px} #ls .ok svg{display:block;margin:0 auto} #selBar button{font-size:15px;padding:0 4px;white-space:nowrap} #ls .ok b{display:block;font-size:19px;margin-top:10px;overflow-wrap:anywhere} #ls ul{margin:6px 0;padding-left:20px;line-height:1.55} #ls footer .btn{flex:1} #ls footer .btn.go{background:#2f6fe0;color:#fff} #ls footer .btn:disabled{opacity:.4} #ls footer .btn.sec{background:none;border:1px solid var(--line);color:inherit}
+#ls .ok{text-align:center;padding:22px 10px 6px} #ls .ok svg{display:block;margin:0 auto} #ls .ok b{display:block;font-size:19px;margin-top:10px;overflow-wrap:anywhere} #ls ul{margin:6px 0;padding-left:20px;line-height:1.55} #ls footer .btn{flex:1} #ls footer .btn.go{background:#2f6fe0;color:#fff} #ls footer .btn:disabled{opacity:.4} #ls footer .btn.sec{background:none;border:1px solid var(--line);color:inherit}
 html.jour #ls .test{background:#fff6e0}
 </style>`);
   $('#detail').insertAdjacentHTML('afterend', `<div id="ls" class="sheet hidden"><div class="top"><button class="ib" id="lsBack" aria-label="Retour">${$('#detBack').innerHTML}</button><h2>Préparer une liasse</h2></div><div class="body"></div><footer class="actbar"></footer></div>`);
@@ -177,13 +177,10 @@ html.jour #ls .test{background:#fff6e0}
   $('#ls').addEventListener('change', e => { const d = e.target.dataset; if (!S) return; if (d.k) S.rep[d.k] = e.target.value.trim();
     if (d.role) { S.role[d.role] = e.target.value; if (e.target.value !== 'C') for (const f of S.L) if (S.role[f.id] === d.role) S.role[f.id] = veh(f) && !f.passager ? 'C' : 'P'; S.off.clear(); view(); } });
 
-  /* ---------- Accès : barre de sélection et fiche ouverte ---------- */
-  $('#selSend').insertAdjacentHTML('beforebegin', '<button type="button" id="selLiasse">Liasse</button>');
-  $('#selLiasse').onclick = () => { const L = FICHES.filter(f => SEL?.has(f.id)).sort((a, b) => (a.dateHeure || '').localeCompare(b.dateHeure || '')); if (!L.length) return toast('Sélectionne d\'abord les personnes concernées'); open(L); };
-  { const base = render; render = function (...a) { const r = base.apply(this, a); $('#selLiasse').disabled = !SEL?.size; return r; }; }
+  /* ---------- Accès : Envoyer › Liasse (feuille d'envoi, app.js), ou bas d'une fiche ouverte ---------- */
   { const base = openDetail; openDetail = async function (f, ...a) { const r = await base(f, ...a); if (DETAIL !== f.id) return r; $('#detLiasse')?.remove();
     $('#detBody').insertAdjacentHTML('beforeend', '<button type="button" class="addveh" id="detLiasse" style="margin:8px 0 0;height:48px">Préparer une liasse</button>');
     $('#detLiasse').onclick = () => { const x = FICHES.find(y => y.id === DETAIL); if (x) open([x, ...FICHES.filter(y => y.passager && y.avec === x.id && y.status === x.status)]); }; return r; }; }
   { const base = lock; lock = function (...a) { close(); return base.apply(this, a); }; }
-  window.cifLiasse = {fill};
+  window.cifLiasse = {fill, open: L => open(L.slice().sort((a, b) => (a.dateHeure || '').localeCompare(b.dateHeure || '')))};
 })();
