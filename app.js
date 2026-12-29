@@ -2877,10 +2877,11 @@ function liasseWip(){
   $('#wip')?.remove();
   document.body.insertAdjacentHTML('beforeend', `<div id="wip" role="dialog" aria-label="Work in progress" style="position:fixed;inset:0;z-index:60;display:flex;align-items:center;justify-content:center;padding:24px;background:rgba(0,0,0,.6)">
     <div style="width:100%;max-width:340px;padding:26px 22px 20px;border-radius:18px;border:1px solid var(--line);background:var(--panel);text-align:center">
-      <svg viewBox="0 0 24 24" width="52" height="52" fill="none" stroke="#e8a72c" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" style="display:block;margin:0 auto 12px"><path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h4M14 3v5h5M14 3l5 5v3M8.5 12.5h5M8.5 16h2.5"/><path d="m14.5 21 .6-2.6 4.4-4.4 2 2-4.4 4.4z"/></svg>
+      <div id="wipImg"><img src="surprise.gif" alt="" style="display:block;width:100%;max-width:260px;margin:0 auto 12px;border-radius:12px;background:#fff"></div>
       <div style="font-size:21px;font-weight:700">Work in progress</div>
       <p style="margin:12px 0 20px;font-size:17px;line-height:1.45">Petit malin, je te vois traficoter&nbsp;! Une surprise arrive…</p>
       <button type="button" class="btn">OK, je n'ai rien vu</button></div></div>`);
+  $('#wipImg img').onerror = ()=>{ const d = $('#wipImg'); if (d) d.innerHTML = `<svg viewBox="0 0 24 24" width="52" height="52" fill="none" stroke="#e8a72c" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" style="display:block;margin:0 auto 12px"><path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h4M14 3v5h5M14 3l5 5v3M8.5 12.5h5M8.5 16h2.5"/><path d="m14.5 21 .6-2.6 4.4-4.4 2 2-4.4 4.4z"/></svg>`; };   // hors réseau : petit logo
   const w = $('#wip'); w.onclick = e=>{ if (e.target === w || e.target.closest('button')) w.remove(); };
 }
 { const base = lock; lock = function(...a){ $('#wip')?.remove(); return base.apply(this, a); }; }
