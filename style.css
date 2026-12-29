@@ -159,8 +159,8 @@ input[type=time]{min-height:46px}
 #modal p{margin:0 0 18px;white-space:pre-line}
 #modal .row .btn{height:46px;font-size:16px}
 #shareSheet{position:fixed;inset:0;bottom:calc(-1 * var(--gb,0px));z-index:60;background:rgba(0,0,0,.55);display:flex;align-items:flex-end}
-#shareSheet .box{width:100%;padding:10px 10px calc(10px + env(safe-area-inset-bottom));display:flex;flex-direction:column;gap:8px}
-#shareSheet button{border:0;border-radius:14px;background:#2a2a2a;padding:14px 16px;text-align:left;display:flex;flex-direction:column;gap:2px}
+#shareSheet .box{width:100%;box-sizing:border-box;max-height:100%;overflow-y:auto;overscroll-behavior:contain;padding:calc(10px + env(safe-area-inset-top)) 10px calc(10px + env(safe-area-inset-bottom));display:flex;flex-direction:column;gap:8px}
+#shareSheet button{flex:none;border:0;border-radius:14px;background:#2a2a2a;padding:14px 16px;text-align:left;display:flex;flex-direction:column;gap:2px}
 #shareSheet button b{font-size:17px}
 #shareSheet button small{color:var(--muted);font-size:13px}
 #shareSheet button.cancel{text-align:center;font-weight:600;font-size:17px;background:#fff;color:#111}
