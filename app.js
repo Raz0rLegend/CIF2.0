@@ -88,7 +88,11 @@ const PROP_STE = /(^|[^A-Z])(SCTE|STE|SOCIETE|ENTREPRISE|SARL|SASU?|S\.?A\.?R\.?
 const propAsk = p => { const n = String(p||'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').toUpperCase().trim(); if (n.length < 2 || /^L\.?M\.?$|^(LUI|ELLE)[- ]?MEME$/.test(n) || PROP_STE.test(n)) return false;
   const k = s => String(s||'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').toUpperCase().trim(), a = k($('#f_nom')?.value), b = k($('#f_prenom')?.value); return !(a && b && n.includes(a) && n.includes(b)); };
 const propTxt = (v, cond) => v.proprio ? v.proprio + (v.propLien ? ` (${v.propLien.toLowerCase()}${cond ? ' du conducteur' : ''})` : '') : '';
-function propPaint(box){ const s = box.querySelector('[data-k=propLien]'), p = box.querySelector('[data-k=proprio]'); if (!s || !p) return; const on = propAsk(p.value); s.closest('.propL').hidden = !on; if (!on) s.value = ''; }
+/* v3.9.27 : accident et propriétaire différent : son identité, pour la liasse. Une société n'a que l'adresse. */
+const PROP_ACC = [['propNais','Propriétaire : né(e) le'],['propLieu','Propriétaire : lieu de naissance'],['propNat','Propriétaire : nationalité'],['propProf','Propriétaire : profession'],['propAdr','Propriétaire : adresse'],['propEmp','Propriétaire : employeur (nom et adresse)']];
+const propSte = p => PROP_STE.test(String(p||'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').toUpperCase());
+function propAccPaint(box){ const p = box.querySelector('[data-k=proprio]')?.value || '', ste = propSte(p), on = $('#f_accident').checked && (ste || propAsk(p)); box.querySelectorAll('[data-pa]').forEach(d => { d.hidden = !on || (ste && d.dataset.pa !== 'propAdr'); }); }
+function propPaint(box){ propAccPaint(box); const s = box.querySelector('[data-k=propLien]'), p = box.querySelector('[data-k=proprio]'); if (!s || !p) return; const on = propAsk(p.value); s.closest('.propL').hidden = !on; if (!on) s.value = ''; }
 document.addEventListener('input', e => { if (e.target.matches?.('#vehicles [data-k=proprio]')) { const b = e.target.closest('.veh'); propPaint(b); } });
 const PERSON_SVG = window.PERSON_SVG = '<svg viewBox="0 0 24 24" width="60%" height="60%" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" opacity=".55"><circle cx="12" cy="8" r="4"/><path d="M4 21c0-4.4 3.6-7 8-7s8 2.6 8 7"/></svg>';
 const ICON = {
@@ -493,7 +497,7 @@ async function openDetail(f){
         ${f.lieuControle ? (f.geo ? `<a class="chip" href="https://maps.apple.com/?ll=${f.geo.lat},${f.geo.lng}&q=${encodeURIComponent(f.lieuControle)}" style="text-decoration:none;color:inherit">${ICON_PIN}${esc(f.lieuControle.replace(/, Monaco$/, ''))} ›</a>` : `<span class="chip">${ICON_PIN}${esc(f.lieuControle.replace(/, Monaco$/, ''))}</span>`) : ''}
       </div>${mates.length ? `<div class="mates">${ICON_LINK}<span>Avec ${mates.map(m=>`<button type="button" data-mate="${esc(m.id)}">${esc(ficheName(m))}</button>`).join(', ')}</span></div>` : ''}</div><div class="vics">${vehIcons(f)}</div></div>`;
   const veh = (f.vehicules||[]).map((v,i)=>panel(`Véhicule ${i+1}${v.type?` · ${v.type}`:''}`,
-      [['Marque',v.marque],['Modèle',v.modele],['Couleur',v.couleur],['Propriétaire',propTxt(v)]],
+      [['Marque',v.marque],['Modèle',v.modele],['Couleur',v.couleur],['Propriétaire',propTxt(v)], ...PROP_ACC.map(([k,l])=>[l, v[k]])],
       v.plaque ? plateHTML(v) : '')).join('');
   const tel = f.telephone ? `<a href="tel:${esc(f.telephone.replace(/[^\d+]/g,''))}">${esc(f.telephone)}</a>` : '';
   /* v3.9.21 : même ordre que la fenêtre « Contrôles d'identité » du logiciel de service, pour recopier sans chercher */
@@ -609,6 +613,8 @@ const dateMask = e=>{
   e.target.value = d.length>4 ? `${d.slice(0,2)}/${d.slice(2,4)}/${d.slice(4)}` : d.length>2 ? `${d.slice(0,2)}/${d.slice(2)}` : d;
 };
 $('#f_dateNaissance').addEventListener('input', dateMask);
+$('#vehicles').addEventListener('input', e => { if (e.target.dataset.k === 'propNais') dateMask(e); });
+$('#vehicles').addEventListener('focusout', e => { const m = e.target.dataset?.k === 'propNais' && /^(\d{2})\/(\d{2})\/(\d{2})$/.exec(e.target.value.trim()); if (m) e.target.value = `${m[1]}/${m[2]}/${fullYear(m[3])}`; });
 $('#f_docDate').addEventListener('input', dateMask);
 
 /* Âge sous la date de naissance, alerte si mineur */
@@ -629,6 +635,7 @@ $('label[for=f_sitFam]').insertAdjacentHTML('beforebegin', `<label class="f" for
 $('#f_kilometrage').addEventListener('input', e=>{ const d = e.target.value.replace(/\D/g,'').slice(0,7); e.target.value = d ? (+d).toLocaleString('fr-FR').replace(/\s/g,' ') : ''; });
 function syncAcc(){ $('#accBlock').classList.toggle('hidden', !$('#f_accident').checked); }
 $('#f_accident').addEventListener('change', syncAcc);
+$('#f_accident').addEventListener('change', () => document.querySelectorAll('#vehicles .veh').forEach(propPaint));
 $('#memoPhoto').onclick = ()=>$('#phInput').click();
 function syncTaux(){ const el = $('#f_alcTaux'), c = tauxColor(el.value); el.style.color = c; el.style.borderColor = c; el.style.fontWeight = c ? '700' : ''; }
 $('#f_alcTaux').addEventListener('input', syncTaux);
@@ -652,6 +659,7 @@ function readVehicles(){
     v.type = el.querySelector('input[type=radio]:checked')?.value || '';
     for (const [k] of VEH_FIELDS) v[k] = el.querySelector(`[data-k=${k}]`).value.trim();
     v.pays = el.querySelector('[data-k=pays]').value;
+    for (const [k] of PROP_ACC) { const d = el.querySelector(`[data-pa=${k}]`), x = d.hidden ? '' : d.querySelector('input').value.trim(); if (x) v[k] = x; else delete v[k]; }
   });
 }
 function renderVehicles(){
@@ -661,7 +669,7 @@ function renderVehicles(){
     ${VEH_FIELDS.map(([k,l])=> k==='plaque'
       ? `<label class="f">Plaque</label><div class="platerow"><label class="pays"><span>${esc(v.pays||'F')}</span><small>▾</small><select data-k="pays" aria-label="Pays de la plaque">${paysOptions(v.pays||'F')}</select></label><input data-k="plaque" value="${esc(v.plaque||'')}" autocomplete="off" spellcheck="false" autocapitalize="characters"></div><div class="phint" data-k="hint" style="font-size:13px;color:#9cc0ff;margin-top:6px;min-height:0"></div>`
       : k==='propLien' ? `<div class="propL"${v.propLien ? '' : ' hidden'}><label class="f">${l}</label><select data-k="propLien" aria-label="${l}"><option value="">Choisir…</option>${Object.keys(PROP_LIENS).map(x=>`<option${v.propLien===x?' selected':''}>${x}</option>`).join('')}</select></div>`
-      : `<label class="f">${l}</label><input data-k="${k}" value="${esc(v[k]||'')}" autocomplete="off" spellcheck="false"${k==='marque'?' data-sg="brands"':''}${k==='couleur'?' data-sg="colors"':''}>`).join('')}
+      : `<label class="f">${l}</label><input data-k="${k}" value="${esc(v[k]||'')}" autocomplete="off" spellcheck="false"${k==='marque'?' data-sg="brands"':''}${k==='couleur'?' data-sg="colors"':''}>`).join('')}${PROP_ACC.map(([k,l])=>`<div data-pa="${k}" hidden><label class="f">${l}</label><input data-k="${k}" aria-label="${l}" value="${esc(v[k]||'')}" autocomplete="off" spellcheck="false"${k==='propNais'?' inputmode="numeric" placeholder="JJ/MM/AAAA" maxlength="10"':k==='propNat'?' data-sg="nats"':k==='propProf'?' data-sg="prof"':k==='propLieu'?' data-sg="villes"':''}></div>`).join('')}
   </div>`).join('');
   document.querySelectorAll('#vehicles .veh').forEach(propPaint);
 }
@@ -781,7 +789,7 @@ function ficheSections(f){
   const add = (title, rows) => { rows = rows.filter(r=>r[1]); if (rows.length) S.push([title, rows]); };
   const src = cifSource(f);
   add('', [['Date & heure',fmtDT(f.dateHeure)],['Résultat', src ? `${src.resultat} (hérité du CIF du ${fmtDT(src.dateHeure)})` : (f.type==='CIF' ? f.resultat : '')],['Vérification',f.verif?'VERIF':''],['Lieu du contrôle',f.lieuControle],['Coordonnées GPS',f.geo?`${f.geo.lat.toFixed(5)}, ${f.geo.lng.toFixed(5)}`:''],['Contrôlé(e) avec',groupMates(f).map(ficheName).join(', ')]]);
-  const addVeh = () => (f.vehicules||[]).forEach((v,i)=>add(`Véhicule ${i+1}${v.type?` — ${v.type}`:''}`, VEH_FIELDS.map(([k,l])=>[l, k==='plaque' && v.plaque ? `${v.plaque} (${v.pays||'F'} — ${PAYS_NAME[v.pays||'F']||''})` : v[k]])));
+  const addVeh = () => (f.vehicules||[]).forEach((v,i)=>add(`Véhicule ${i+1}${v.type?` — ${v.type}`:''}`, VEH_FIELDS.map(([k,l])=>[l, k==='plaque' && v.plaque ? `${v.plaque} (${v.pays||'F'} — ${PAYS_NAME[v.pays||'F']||''})` : v[k]]).concat(PROP_ACC.map(([k,l])=>[l, v[k]]))));
   if (!cif) addVeh(); // CI : le véhicule passe en premier
   add('Identité', [['Nom',(f.nom||'').toUpperCase()],['Prénom',f.prenom],['Sexe', f.sexe==='H'?'Homme':f.sexe==='F'?'Femme':''],['Date de naissance',f.dateNaissance && (ageOf(f)!==null ? `${f.dateNaissance} (${ageOf(f)} ans${isMinor(f)?' — MINEUR':''})` : f.dateNaissance)],['Lieu de naissance',f.lieuNaissance],
     ['Nationalité',f.nationalite],['Profession',f.profession],['Adresse',f.adresse], ...(cif ? [['Téléphone',f.telephone],['Filiation',f.filiation],['Signalisation',signaLabel(f)]] : [])]);

@@ -87,7 +87,7 @@
     const K = new Set([...T.fixe, ...pages]), last = Math.max(...K); P.forEach((els, i) => { if (!K.has(i)) els.forEach(x => x.remove()); else if (i === last && i < P.length - 1) els[els.length - 1].localName === 'p' && tag(els[els.length - 1], 'br').forEach(b => at(b, 'type') === 'page' && b.remove()); });   // le dernier paragraphe reste : un tableau ne peut pas finir le document
     const all = champs(body), N = {}, nb = new Map();
     for (const c of all) { let el = c.b; while (el.parentNode !== body) el = el.parentNode; c.pg = P.findIndex(x => x.includes(el)); c.eo = E.indexOf(el); if (c.ff && !c.fb) { c.i = nb.get(el) || 0; nb.set(el, c.i + 1); } c.n = c.ff ? at(kid(c.ff, 'name') || c.b, 'val') || '' : ''; c.k = c.ff && (kid(c.ff, 'ddList') ? 'L' : kid(c.ff, 'checkBox') ? 'C' : 'T'); if (c.k === 'T') c.d = nrm(txt(c)); if (c.k === 'C') c.a = autour(c); }
-    for (const R of T.set) {
+    for (const R of T.set.flatMap(r => /^\{[AB]\.PR_ADR\}$/.test(r.v || '') ? [r, {...r, i: r.i + 1, v: r.v.replace('ADR', 'EMP')}] : [r])) {   // l'employeur du propriétaire suit toujours son adresse
       if (R.si && !cond(R.si, V)) continue; const L = all.filter(c => c.k && (R.p === undefined || c.pg === R.p));
       if (R.t === 'C') { L.filter(c => c.k === 'C' && c.a[0].startsWith(nrm(R.a)) && (!R.i || c.a[1].includes(nrm(R.i)))).slice(0, 1).forEach(cocher); continue; }
       if (R.t === 'Y') { L.filter(c => c.eo === R.e && c.i === R.i && c.k === 'C').forEach(cocher); continue; }
@@ -123,7 +123,7 @@
     const v = veh(f) || {}, F = f.sexe === 'F', d = f.dateHeure || '', moto = v.type === '2RM', lui = estLui(f, v), tiers = v.proprio && !lui;
     return {NOM: (f.nom || '').toUpperCase(), PRENOM: f.prenom, NE: F ? 'née le' : 'né le', NAISSANCE: f.dateNaissance, LIEU_NAISSANCE: f.lieuNaissance, NATIONALITE: f.nationalite, FILIATION: f.filiation, ADRESSE: f.adresse, TEL: f.telephone, EMAIL: f.email, PROFESSION: f.profession, SEXE: f.sexe,
       LANGUE: /fran[cç]/i.test(f.nationalite || '') ? 'Français' : '', JUSTIF: f.docMode === 'Sur dires' ? 'sur ses dires' : f.docMode ? 'sur document officiel' : '', DOCTYPE: f.docMode === 'Sur dires' ? '' : f.docType,
-      PLAQUE: v.plaque, MARQUE: v.marque, MODELE: v.modele, COULEUR: v.couleur, TYPEVEH: TV[v.type] || '', PROPRIO: tiers ? v.proprio : '', PROPRIETE: lui ? 'Lui-même' : '', PERMIS: f.docType === 'PC' ? 'présentation physique du titre sécurisé' : '', PERMIS_DETAIL: f.docType === 'PC' ? [doc(f).n, doc(f).d].filter(Boolean).join(', ') : '', INDIC: window.cifS2Me?.() || '',
+      PLAQUE: v.plaque ? `${v.plaque} (${v.pays || 'F'})` : '', MARQUE: v.marque, MODELE: v.modele, COULEUR: v.couleur, TYPEVEH: TV[v.type] || '', PROPRIO: tiers ? v.proprio : '', PROPRIETE: lui ? 'Lui-même' : '', PERMIS: f.docType === 'PC' ? 'présentation physique du titre sécurisé' : '', PERMIS_DETAIL: f.docType === 'PC' ? [doc(f).n, doc(f).d].filter(Boolean).join(', ') : '', INDIC: window.cifS2Me?.() || '',
       DATE_FIN: d ? new Date(Date.UTC(+d.slice(0, 4), d.slice(5, 7) - 1, +d.slice(8, 10) + 1)).toISOString().slice(0, 10).split('-').reverse().join('/') : '', CONDUCTEUR: moto ? (F ? 'de la pilote' : 'du pilote') : F ? 'de la conductrice' : 'du conducteur',
       DATE: d ? `${d.slice(8, 10)}/${d.slice(5, 7)}/${d.slice(0, 4)}` : '', HEURE: d.slice(11, 16), LIEU: f.lieuControle, ALC_H: f.alcHeure, ALC1_R: f.alcTaux, STUP_H: f.stupHeure};
   }
@@ -136,7 +136,7 @@
     const o = {...V, NOMP: ficheName(f), PERE: m ? m[1] : f.filiation, MERE: m ? m[2] : '', AGE: age === '' ? '' : String(age), SIT: nrm(f.sitFam).slice(0, 4), ENF: f.nbEnfants, CHARGE: f.nbCharge, EMPLOYEUR: f.employeur, KM: f.kilometrage,
       PC_NUM: off && pc ? dc.n : '', PC_DEL: off && pc ? dc.d : '', PI_NOM: off && !pc && f.docType ? DOC_ABBR[f.docType] || f.docType : '', PI_NUM: off && !pc ? dc.n : '', PI_DEL: off && !pc ? dc.d : '',
       ALC_OUI: f.alcHeure || f.alcRes ? 1 : '', ALC_RES: f.alcRes, ALC_TX: taux(f.alcTaux), STUP_OUI: f.stupHeure || f.stupRes ? 1 : '', STUP_RES: f.stupRes, PIETON: role === 'P' ? 1 : '',
-      QUAL: role === 'C' ? (F ? 'Conductrice' : 'Conducteur') : role === 'P' ? '' : F ? 'Passagère' : 'Passager', MOTO: v.type === '2RM' ? 1 : '', VTYPE: AV[v.type] || '', PR_NOM: lui ? ficheName(f) : v.proprio || ''};
+      QUAL: role === 'C' ? (F ? 'Conductrice' : 'Conducteur') : role === 'P' ? '' : F ? 'Passagère' : 'Passager', MOTO: v.type === '2RM' ? 1 : '', VTYPE: AV[v.type] || '', PR_NOM: lui ? ficheName(f) : v.proprio || '', ...(lui ? {} : {PR_NAIS: v.propNais, PR_LIEU: v.propLieu, PR_NAT: v.propNat, PR_PROF: v.propProf, PR_ADR: v.propAdr, PR_EMP: v.propEmp})};
     if (role === 'P') for (const k of ['PLAQUE', 'MARQUE', 'MODELE', 'COULEUR', 'KM']) o[k] = '';
     return o;
   }
@@ -238,7 +238,7 @@ html.jour #ls .test{background:#fff6e0}
   async function genAcc() {
     const me = S, {P, pas, err} = parties(); if (err) return; const sh = accSh(P, pas).filter(u => !S.off.has(u.id)), g = pers(P[0].f), G = {...accG(), DATE: g.DATE, HEURE: g.HEURE, LIEU: g.LIEU}, V = {...G}, miss = [];
     const pose = (p, x) => { const v = accV(p); if (p.role !== 'P' && p.role !== 'C') { v.VTYPE = accV(p.de, 'VTYPE'); v.MOTO ||= accV(p.de, 'MOTO'); }
-      if (nrm(v.PR_NOM) === nrm(v.NOMP) && v.PR_NOM) Object.assign(v, {PR_NAIS: v.NAISSANCE, PR_LIEU: v.LIEU_NAISSANCE, PR_NAT: v.NATIONALITE, PR_PROF: v.PROFESSION, PR_ADR: v.ADRESSE});
+      if (nrm(v.PR_NOM) === nrm(v.NOMP) && v.PR_NOM) Object.assign(v, {PR_NAIS: v.NAISSANCE, PR_LIEU: v.LIEU_NAISSANCE, PR_NAT: v.NATIONALITE, PR_PROF: v.PROFESSION, PR_ADR: v.ADRESSE, PR_EMP: v.EMPLOYEUR});
       v.VEHTXT = [v.VTYPE, v.MARQUE, v.MODELE, v.COULEUR && 'de couleur ' + v.COULEUR.toLowerCase(), v.PLAQUE && 'immatriculé ' + v.PLAQUE].filter(Boolean).join(' '); v.T4 = {'Automobile': 'Auto', 'Autobus': 'Bus', 'Autocar': 'Bus', 'Poids Lourd': 'Poids Lourd'}[v.VTYPE] || ''; v.T2 = v.MOTO; if (!v.CASQUE) v.CASQUE = '';
       for (const [k, y] of Object.entries(v)) V[`${x}.${k}`] = y; return v; };
     P.forEach(p => pose(p, p.l)); pas.slice(0, 4).forEach((p, i) => pose(p, 'P' + (i + 1))); V.PASSAGERS = pas.map(p => ficheName(p.f)).join(' / '); V.AFFAIRE = [...P, ...pas].map(p => ficheName(p.f)).join(' / ');
@@ -261,7 +261,7 @@ html.jour #ls .test{background:#fff6e0}
     const btn = $('#ls [data-a=gen]'); btn.disabled = true; btn.textContent = 'Préparation…';
     try { const b = await fill(S.t, V, sh.flatMap(u => u.p)); if (S !== me) return;
       retenir(S.t.q, V);
-      const d = V.DATE ? V.DATE.slice(6) + V.DATE.slice(3, 5) + V.DATE.slice(0, 2) : ''; S.out = {sh: [{id: 'Saisie', l: 'page de saisie'}, ...sh], miss, def, files: [mkFile(b, d, V.PLAQUE || V.NOM || 'liasse')]}; }
+      const d = V.DATE ? V.DATE.slice(6) + V.DATE.slice(3, 5) + V.DATE.slice(0, 2) : ''; S.out = {sh: [{id: 'Saisie', l: 'page de saisie'}, ...sh], miss, def, files: [mkFile(b, d, V.PLAQUE.replace(/ \(.*$/, '') || V.NOM || 'liasse')]}; }
     catch (e) { console.error(e); toast('Liasse impossible : ' + (e.message || 'erreur')); } if (S === me) view();
   }
   async function mail() {

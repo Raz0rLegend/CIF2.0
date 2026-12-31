@@ -4,7 +4,7 @@
 window.CIF = {
   version: '3.9.27',
   modules: ['pieces.js', 'affichage.js', 'acces.js', 'fiche.js', 'outils.js', 'plaque.js', 'galerie.js', 'recherche.js', 'direct.js', 'secours.js', 'menu.js', 'theme.js', 'service2.js', 'infractions.js', 'commune.js', 'abusif.js', 'onboard.js', 'guide.js', 'fiche2.js', 'campagnes.js', 'signal.js', 'cifpush.js', 'terrain.js', 'sections.js', 'pret.js', 'amelio.js', 'rappel.js', 'mineur.js', 'recadrage.js', 'cessation.js', 'lieux.js', 'stats.js', 'liasse.js'],
-  changelog: [ ['3.9.27',['Liasses : essais en cours, rien ne change pour l\'instant']],
+  changelog: [ ['3.9.27',['Accident : si le véhicule est à une autre personne, tu peux saisir l\'identité du propriétaire (naissance, nationalité, profession, adresse, employeur)','Liasses : essais en cours, rien ne change pour l\'instant']],
     ['3.9.23',['Envoyer : une nouvelle ligne « Liasse » est apparue. Une surprise arrive…']],
     ['3.9.22',['Activité du mois : CIF, CI (tous genres), puis voitures et deux-roues (CI et CIF confondus), et PV. Dans le détail, la molette règle l\'activité demandée : rouge en dessous, bleu atteinte, vert dépassée']],
     ['3.9.21',['Compteur du mois : le nombre de PV est affiché avec les CIF et les CI','Fiche ouverte : informations dans l\'ordre du logiciel de service et affichage resserré, pour recopier avec moins de défilement','Pièce d\'identité, « Délivré à / par » : « préf 06 », « préfecture du 06 » ou « 06 » donne « Préfecture des Alpes-Maritimes ». Toutes les préfectures sont reconnues, par numéro, nom ou ville']],
