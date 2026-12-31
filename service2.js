@@ -450,6 +450,7 @@ try {
     if (typeof KEY !== 'undefined' && KEY && (LINK.shared || LINK.names)) { try { o.sec = await encJSON(KEY, { shared: LINK.shared || null, names: LINK.names || null }); LINK.sec = o.sec; } catch {} }
     await dbPut('meta', o, META).catch(()=>{});
   }
+  window.cifLinkSave = save;   // v3.9.28 : après un changement de code
   async function unseal(){   // au déverrouillage : relecture de la partie chiffrée, et chiffrement de ce qui serait encore en clair
     if (!LINK || typeof KEY === 'undefined' || !KEY) return;
     if (LINK.sec) { try { const d = await decJSON(KEY, LINK.sec);

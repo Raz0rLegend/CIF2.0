@@ -140,9 +140,12 @@ function writeAll(ops){ // une seule transaction : tout ou rien
 
 /* ---------- Chiffrement (AES-GCM 256, clé dérivée du code par PBKDF2) ---------- */
 let KEY = null;
-async function deriveKey(pin, salt){
+/* v3.9.28 : 600 000 tours pour tout nouveau code (comme les données partagées), 310 000 pour un code choisi avant. Le nombre est rangé avec le code
+   (auth.it) et dans la sauvegarde : le téléphone y passe tout seul au prochain changement de code. Ne jamais remettre en ligne une version plus ancienne. */
+const PIN_IT = 600000, PIN_IT0 = 310000, itOf = a => +a?.it === PIN_IT ? PIN_IT : PIN_IT0;
+async function deriveKey(pin, salt, iterations){
   const base = await crypto.subtle.importKey('raw', te.encode(pin), 'PBKDF2', false, ['deriveKey']);
-  return crypto.subtle.deriveKey({name:'PBKDF2', salt, iterations:310000, hash:'SHA-256'}, base, {name:'AES-GCM', length:256}, false, ['encrypt','decrypt']);
+  return crypto.subtle.deriveKey({name:'PBKDF2', salt, iterations, hash:'SHA-256'}, base, {name:'AES-GCM', length:256}, false, ['encrypt','decrypt']);
 }
 async function encBytes(key, buf){ const iv=crypto.getRandomValues(new Uint8Array(12)); return { iv, data: await crypto.subtle.encrypt({name:'AES-GCM',iv}, key, buf) }; }
 const decBytes = (key, r) => crypto.subtle.decrypt({name:'AES-GCM', iv:r.iv}, key, r.data);
@@ -239,9 +242,9 @@ $('#lockForm').addEventListener('submit', async e=>{
       if (!PIN_RE.test(pin)) return err('6 chiffres minimum');
       if (pin !== $('#pin2').value) return err('Les deux codes ne correspondent pas');
       const salt = crypto.getRandomValues(new Uint8Array(16));
-      KEY = await deriveKey(pin, salt);
+      KEY = await deriveKey(pin, salt, PIN_IT);
       const v = await encJSON(KEY, {ok:true});
-      await dbPut('meta', {salt, verifier:{iv:v.iv, data:v.data}, at:Date.now()}, 'auth');
+      await dbPut('meta', {salt, it:PIN_IT, verifier:{iv:v.iv, data:v.data}, at:Date.now()}, 'auth');
       PIN = pin; await openApp();
       if (await bioAvailable()) setTimeout(async ()=>{ if (KEY && await ask(`Activer ${bioName()} pour ouvrir l'appli sans taper le code ?`, 'Activer', false)) enableBio(); }, 600);
     } else {
@@ -258,7 +261,7 @@ $('#lockForm').addEventListener('submit', async e=>{
 });
 async function unlockWith(pin){
   const auth = await dbGet('meta','auth');
-  const k = await deriveKey(pin, auth.salt);
+  const k = await deriveKey(pin, auth.salt, itOf(auth));
   try { await decJSON(k, auth.verifier); } catch { return false; }
   await guardOk('pin');
   KEY = k; PIN = pin; await openApp(); setTimeout(()=>window.cifCodeAlert?.(), 4000);
@@ -1043,7 +1046,7 @@ $('#c_btn').onclick = async ()=>{
   const o=$('#c_old').value, n=$('#c_new').value, n2=$('#c_new2').value;
   const auth = await dbGet('meta','auth');
   { const w = await guardWait('pin'); if (w) return toast(`Trop d'essais : réessaie dans ${fmtWait(w)}`); }
-  try { await decJSON(await deriveKey(o, auth.salt), auth.verifier); } catch { return toast((await guardFail('pin')).replace('Code incorrect', 'Code actuel incorrect')); }
+  try { await decJSON(await deriveKey(o, auth.salt, itOf(auth)), auth.verifier); } catch { return toast((await guardFail('pin')).replace('Code incorrect', 'Code actuel incorrect')); }
   await guardOk('pin');
   if (!PIN_RE.test(n)) return toast('Nouveau code : 6 chiffres minimum');
   if (n !== n2) return toast('Les nouveaux codes ne correspondent pas');
@@ -1074,17 +1077,19 @@ async function forceRenew(){
 }
 async function changeCode(n){
   toast('Rechiffrement en cours…');
-  const salt = crypto.getRandomValues(new Uint8Array(16)), nk = await deriveKey(n, salt);
+  const salt = crypto.getRandomValues(new Uint8Array(16)), nk = await deriveKey(n, salt, PIN_IT);
   const v = await encJSON(nk, {ok:true});
   const fiches = [], photos = [], lr = await encJSON(nk, LEARN);
   for (const f of FICHES) { const r = await encJSON(nk, f); fiches.push({id:f.id, iv:r.iv, data:r.data}); }
   for (const p of await dbAll('photos')) { const r = await encBytes(nk, await decBytes(KEY, p)); photos.push({id:p.id, iv:r.iv, data:r.data}); }
+  /* v3.9.28 : copies locales des stationnements abusifs et des modèles de liasse, illisibles sinon jusqu'au prochain passage en ligne */
+  const autres = []; for (const k of ['abus', 'liasses']) { const r = await dbGet('meta', k); if (r) autres.push([k, await decBytes(KEY, r).then(d => encBytes(nk, d)).catch(() => null)]); }
   await writeAll([
-    ['meta', s=>{ s.put({salt, verifier:{iv:v.iv, data:v.data}, at:Date.now()}, 'auth'); s.put({iv:lr.iv, data:lr.data}, 'learn'); }],
+    ['meta', s=>{ s.put({salt, it:PIN_IT, verifier:{iv:v.iv, data:v.data}, at:Date.now()}, 'auth'); s.put({iv:lr.iv, data:lr.data}, 'learn'); autres.forEach(([k, r])=>r ? s.put({iv:r.iv, data:r.data}, k) : s.delete(k)); }],
     ['fiches', s=>fiches.forEach(x=>s.put(x))],
     ['photos', s=>photos.forEach(x=>s.put(x))]
   ]);
-  KEY = nk; PIN = n;
+  KEY = nk; PIN = n; await window.cifLinkSave?.();   // liste commune et noms, gardés avec la clé du code
   if (DRAFT) await saveDraft(KEY, DRAFT);
   if (await dbGet('meta','bio')) { await dbDel('meta','bio'); toast('Code modifié — réactive le déverrouillage biométrique'); syncBioUI(); } else toast('Code modifié');
 };
@@ -1106,7 +1111,7 @@ const unb64 = s => Uint8Array.from(atob(s), c=>c.charCodeAt(0));
 async function doBackup(){
   const auth = await dbGet('meta','auth');
   const pack = r => ({id:r.id, iv:b64(r.iv), data:b64(r.data)});
-  const obj = {app:'renseignement', v:1, date:new Date().toISOString(), salt:b64(auth.salt),
+  const obj = {app:'renseignement', v:1, date:new Date().toISOString(), salt:b64(auth.salt), it:itOf(auth),
     verifier:{iv:b64(auth.verifier.iv), data:b64(auth.verifier.data)},
     fiches:(await dbAll('fiches')).map(pack), photos:(await dbAll('photos')).map(pack)};
   const lrec = await dbGet('meta','learn'); if (lrec) obj.learn = {iv:b64(lrec.iv), data:b64(lrec.data)};
@@ -1147,7 +1152,7 @@ $('#backupFile').onchange = async e=>{
   if (!await ask(`Restaurer la sauvegarde du ${fmtD(obj.date)} (${obj.fiches.length} fiche(s)) ?\nToutes les données actuelles seront remplacées. Il faudra ensuite saisir le code de la sauvegarde.`, 'Restaurer')) return;
   const unpack = r => ({id:r.id, iv:unb64(r.iv), data:unb64(r.data)});
   await writeAll([
-    ['meta', s=>{ s.delete('auth'); s.delete('learn'); s.delete('bio'); s.put({salt:unb64(obj.salt), verifier:{iv:unb64(obj.verifier.iv), data:unb64(obj.verifier.data)}}, 'auth'); if (obj.learn) s.put({iv:unb64(obj.learn.iv), data:unb64(obj.learn.data)}, 'learn'); }],
+    ['meta', s=>{ s.delete('auth'); s.delete('learn'); s.delete('bio'); s.put({salt:unb64(obj.salt), it:itOf(obj), verifier:{iv:unb64(obj.verifier.iv), data:unb64(obj.verifier.data)}}, 'auth'); if (obj.learn) s.put({iv:unb64(obj.learn.iv), data:unb64(obj.learn.data)}, 'learn'); }],
     ['fiches', s=>{ s.clear(); obj.fiches.forEach(r=>s.put(unpack(r))); }],
     ['photos', s=>{ s.clear(); obj.photos.forEach(r=>s.put(unpack(r))); }]
   ]);
