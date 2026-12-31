@@ -160,6 +160,16 @@ try {
     try { const tk = await tkOpen(), r = await ghReq(`${path}?ref=main`, tk); if (r.status === 404) return true; if (!r.ok) return false;
       const d = await ghReq(path, tk, {method:'DELETE', body:JSON.stringify({message:msg || 'Photo supprimée (CIF)', sha:(await r.json()).sha, branch:'main'})}); return d.ok; } catch { return false; }
   };
+  /* v3.9.25 : modèles de liasse, chiffrés avec la clé du code maître dans le dépôt privé (liasses/modeles.json).
+     cifLiaSha() → version en ligne, '' si absente ; cifLiaGet() → modèles ; cifLiaPut(o) → version enregistrée (développeur seulement). */
+  const LIA = 'liasses/modeles.json';
+  window.cifLiaSha = async () => { const tk = await tkOpen(); if (!tk) throw new Error('liaison SERVICE 2.0 à activer (menu › SERVICE 2.0)');
+    const r = await ghReq('liasses?ref=main', tk); if (r.status === 404) return ''; if (!r.ok) throw new Error('HTTP ' + r.status); return (await r.json()).find(x => x.name === 'modeles.json')?.sha || ''; };
+  window.cifLiaGet = async () => { const r = await gh(LIA, await tkOpen()); if (!r.ok) throw new Error('HTTP ' + r.status); return decDoc(await r.json()); };
+  window.cifLiaPut = async o => { if (!canWrite() || LINK.id !== 'A29') throw new Error('réservé au développeur');
+    const tk = await tkOpen(), sha = await window.cifLiaSha(), e = await encBytes(new TextEncoder().encode(JSON.stringify(o)));
+    const r = await ghReq(LIA, tk, {method:'PUT', body:JSON.stringify({message:'Modèles de liasse mis à jour (CIF)', content:u8b(new TextEncoder().encode(JSON.stringify({enc:'AES-GCM', v:2, iv:e.iv, ct:e.ct}))), ...(sha ? {sha} : {}), branch:'main'})});
+    if (!r.ok) throw new Error('HTTP ' + r.status); return (await r.json()).content?.sha || ''; };
   const nk = s => String(s || '').normalize('NFD').replace(/[̀-ͯ]/g, '').toUpperCase().replace(/[^A-Z0-9]/g, '');
   /* v3.3.0 : fichiers chiffrés à part dans le dépôt privé (ex. stationnements abusifs), même clé que le planning (code maître).
      cifRepoRead(path) → contenu, ou null s'il n'existe pas ; cifRepoEdit(path, fn, msg) → lecture, fn(contenu) modifie, réécriture

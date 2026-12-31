@@ -1,7 +1,7 @@
 /* CIF 2.0 — liasse.js : « Préparer une liasse » (v3.9.24 : mode développeur seulement, pendant les essais).
    Personne choisie → cas (un ou plusieurs) → feuillets → vrai Word prérempli, toujours modifiable → partage (Outlook).
    Dépôt public : ce fichier ne contient que le moteur. Les modèles, le mémo des cas et la correspondance des champs forment un « pack »
-   importé par l'administrateur, gardé chiffré sur le téléphone, jamais dans ce dépôt.
+   importé une fois par le développeur, chiffré dans le dépôt privé et sur chaque téléphone relié, jamais dans ce dépôt.
    Rien n'est envoyé ni gardé : la liasse est oubliée à la fermeture de l'écran ou au verrouillage.
 
    Pack : {types:[{id, nom, court, b64 (docx), fixe:[pages], units:[[feuillet, libellé, [pages]]], cas:[{g, l:[{id, l, u:[feuillets], f:[drapeaux], d:{réponses de départ}}]}],
@@ -102,9 +102,14 @@
   /* ---------- Pack (modèles) : chiffré sur le téléphone ---------- */
   let PACK = null;
   async function packLoad() { if (PACK) return PACK; const r = await dbGet('meta', 'liasses'); if (r) try { PACK = await decJSON(KEY, r); } catch {} return PACK; }
+  const packOk = p => p?.app === 'CIF2-liasses' && Array.isArray(p.types) && p.types.length > 0;
+  async function packKeep(p, sha) { const o = {...p, sha: sha || ''}, r = await encJSON(KEY, o); await dbPut('meta', {iv: r.iv, data: r.data}, 'liasses'); return o; }
+  /* v3.9.25 : par la liaison SERVICE 2.0 ; ne télécharge que si la version en ligne a changé */
+  async function packSync() { const sha = await window.cifLiaSha(); if (!sha && PACK && window.cifS2Me?.() === 'A29') { const {sha: _, ...p} = PACK; PACK = await packKeep(p, await window.cifLiaPut(p)); toast('Modèles partagés par la liaison'); return true; }   // importés avant la 3.9.25
+    if (!sha || sha === PACK?.sha) return false; const p = await window.cifLiaGet(); if (!packOk(p)) throw new Error('modèles illisibles'); PACK = await packKeep(p, sha); return true; }
   async function packImport(file) {
-    const p = JSON.parse(await file.text()); if (p?.app !== 'CIF2-liasses' || !Array.isArray(p.types) || !p.types.length) throw new Error('ce fichier n\'est pas un pack de liasses');
-    const r = await encJSON(KEY, p); await dbPut('meta', {iv: r.iv, data: r.data}, 'liasses'); PACK = p;
+    const p = JSON.parse(await file.text()); if (!packOk(p)) throw new Error('ce fichier n\'est pas un pack de liasses');
+    PACK = await packKeep(p); try { PACK = await packKeep(p, await window.cifLiaPut(p)); return 'Modèles enregistrés et partagés par la liaison'; } catch (e) { console.error(e); return 'Modèles enregistrés ici, mais pas partagés : ' + (e.message || 'erreur'); }
   }
 
   /* ---------- Valeurs tirées de la fiche ---------- */
@@ -133,8 +138,10 @@ html.jour #ls .test{background:#fff6e0}
   let S = null;   // {L: fiches, t: type du pack, qui, cas:Set, bas:Set, off:Set, plus:Set, rep:{clé: réponse}, out}
   const close = () => { S = null; PACK = null; $('#ls').classList.add('hidden'); $('#ls .body').innerHTML = $('#ls footer').innerHTML = ''; };
   async function open(L) {
-    if (!L.length) return; await packLoad(); S = {L, t: PACK?.types[0] || null, qui: L[0].id, cas: new Set(), bas: new Set(), off: new Set(), plus: new Set(), rep: {}, out: null};
+    if (!L.length) return; await packLoad(); S = {L, t: PACK?.types[0] || null, qui: L[0].id, cas: new Set(), bas: new Set(), off: new Set(), plus: new Set(), rep: {}, out: null, wait: !PACK, err: ''};
     $('#ls').classList.remove('hidden'); $('#ls .body').scrollTop = 0; view();
+    const me = S; try { await packSync(); } catch (e) { me.err = e.message || 'erreur'; } if (S !== me) return;
+    if (me.wait) { me.wait = false; me.t = PACK?.types[0] || null; view(); }   // déjà des modèles : la nouvelle version sert à la prochaine ouverture
   }
   const who = () => S.L.find(f => f.id === S.qui), casL = () => S.t.cas.flatMap(g => g.l).filter(c => S.cas.has(c.id)), flags = () => new Set(casL().flatMap(c => c.f));
   /* feuillets du ou des cas, sans doublon, dans l'ordre du document */
@@ -156,7 +163,8 @@ html.jour #ls .test{background:#fff6e0}
   const lig = (k, v, on, l, sm) => `<button type="button" class="opt lig${on ? ' on' : ''}" data-${k}="${esc(v)}"><i>${on ? '✓' : ''}</i><span>${esc(l)}${sm ? `<small>${esc(sm)}</small>` : ''}</span></button>`;
   function view() {
     const B = $('#ls .body'), F = $('#ls footer'), y = B.scrollTop;
-    if (!S.t) { B.innerHTML = '<h3>Modèles de liasse</h3><p>Les modèles ne sont pas encore sur ce téléphone.</p><label class="imp">Importer le pack de liasses<input type="file" accept=".json,application/json" id="lsImp"></label>'; F.innerHTML = ''; return; }
+    if (!S.t) { F.innerHTML = ''; B.innerHTML = '<h3>Modèles de liasse</h3>' + (S.wait ? '<p>Téléchargement par la liaison SERVICE 2.0…</p>' : `<p>${S.err ? 'Téléchargement impossible : ' + esc(S.err) : 'Aucun modèle n\'est encore partagé.'}</p>`
+      + (window.cifS2Me?.() === 'A29' ? '<label class="imp">Importer et partager les modèles<input type="file" accept=".json,application/json" id="lsImp"></label>' : '')); return; }
     if (S.out) { const ul = L => `<ul>${L.map(m => `<li>${esc(m)}</li>`).join('')}</ul>`;
       B.innerHTML = `<div class="ok"><svg viewBox="0 0 24 24" width="54" height="54" fill="none" stroke="#3ccf4e" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><path d="m7.5 12.5 3 3 6-6.5"/></svg><b>${esc(S.out.file.name)}</b></div>
       <h3>Dans ce Word</h3>${ul(['Page de saisie', ...S.out.sh.map(s => `${s.id} · ${s.l}`)])}${S.out.miss.length ? `<h3>À compléter dans le Word</h3>${ul(S.out.miss)}` : ''}${S.out.def.length ? `<h3>Listes à vérifier (choix de départ du modèle)</h3>${ul(S.out.def)}` : ''}`;
@@ -191,7 +199,7 @@ html.jour #ls .test{background:#fff6e0}
     if (d.a === 'gen') return gen(); if (d.a === 'mail') return mail(); if (d.a === 'edit') { S.out = null; return view(); }
     if (d.cas) flip(S.cas, d.cas); else if (d.bas) flip(S.bas, d.bas); else if (d.qui) { S.qui = d.qui; S.rep = {}; } else if (d.plus) { S.plus.add(d.plus); S.off.delete(d.plus); } else if (d.sh) { if (S.plus.has(d.sh) && !feuillets().find(u => u.id === d.sh).cas) S.plus.delete(d.sh); else flip(S.off, d.sh); } else return; view(); });
   $('#ls').addEventListener('change', async e => { if (!S) return; const k = e.target.dataset.k; if (k) { S.rep[k] = e.target.value.trim(); if (k === 'PROPRIETE') view(); return; }
-    if (e.target.id === 'lsImp' && e.target.files[0]) { const me = S; try { await packImport(e.target.files[0]); if (S === me) { S.t = PACK.types[0]; view(); } toast('Modèles enregistrés'); } catch (x) { toast('Import impossible : ' + (x.message || 'erreur')); } } });
+    if (e.target.id === 'lsImp' && e.target.files[0]) { const me = S; try { const m = await packImport(e.target.files[0]); if (S === me) { S.t = PACK.types[0]; view(); } toast(m); } catch (x) { toast('Import impossible : ' + (x.message || 'erreur')); } } });
 
   /* ---------- Accès : Envoyer › Liasse (feuille d'envoi, app.js), ou bas d'une fiche ouverte ---------- */
   { const base = openDetail; openDetail = async function (f, ...a) { const r = await base(f, ...a); if (DETAIL !== f.id) return r; $('#detLiasse')?.remove(); if (!window.cifIsDev?.()) return r;
