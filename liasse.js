@@ -1,4 +1,4 @@
-/* CIF 2.0 — liasse.js : « Préparer une liasse » (branche liasse).
+/* CIF 2.0 — liasse.js : « Préparer une liasse » (v3.9.24 : mode développeur seulement, pendant les essais).
    Personne choisie → cas (un ou plusieurs) → feuillets → vrai Word prérempli, toujours modifiable → partage (Outlook).
    Dépôt public : ce fichier ne contient que le moteur. Les modèles, le mémo des cas et la correspondance des champs forment un « pack »
    importé par l'administrateur, gardé chiffré sur le téléphone, jamais dans ce dépôt.
@@ -194,7 +194,7 @@ html.jour #ls .test{background:#fff6e0}
     if (e.target.id === 'lsImp' && e.target.files[0]) { const me = S; try { await packImport(e.target.files[0]); if (S === me) { S.t = PACK.types[0]; view(); } toast('Modèles enregistrés'); } catch (x) { toast('Import impossible : ' + (x.message || 'erreur')); } } });
 
   /* ---------- Accès : Envoyer › Liasse (feuille d'envoi, app.js), ou bas d'une fiche ouverte ---------- */
-  { const base = openDetail; openDetail = async function (f, ...a) { const r = await base(f, ...a); if (DETAIL !== f.id) return r; $('#detLiasse')?.remove();
+  { const base = openDetail; openDetail = async function (f, ...a) { const r = await base(f, ...a); if (DETAIL !== f.id) return r; $('#detLiasse')?.remove(); if (!window.cifIsDev?.()) return r;
     $('#detBody').insertAdjacentHTML('beforeend', '<button type="button" class="addveh" id="detLiasse" style="margin:8px 0 0;height:48px">Préparer une liasse</button>');
     $('#detLiasse').onclick = () => { const x = FICHES.find(y => y.id === DETAIL); if (x) open([x, ...FICHES.filter(y => y.passager && y.avec === x.id && y.status === x.status)]); }; return r; }; }
   { const base = lock; lock = function (...a) { close(); return base.apply(this, a); }; }

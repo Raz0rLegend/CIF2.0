@@ -837,7 +837,7 @@ async function shareFiches(list){
   if (!choice || choice === 'cancel') return;
   if (choice === 'sec') return;   // v3.9.5 : la suite est dans sections.js
   if (choice === 'qr') { if (SEL) { SEL = null; render(); } return window.QRS?.show(list); }
-  if (choice === 'liasse') return window.cifLiasse ? window.cifLiasse.open(list) : liasseWip();
+  if (choice === 'liasse') return window.cifIsDev?.() && window.cifLiasse ? window.cifLiasse.open(list) : liasseWip();   // v3.9.24 : vraies liasses en mode développeur seulement, pendant les essais
   if (choice === 'jpg') { await shareJPG(list); if (SEL) { SEL = null; render(); } return; }
   if (choice === 'mc' || choice === 'mcd') { MC_LIGHT = choice === 'mc'; let t; try { t = list.map(mcText).join('\n\n'); } finally { MC_LIGHT = true; } await shareOut({title:list.map(ficheSubject).join(' / '), text:t}, t); if (SEL) { SEL = null; render(); } return; }
   const subject = list.map(ficheSubject).join(' / ');
