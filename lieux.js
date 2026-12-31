@@ -17,6 +17,9 @@
   const inside = (x, y, p) => { let c = false; for (let i = 0, j = p.length - 1; i < p.length; j = i++) if ((p[i][1] > y) !== (p[j][1] > y) && x < (p[j][0] - p[i][0]) * (y - p[i][1]) / (p[j][1] - p[i][1]) + p[i][0]) c = !c; return c; };
   /* → { out:true } hors de Monaco ; { t:'12 Avenue de la Costa, Monaco' } ; { t:'' } si aucune rue à moins de 150 m.
      Le numéro n'est mis que s'il est à moins de 30 m et dans la rue retenue ; sinon la rue seule. */
+  /* v3.9.27 : corrections de terrain, prioritaires sur la carte (téléphone et en ligne) : [latitude, longitude, rayon en m, rue] */
+  const FIXE = [[43.73339, 7.41373, 35, 'Boulevard du Jardin Exotique']];   // rond-point avec l'avenue Hector Otto
+  const fixe = window.cifLieuFixe = (lat, lng) => FIXE.find(f => Math.hypot((lat - f[0]) * 1e5 * KY, (lng - f[1]) * 1e5 * KX) <= f[2])?.[3] || '';
   window.cifLieu = (lat, lng, acc) => {
     const { r, a, b } = data(), x = (lng - LO) * 1e5 * KX, y = (lat - LA) * 1e5 * KY;
     if (!inside(x, y, b)) return { out: true };
@@ -24,6 +27,7 @@
     const ad = a.map(s => ({ n: s.n, h: s.h, d: s.p.length > 3 && inside(x, y, s.p) ? 0 : dist(x, y, s.p) })).filter(s => s.d < 30).sort((p, q) => p.d - q.d);
     let st = [...near].sort((p, q) => p[1] - q[1])[0], n = st ? st[0] : null;
     if (ad[0] && ad[0].d < PA && (!st || st[1] > PB)) n = ad[0].n;   // dans un immeuble, ou devant sa porte : l'adresse de l'immeuble l'emporte
+    { const f = fixe(lat, lng); if (f) n = N.indexOf(f); }
     if (n == null) n = ad[0] ? ad[0].n : null;
     if (n == null) return { t: '' };
     const lab = k => { const h = ad.find(s => s.n === k), d = near.get(k) ?? 0; return (h ? h.h + ' ' : '') + N[k] + (!h && d > 45 ? ' (à proximité)' : '') + ', Monaco'; };

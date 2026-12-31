@@ -1333,7 +1333,7 @@ async function geoFill(auto){
     const put = inp.value; if (put !== label && !/^GPS /.test(put)) return;
     const o = await osmGeo(lat, lng);
     if (!o || !EDIT || EDIT.f.id !== id || inp.value !== put) return;
-    const keep = !o.num && /^\d/.test(label), all = [...new Set([label, ...geoAlt])].filter(Boolean);
+    const keep = !!window.cifLieuFixe?.(lat, lng) || !o.num && /^\d/.test(label), all = [...new Set([label, ...geoAlt])].filter(Boolean);
     const best = keep ? label : o.t, seen = new Set();
     geoAlt = [best, ...(keep ? [o.t] : []), ...all].filter(l=>{ const k = rueKey(l); return seen.has(k) ? false : seen.add(k); }).slice(0, 3);
     if (geoAlt.length < 2) geoAlt = [];
