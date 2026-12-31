@@ -88,10 +88,10 @@ const PROP_STE = /(^|[^A-Z])(SCTE|STE|SOCIETE|ENTREPRISE|SARL|SASU?|S\.?A\.?R\.?
 const propAsk = p => { const n = String(p||'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').toUpperCase().trim(); if (n.length < 2 || /^L\.?M\.?$|^(LUI|ELLE)[- ]?MEME$/.test(n) || PROP_STE.test(n)) return false;
   const k = s => String(s||'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').toUpperCase().trim(), a = k($('#f_nom')?.value), b = k($('#f_prenom')?.value); return !(a && b && n.includes(a) && n.includes(b)); };
 const propTxt = (v, cond) => v.proprio ? v.proprio + (v.propLien ? ` (${v.propLien.toLowerCase()}${cond ? ' du conducteur' : ''})` : '') : '';
-/* v3.9.27 : accident et propriétaire différent : son identité, pour la liasse. Une société n'a que l'adresse. */
+/* v3.9.27 : accident et propriétaire différent : son identité, pour la liasse (mode développeur seulement, pendant les essais). Une société n'a que l'adresse. */
 const PROP_ACC = [['propNais','Propriétaire : né(e) le'],['propLieu','Propriétaire : lieu de naissance'],['propNat','Propriétaire : nationalité'],['propProf','Propriétaire : profession'],['propAdr','Propriétaire : adresse'],['propEmp','Propriétaire : employeur (nom et adresse)']];
 const propSte = p => PROP_STE.test(String(p||'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').toUpperCase());
-function propAccPaint(box){ const p = box.querySelector('[data-k=proprio]')?.value || '', ste = propSte(p), on = $('#f_accident').checked && (ste || propAsk(p)); box.querySelectorAll('[data-pa]').forEach(d => { d.hidden = !on || (ste && d.dataset.pa !== 'propAdr'); }); }
+function propAccPaint(box){ const p = box.querySelector('[data-k=proprio]')?.value || '', ste = propSte(p), on = !!window.cifIsDev?.() && $('#f_accident').checked && (ste || propAsk(p)); box.querySelectorAll('[data-pa]').forEach(d => { d.hidden = !on || (ste && d.dataset.pa !== 'propAdr'); }); }
 function propPaint(box){ propAccPaint(box); const s = box.querySelector('[data-k=propLien]'), p = box.querySelector('[data-k=proprio]'); if (!s || !p) return; const on = propAsk(p.value); s.closest('.propL').hidden = !on; if (!on) s.value = ''; }
 document.addEventListener('input', e => { if (e.target.matches?.('#vehicles [data-k=proprio]')) { const b = e.target.closest('.veh'); propPaint(b); } });
 const PERSON_SVG = window.PERSON_SVG = '<svg viewBox="0 0 24 24" width="60%" height="60%" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" opacity=".55"><circle cx="12" cy="8" r="4"/><path d="M4 21c0-4.4 3.6-7 8-7s8 2.6 8 7"/></svg>';
@@ -659,7 +659,7 @@ function readVehicles(){
     v.type = el.querySelector('input[type=radio]:checked')?.value || '';
     for (const [k] of VEH_FIELDS) v[k] = el.querySelector(`[data-k=${k}]`).value.trim();
     v.pays = el.querySelector('[data-k=pays]').value;
-    for (const [k] of PROP_ACC) { const d = el.querySelector(`[data-pa=${k}]`), x = d.hidden ? '' : d.querySelector('input').value.trim(); if (x) v[k] = x; else delete v[k]; }
+    if (window.cifIsDev?.()) for (const [k] of PROP_ACC) { const d = el.querySelector(`[data-pa=${k}]`), x = d.hidden ? '' : d.querySelector('input').value.trim(); if (x) v[k] = x; else delete v[k]; }
   });
 }
 function renderVehicles(){
