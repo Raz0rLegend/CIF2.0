@@ -2,9 +2,9 @@
    Petit fichier mis à jour seul lors des petites mises à jour (app.js n'a plus besoin d'être modifié).
    Nouveautés : seule la dernière version est détaillée, les précédentes sont résumées. */
 window.CIF = {
-  version: '3.9.29',
+  version: '4.0.0',
   modules: ['pieces.js', 'affichage.js', 'acces.js', 'fiche.js', 'outils.js', 'plaque.js', 'galerie.js', 'recherche.js', 'direct.js', 'secours.js', 'menu.js', 'theme.js', 'service2.js', 'infractions.js', 'commune.js', 'abusif.js', 'onboard.js', 'guide.js', 'fiche2.js', 'campagnes.js', 'signal.js', 'cifpush.js', 'terrain.js', 'sections.js', 'pret.js', 'amelio.js', 'rappel.js', 'mineur.js', 'recadrage.js', 'cessation.js', 'lieux.js', 'stats.js', 'liasse.js'],
-  changelog: [ ['3.9.29',['Main courante : l\'accord au féminin est respecté (« non défavorablement notée », « inconnue »)','Sauvegarde : un fichier abîmé est refusé avant de toucher aux fiches','Corrections : CIF 2.0 et SERVICE 2.0 gardent chacun leurs fichiers hors ligne lors des mises à jour']],
+  changelog: [ ['4.0.0',['Main courante : l\'accord au féminin est respecté (« non défavorablement notée », « inconnue »)','Sauvegarde : un fichier abîmé est refusé avant de toucher aux fiches','Corrections : CIF 2.0 et SERVICE 2.0 gardent chacun leurs fichiers hors ligne lors des mises à jour']],
     ['3.9.28',['Sécurité : la clé qui protège les fiches est deux fois plus longue à calculer. Rien à faire, elle s\'applique à ton prochain changement de code','Changement de code : les diffusions, les stationnements abusifs et les noms restent disponibles sans réseau']],
     ['3.9.27',['Lieu du contrôle : le boulevard du Jardin Exotique est reconnu jusqu\'au rond-point de l\'avenue Hector Otto','Liasses : essais en cours, rien ne change pour l\'instant']],
     ['3.9.23',['Envoyer : une nouvelle ligne « Liasse » est apparue. Une surprise arrive…']],
