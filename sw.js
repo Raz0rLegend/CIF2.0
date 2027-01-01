@@ -8,6 +8,8 @@
 // v3.5.7 : cache renommé (cif-v6) : à l'installation de ce fichier, chaque téléphone jette tout l'ancien cache et recharge
 //   l'appli depuis internet (débloque les appareils restés sur une ancienne version, ex. 3.0.0 sur Android).
 //   Un fichier qui ne peut pas être mis en cache (mémoire pleine…) est quand même servi à jour depuis internet.
+importScripts('./canal-sw.js');   // v4.0.0 : canal développeur, éteint sauf choix dans le mode développeur
+Canal.setup({ name: 'canal-cif', repo: 'Raz0rLegend/CIF2.0' });
 const CACHE = 'cif-v6';
 const CORE = ['./', './index.html', './app.js', './data.js', './style.css', './version.js', './manifest.webmanifest',
   './logo.png', './logo-controle.png', './icon-180.png', './icon-192.png', './icon-512.png'];
@@ -64,13 +66,14 @@ self.addEventListener('fetch', e => {
   if (req.method !== 'GET' || u.origin !== location.origin) return;
   if (u.pathname.includes('/lib/')) return;   // v3.9.17 : modules volumineux, déjà rangés (et vérifiés) dans la base du téléphone
   const reload = req.cache === 'reload' || req.cache === 'no-store';
-  if (u.pathname.endsWith('/version.js')) { e.respondWith(versionFirst(req, e, reload)); return; }
+  const normal = () => serve(req, e, u, reload);
+  e.respondWith(Canal.off() ? normal() : Canal.get(req, u).then(r => r || normal()));
+});
+async function serve(req, e, u, reload) {
+  if (u.pathname.endsWith('/version.js')) return versionFirst(req, e, reload);
   // Bouton « Mettre à jour » : réseau obligatoire
-  if (reload) {
-    e.respondWith(net(req).catch(() => fromCache(req).then(r => r || Response.error())));
-    return;
-  }
-  e.respondWith((async () => {
+  if (reload) return net(req).catch(() => fromCache(req).then(r => r || Response.error()));
+  {
     const hit = await caches.match(req);
     if (hit) {
       if (!u.search) e.waitUntil(net(req).catch(() => {}));   // fichier non versionné : mise à jour discrète pour le prochain lancement
@@ -78,8 +81,8 @@ self.addEventListener('fetch', e => {
     }
     try { return await net(req); }
     catch { return (await fromCache(req)) || Response.error(); }
-  })());
-});
+  }
+}
 
 // v3.8.0 (préparé) : notifications envoyées par le relais (texte neutre, chiffré de bout en bout ; aucune donnée de fiche)
 /* titre = le sujet (« Campagnes », « Missions du jour »…) : le nom de l'appli est déjà affiché par le téléphone */

@@ -257,6 +257,7 @@ try {
       <p class="hint">Outils de dépannage. Le rapport copié ne contient aucune donnée de fiche.</p>
       <label class="switch"><input type="checkbox" id="dvScan"><span class="sw"></span><span class="swl">Test de lecture des pièces (photothèque + texte lu)</span></label>
       <label class="switch"><input type="checkbox" id="dvKb"><span class="sw"></span><span class="swl">Bandeau jaune de diagnostic du clavier</span></label>
+      <div id="dvCanal"></div>
       <label class="f">Informations</label><pre id="dvInfo">…</pre>
       <label class="f">Modules</label><pre id="dvMods">Toucher « Vérifier les modules ».</pre>
       <label class="f">Journal d'erreurs</label><pre id="dvErr"></pre>
@@ -265,6 +266,7 @@ try {
       <div class="row2"><button class="btn sec" id="dvOcr">Réinstaller la lecture</button><button class="btn sec" id="dvOut">Quitter le mode</button></div>
       <p class="hint">« Vider le cache » recharge l'appli depuis internet sans toucher aux fiches. « Réinstaller la lecture » retélécharge le module de lecture des pièces au prochain scan.</p>`;
     const sw = (id, key, after) => { const c = document.getElementById(id); c.checked = LS(key) === '1'; c.onchange = ()=>{ LS(key, c.checked ? '1' : '0'); after?.(); }; };
+    window.Canal?.box(document.getElementById('dvCanal'));
     sw('dvScan', 'cifScanDbg', ()=>window.cifScanSync?.());
     sw('dvKb', 'cifKbDbg', ()=>window.cifKbSync?.());
     document.getElementById('dvCopy').onclick = async ()=>{
