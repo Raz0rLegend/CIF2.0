@@ -44,6 +44,7 @@ try {
     face:'<path d="M4 8V6a2 2 0 0 1 2-2h2M16 4h2a2 2 0 0 1 2 2v2M20 16v2a2 2 0 0 1-2 2h-2M8 20H6a2 2 0 0 1-2-2v-2"/><path d="M9 9.5v1M15 9.5v1M12 9.5v3.5h-1M9.5 15.5c1.5 1.2 3.5 1.2 5 0"/>',
     disk:'<path d="M5 3h11l3 3v13a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2z"/><path d="M7 3v5h8V3M7 21v-7h10v7"/>',
     refresh:'<path d="M21 12a9 9 0 1 1-2.6-6.4L21 8M21 3v5h-5"/>',
+    help:'<circle cx="12" cy="12" r="9"/><path d="M9.5 9a2.5 2.5 0 1 1 3.5 2.3c-.6.3-1 .9-1 1.6V14M12 17.5v.5"/>',
     info:'<circle cx="12" cy="12" r="9"/><path d="M12 11v6M12 7.5v.5"/>',
     qr:'<rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><path d="M14 14h3v3M21 14v.5M17 21h4v-4M14 21v-3"/>',
     code:'<path d="m8 8-5 4 5 4M16 8l5 4-5 4M14 5l-4 14"/>',
@@ -121,7 +122,6 @@ html.jour .btn.sec{color:#141414}
       '*'
     ]],
     ['Application', [
-      {act:'#btnGuide', icon:'info', label:'Guide de démarrage'},
       {act:'#btnUpdate', icon:'refresh'},
       {page:'Application', icon:'info', label:'Nouveautés', title:'Application', tag:()=>'v' + ver()},
       {els:['#devBtn','#devCode','#devSec','#storageInfo'], icon:'code', label:'Mode développeur', cls:'dev', title:'Mode développeur'},
@@ -155,6 +155,7 @@ html.jour .btn.sec{color:#141414}
   function drawerHTML(){
     ITEMS.length = 0;
     let h = `<div class="mhead"><img src="logo.png" alt=""><div><b>CIF 2.0</b><small>Version ${esc2(ver())}</small></div></div>`;
+    { const it = {act:'#btnGuide', icon:'help', label:'Mode d\'emploi'}; ITEMS.push(it); h += `<div style="padding-top:10px">${itemHTML(it, 0)}</div>`; }   // v4.0.0 : toujours visible, en premier
     for (const [title, list] of SECTIONS) {
       let s = '';
       for (const it of list) {
