@@ -13,3 +13,13 @@ Copies non modifiées (sauf mise en forme indiquée) des paquets officiels. L'ap
 | jsQR.js | jsqr 1.4.0 | Apache-2.0 |
 | communes.txt | @etalab/decoupage-administratif 6.0.0 (data/communes.json, mis en forme « nom;code postal ») | voir LICENSE du paquet |
 | adr.json | hazmat-cfr-mcp 0.3.0 (hmt-generated.js, regroupé par numéro ONU) | MIT |
+
+## Dossier moteur/ (lecture des plaques, en essai)
+
+Les fichiers « .bin.js » sont des données (moteur compilé, réseaux), renommées pour passer par le canal développeur et être compressées à l'envoi. Ils ne sont jamais exécutés comme script.
+
+| Fichier | Origine | Licence |
+|---|---|---|
+| ort.js, ort-charge.js, ort-wasm.bin.js | onnxruntime-web 1.20.1 (ort.wasm.min.js sans sa ligne sourceMappingURL, ort-wasm-simd-threaded.mjs, ort-wasm-simd-threaded.wasm) | MIT |
+| plaque-repere.bin.js | ankandrew/open-image-models (yolo-v9-t-256-license-plates-end2end.onnx) | MIT |
+| plaque-lit.bin.js | ankandrew/fast-plate-ocr (cct_s_v2_global.onnx) | MIT |

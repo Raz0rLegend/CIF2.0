@@ -61,7 +61,7 @@ try {
 
   /* ----- image ----- */
   async function load(f){
-    if (f instanceof HTMLCanvasElement) return f;   /* image de la caméra en direct */
+    if (f instanceof HTMLCanvasElement || f instanceof HTMLImageElement) return f;   /* image de la caméra en direct */
     const url = URL.createObjectURL(f);
     try { return await new Promise((res,rej)=>{ const i = new Image(); i.onload = ()=>res(i); i.onerror = rej; i.src = url; }); }
     finally { setTimeout(()=>URL.revokeObjectURL(url), 1000); }
@@ -377,7 +377,15 @@ try {
   /* code lu sur la bande → code du menu Pays de la plaque (les mêmes, sauf quelques cas) */
   const BAND = {F:'F', I:'I', D:'D', E:'E', B:'B', NL:'NL', L:'L', P:'P', A:'A', IRL:'IRL', GR:'GR', PL:'PL', CZ:'CZ', SK:'SK', H:'H', SLO:'SLO', HR:'HR', RO:'RO', BG:'BG', LT:'LT', LV:'LV', EST:'EST', FIN:'FIN', S:'S', DK:'DK', M:'M', CY:'CY', CH:'CH', GB:'GB', UK:'GB'};
 
-  async function read(f, pays, moto, quick){
+  let missN = 0;
+  /* known : résultat du lecteur v4.0.0 déjà confirmé, il ne reste que le pays à trouver */
+  async function read(f, pays, moto, quick, known){
+    /* v4.0.0, en direct : le nouveau lecteur d'abord, seul (rapide) ; l'ancien ne tourne qu'une image sur quatre tant que rien n'est trouvé */
+    if (quick && window.cifPlateNet?.usable()) {
+      f = await load(f); let n = null; try { n = await window.cifPlateNet.read(f, pays); } catch (e) { console.error('[CIF] lecteur', e); }
+      if (n?.box && n.same && n.conf > .5) { missN = 0; return {v:n.v, score:10, net:n}; }
+      if (window.cifPlateNet.usable() && ++missN % 4) return null;
+    }
     W ||= await engine();
     await W.setParameters({tessedit_char_whitelist:'ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789- ', preserve_interword_spaces:'1'});
     let img = await load(f); const [iw, ih] = dims(img), texts = [];
@@ -397,6 +405,20 @@ try {
     /* plaque de Monaco penchée (dès 0,5° : le texte du dessous est proche des chiffres) : photo redressée, blason repéré à nouveau */
     if (MCz && Math.abs(MCz.angle) > .008) { const R0 = rotate(img, -MCz.angle); try { const M2 = findMonaco(R0); if (M2) { img = R0; MCz = M2; } } catch {} }
     if (MCz) { pays = 'MC'; window.cifPlateBox = MCz; }
+    /* v4.0.0 (en essai, mode développeur) : lecture par les réseaux spécialisés (lecteur.js). Nette et confirmée par deux cadrages : résultat direct ;
+       douteuse : l'ancienne lecture donne un second avis. En panne ou éteinte : tout se passe comme avant. */
+    let N = known || null; if (!N && !quick) try { N = await window.cifPlateNet?.read(img, pays); } catch (e) { console.error('[CIF] lecteur', e); }
+    const isFR = v => /^[A-Z]{2}\d{3}[A-Z]{2}$/.test(v), isMC = v => /^(?=.*\d)[A-Z0-9]{3,4}$/.test(v), isES = v => /^\d{4}[BCDFGHJKLMNPRSTVWXYZ]{3}$/.test(v);
+    const netOut = score => {
+      let p = MCz ? 'MC' : detected; const rg = N.rp >= .9 && N.reg && (!opts.size || opts.has(N.reg)) ? N.reg : null;
+      if (p === 'E' && isFR(N.v)) p = 'F'; else if (p === 'F' && isES(N.v)) p = 'E';
+      /* pas de bande ni de blason repérés : pays proposé par le réseau, s'il colle avec le format */
+      if (!p && rg && (/^(F|I)$/.test(rg) ? isFR(N.v) : rg === 'MC' ? isMC(N.v) : !isFR(N.v))) p = rg;
+      if (!p && !rg && /^(?=(.*\d){3})[A-Z0-9]{4}$/.test(N.v)) p = 'MC';   /* 4 caractères dont 3 chiffres au moins, sans bande bleue : Monaco */
+      return {v:N.v, score, pays:p, net:true, conf:N.conf};
+    };
+    window.cifPlateNetLast = N;
+    if (N && (known || N.sure)) return netOut(18);
     const ocr = async (c, psm) => { await W.setParameters({tessedit_pageseg_mode:psm}); texts.push((await W.recognize(c)).data.text || ''); };
     const sure = () => { const r = vote(texts, pays, moto); return texts.length >= 2 && r && r.score >= 18; };
     /* lecture d'une ligne, plusieurs traitements d'image ; arrêt dès que deux lectures concordent */
@@ -422,6 +444,7 @@ try {
     if (!quick && !vote(texts, pays, moto)) { await ocr(prep(img, 'max', iw / ih > 2.4 ? 300 : 1400), '11'); await ocr(prep(img, 'max', iw / ih > 2.4 ? 300 : 1400), '3'); }
     window.cifPlateDebug = texts;   /* mode test : lectures brutes, consultables depuis la console */
     let r = vote(texts, pays, moto);
+    if (N && (!r || r.score < 18 || r.v.replace(/[^A-Z0-9]/g, '') === N.v) && (N.box || N.v.length < 9)) return netOut(r && r.v.replace(/[^A-Z0-9]/g, '') === N.v ? 18 : 6);
     /* v3.3.9 : F et E se confondent sur la petite bande bleue. Le format de la plaque tranche :
        AB-123-CD (et l'ancien 123 ABC 06) = France, 1234 BCD (consonnes seulement) = Espagne. */
     let band2 = detected;
@@ -457,7 +480,7 @@ try {
       inp.value = r.v; plateTidy(inp);
       inp.style.outline = '2px solid #f39c34'; inp.style.outlineOffset = '-2px'; inp.dataset.chk = '1';
       if (typeof draftSoon === "function") draftSoon();
-      toast(`Plaque lue : ${inp.value}${r.pays ? ` (${r.pays})` : ''} — vérifie`);
+      toast(`Plaque lue : ${inp.value}${r.pays ? ` (${r.pays})` : ''} — vérifie${r.net ? ' · nouveau lecteur' : ''}`);
     }
   }
   /* ----- lecture en direct dans la visée -----
@@ -485,12 +508,15 @@ try {
         const c = frameNow(V); if (!c) { await sleep(250); continue; }
         let r = null; try { r = await read(c, sel.value, is2R(box), true); } catch { await sleep(500); }
         if (stop || !open()) break;
-        if (r && (r.score >= 18 || last === r.v)) {
-          stop = true; navigator.vibrate?.(80); fill(r, btn);
+        if (r && ((r.score >= 18 && !r.net) || last === r.v))   /* nouveau lecteur : très rapide, toujours confirmé par deux images */
+        {
+          stop = true; navigator.vibrate?.(80);
+          if (r.net) { try { const k = await read(c, sel.value, is2R(box), false, r.net); if (k) r = k; } catch {} }   /* pays : bande bleue ou blason */
+          fill(r, btn);
           V.querySelector('.vx')?.click();   /* referme la caméra */
           return true;
         }
-        last = r ? r.v : null;
+        last = r ? r.v : last && window.cifPlateNet?.usable() ? last : null;
         await sleep(120);
       }
       return false;
@@ -511,7 +537,7 @@ try {
     const setType = t => { const r = box.querySelector(`input[name^="vt"][value="${t}"]`); if (r && !r.checked) { r.checked = true; r.dispatchEvent(new Event('change', {bubbles:true})); } };
     const p = window.cifVisor({plaque:{...FMT.plaque, label:'Voiture'}, moto:{...FMT2.moto, label:'2 roues'}}, {start:is2R(box) ? 'moto' : 'plaque',
       onFormat:f => { if (f === 'moto') setType('2RM'); else if (is2R(box)) setType('VL'); }, library:()=>pick(b, false), native:()=>pick(b, true)});
-    try { W ||= await engine(); L = live(b); } catch {}
+    try { W ||= await engine(); await window.cifPlateNet?.warm().catch(()=>{}); L = live(b); } catch {}
     const r = await p;
     if (L) { L.stop(); await L.done; }   /* une lecture en cours se termine avant la photo prise au déclencheur */
     if (r instanceof File) scan(r, b);

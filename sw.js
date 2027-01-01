@@ -70,6 +70,7 @@ self.addEventListener('fetch', e => {
   e.respondWith(Canal.off() ? normal() : Canal.get(req, u).then(r => r || normal()));
 });
 async function serve(req, e, u, reload) {
+  if (u.pathname.includes('/moteur/')) return fetch(req);   // v4.0.0 : lecture des plaques, rangée et vérifiée dans la base du téléphone
   if (u.pathname.endsWith('/version.js')) return versionFirst(req, e, reload);
   // Bouton « Mettre à jour » : réseau obligatoire
   if (reload) return net(req).catch(() => fromCache(req).then(r => r || Response.error()));
