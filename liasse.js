@@ -46,8 +46,11 @@
     h: v => v.replace(':', 'h'), annee: v => num(+v.slice(8, 10)),
     jour: v => `${+v.slice(0, 2) === 1 ? 'premier' : num(+v.slice(0, 2))} ${MO[+v.slice(3, 5) - 1]}`,
     heure: v => { const [h, m] = v.split(':').map(Number); return `${fem(num(h))} heure${h > 1 ? 's' : ''}${m ? ' ' + fem(num(m)) : ''}`; }};
-  const val = (t, V) => { const s = t.replace(/\{([^}|]+)(?:\|(\w+))?\}/g, (_, k, f) => { const x = k === 'CIRC' ? String(V[k] ?? '').replace(/[^\t\n\x20-\uD7FF\uE000-\uFFFD]/g, '') : okx(V[k] ?? ''); return x && f ? FMT[f](x) : x; }).replace(/^( à | \/ )$/, '').trim(); return s; };
-  const cond = (c, V) => { const [k, x] = c.split('='); return x === undefined ? !!V[k] : String(V[k] ?? '') === x; };
+  const val = (t, V, pts) => t.replace(/\{([^}|]+)(?:\|(\w+))?\}/g, (_, k, f) => { const r = Array.isArray(V[k]) ? V[k].join(', ') : V[k] ?? '', x = LONG.test(k) ? String(r).replace(/[^\t\n\x20-\uD7FF\uE000-\uFFFD]/g, '') : okx(r); return x && f ? FMT[f](x) : x || (pts ? '……' : ''); }).replace(/^( à | \/ )$/, '').trim();
+  const LONG = /^(CIRC|FAITS|FUITE_TXT|COMPL|RECIT|ATTITUDE|ANTE|R_.*)$/;   // champs où les retours à la ligne sont gardés
+  /* condition : « A », « !A », « A=x », « A~x » (x fait partie des choix de A), reliées par « & » */
+  const cond = (c, V) => c.split('&').every(t => { const non = t[0] === '!', s = non ? t.slice(1) : t, m = /^([^=~]+)([=~])(.*)$/.exec(s), x = m ? V[m[1]] : V[s];
+    return (m ? (m[2] === '=' ? String(x ?? '') === m[3] : [].concat(x || []).includes(m[3])) : Array.isArray(x) ? x.length > 0 : !!x) !== non; });
   /* tous les champs d'un bloc : {b, s, e : passages début, milieu, fin ; res : passages du résultat ; code ; ff : réglages du formulaire} */
   function champs(root) {
     const st = new Map(), out = [];
@@ -69,7 +72,7 @@
     String(v).split('\n').forEach((l, i) => { if (i) r.append(mk('br')); const t = mk('t'); t.setAttributeNS(XML, 'xml:space', 'preserve'); t.textContent = l; r.append(t); }); return true;
   }
   const liste = c => { const d = kid(c.ff, 'ddList'); return d ? {d, o: [...d.childNodes].filter(x => x.localName === 'listEntry').map(x => at(x, 'val'))} : null; };
-  function choisir(c, v) { const l = liste(c), i = l ? l.o.findIndex(x => nrm(x) === nrm(v)) : -1; if (i < 0) return ''; let q = kid(l.d, 'result'); if (!q) { q = c.b.ownerDocument.createElementNS(W, 'w:result'); l.d.prepend(q); } q.setAttributeNS(W, 'w:val', i); return l.o[i]; }
+  function choisir(c, v) { const l = liste(c), n = nrm(v), i = l ? [x => nrm(x) === n, x => nrm(x).startsWith(n) && !/[\p{L}\d]/u.test(nrm(x)[n.length] || '')].reduce((r, f) => r >= 0 ? r : l.o.findIndex(f), -1) : -1; if (i < 0) return ''; let q = kid(l.d, 'result'); if (!q) { q = c.b.ownerDocument.createElementNS(W, 'w:result'); l.d.prepend(q); } q.setAttributeNS(W, 'w:val', i); return l.o[i]; }
   function cocher(c) { const k = kid(c.ff, 'checkBox'); if (!k) return; let q = kid(k, 'checked'); if (!q) { q = c.b.ownerDocument.createElementNS(W, 'w:checked'); k.append(q); } q.setAttributeNS(W, 'w:val', '1'); }
   /* texte de la ligne qui suit la case, jusqu'au champ suivant, et ligne entière */
   function autour(c) {
@@ -78,7 +81,12 @@
       else if (x.localName === 't' && !in_) { tout += x.textContent; if (on) a += x.textContent; } }
     return [nrm(a), nrm(tout)];
   }
-  /* type de liasse, valeurs, pages voulues → {blob, manque : règles sans effet} */
+  const txtP = c => tag(anc(c.b, 'p'), 't').map(t => t.textContent).join('');
+  /* paragraphe d'un texte libre (audition) : ne touche qu'au texte, jamais aux bornes du champ */
+  const ptxt = p => tag(p, 't').map(t => t.textContent).join('');
+  function pmet(p, v) { const T = tag(p, 't'); if (!T.length) return; T[0].setAttributeNS(XML, 'xml:space', 'preserve'); T[0].textContent = v; T.slice(1).forEach(t => t.textContent = ''); }
+  const perime = (o, V) => { const m = /(\d\d)[./](\d\d)[./](\d{4})/.exec(o || ''), d = /^(\d\d)\/(\d\d)\/(\d{4})$/.exec(V.DATE || ''); return m && d && m[3] + m[2] + m[1] < d[3] + d[2] + d[1]; };
+  /* type de liasse, valeurs, pages voulues → {blob, n : champs remplis, vides : réponses de liste absentes, perimes} */
   async function fill(T, V, pages) {   // T : {b64, pages ou cuts (débuts des blocs), fixe, set}
     const files = await unzip(Uint8Array.from(atob(T.b64), c => c.charCodeAt(0)).buffer), F = files.find(x => x[0] === 'word/document.xml');
     const doc = new DOMParser().parseFromString(new TextDecoder().decode(F[1]), 'application/xml'), body = tag(doc, 'body')[0], E = [...body.childNodes].filter(x => x.localName !== 'sectPr'), P = T.cuts ? T.cuts.map((c, i) => E.slice(c, T.cuts[i + 1])) : [[]];
@@ -87,24 +95,36 @@
     const K = new Set([...T.fixe, ...pages]), last = Math.max(...K); P.forEach((els, i) => { if (!K.has(i)) els.forEach(x => x.remove()); else if (i === last && i < P.length - 1) els[els.length - 1].localName === 'p' && tag(els[els.length - 1], 'br').forEach(b => at(b, 'type') === 'page' && b.remove()); });   // le dernier paragraphe reste : un tableau ne peut pas finir le document
     const all = champs(body), N = {}, nb = new Map();
     for (const c of all) { let el = c.b; while (el.parentNode !== body) el = el.parentNode; c.pg = P.findIndex(x => x.includes(el)); c.eo = E.indexOf(el); if (c.ff && !c.fb) { c.i = nb.get(el) || 0; nb.set(el, c.i + 1); } c.n = c.ff ? at(kid(c.ff, 'name') || c.b, 'val') || '' : ''; c.k = c.ff && (kid(c.ff, 'ddList') ? 'L' : kid(c.ff, 'checkBox') ? 'C' : 'T'); if (c.k === 'T') c.d = nrm(txt(c)); if (c.k === 'C') c.a = autour(c); }
+    const fait = new Set(), vides = new Set(), perimes = new Set(); let nr = 0;
     for (const R of T.set.flatMap(r => /^\{[AB]\.PR_ADR\}$/.test(r.v || '') ? [r, {...r, i: r.i + 1, v: r.v.replace('ADR', 'EMP')}] : [r])) {   // l'employeur du propriétaire suit toujours son adresse
       if (R.si && !cond(R.si, V)) continue; const L = all.filter(c => c.k && (R.p === undefined || c.pg === R.p));
-      if (R.t === 'C') { L.filter(c => c.k === 'C' && c.a[0].startsWith(nrm(R.a)) && (!R.i || c.a[1].includes(nrm(R.i)))).slice(0, 1).forEach(cocher); continue; }
-      if (R.t === 'Y') { L.filter(c => c.eo === R.e && c.i === R.i && c.k === 'C').forEach(cocher); continue; }
-      const v = val(R.v, V); if (!v) continue; let H = L.filter(c => R.t === 'X' ? c.eo === R.e && c.i === R.i && c.k !== 'C' : R.t === 'T' ? c.k === 'T' && c.n === R.n : R.t === 'D' ? c.k === 'T' && c.d === nrm(R.d) : c.k === 'L' && (R.t === 'L' ? c.n === R.n : nrm(liste(c).o[0]) === nrm(R.d)));
+      if (R.t === 'C') { L.filter(c => c.k === 'C' && c.a[0].startsWith(nrm(R.a)) && (!R.i || c.a[1].includes(nrm(R.i)))).slice(0, 1).forEach(c => { cocher(c); fait.add(c); }); continue; }
+      if (R.t === 'Y') { L.filter(c => c.eo === R.e && c.i === R.i && c.k === 'C').forEach(c => { cocher(c); fait.add(c); }); continue; }
+      if (R.t === 'B') { const el = E[R.e]; if (body.contains(el) && body.contains(E[R.e + 1])) { const r = doc.createElementNS(W, 'w:r'), br = doc.createElementNS(W, 'w:br'); br.setAttributeNS(W, 'w:type', 'page'); r.append(br); el.append(r); R.x.forEach(i => E[i].remove()); } continue; }   // le feuillet suivant commence toujours sur sa page
+      if (R.t === 'R') { const v = val(R.v, V); if (v) all.filter(c => !c.ff && c.pg === R.p && nrm(txtP(c)).startsWith(nrm(R.a))).forEach(c => { c.fix = v; }); continue; }
+      if (R.t === 'V') { let H = L.filter(c => c.k === 'T' && c.n === R.n); if (R.k) H = H.filter(c => !c.fb).slice(R.k - 1, R.k); H.forEach(c => put(c, ' ')); continue; }
+      if (R.t === 'P' || R.t === 'S') { const el = E[R.e]; if (!el || !body.contains(el)) continue; const q = x => x.replace(/[’‘]/g, "'");
+        for (const p of tag(el, 'p')) { const t = ptxt(p); if (!t) continue;
+          if (R.t === 'S') { let u = q(t); for (const [a, b] of R.sub) u = u.replace(a, b); if (u !== q(t)) pmet(p, u); }
+          else if (nrm(t).startsWith(nrm(R.c))) { nr++; if (R.suppr) { if (tag(p, 'fldChar').length || tag(p, 'bookmarkStart').length) pmet(p, ''); else p.remove(); } else pmet(p, val(R.v, V, true)); } }
+        continue; }
+      const v = val(R.v, V); let H = L.filter(c => R.t === 'X' ? c.eo === R.e && c.i === R.i && c.k !== 'C' : R.t === 'T' ? c.k === 'T' && c.n === R.n : R.t === 'D' ? c.k === 'T' && c.d === nrm(R.d) : c.k === 'L' && (R.t === 'L' ? c.n === R.n : nrm(liste(c).o[0]) === nrm(R.d)));
       if (R.k) H = [H.filter(c => !c.fb)[R.k - 1], H.filter(c => c.fb)[R.k - 1]].filter(Boolean);
-      for (const c of H) { const x = c.k === 'L' ? choisir(c, v) : put(c, v) && v; const n = R.n || c.n; if (x && n && !(n in N)) N[n] = x; }
+      if (!v) { const k = /^\{([^}|]+)/.exec(R.v); if (k && H.some(c => c.k === 'L' && !/^[-/.\s]*$/.test(liste(c).o[0]))) vides.add(k[1]); continue; }
+      for (const c of H) { const x = c.k === 'L' ? choisir(c, v) : put(c, v) && v; if (x) fait.add(c); const n = R.n || c.n; if (x && n && !(n in N)) N[n] = x; }
     }
+    if (V.TIRET) for (const c of all) if (c.k === 'T' && !fait.has(c) && /^\+?x{2,}$/.test(c.d)) { put(c, '/'); if (c.n && !(c.n in N)) N[c.n] = '/'; }
+    for (const c of all) if (c.k === 'L' && !c.fb) { const l = liste(c), o = l.o[+at(kid(l.d, 'result') || l.d, 'val') || 0]; if (perime(o, V)) perimes.add(o); }
     /* reprises : même valeur partout ; si la source est partie avec un feuillet retiré, la reprise devient du texte simple */
     const sig = new Set(tag(body, 'bookmarkStart').map(b => at(b, 'name')));
-    for (const c of all) { const m = !c.ff && /^\s*REF\s+([^\s\\]+)/.exec(c.code); if (!m) continue; if (m[1] in N) put(c, N[m[1]]); if (!sig.has(m[1])) c.ctl.forEach(x => x.remove()); }
-    F[1] = new TextEncoder().encode(new XMLSerializer().serializeToString(doc)); return zip(files);
+    for (const c of all) { const m = !c.ff && /^\s*REF\s+([^\s\\]+)/.exec(c.code); if (!m) continue; if (c.fix || m[1] in N) { put(c, c.fix || N[m[1]]); if (!c.fb) nr++; } if (c.fix || !sig.has(m[1])) c.ctl.forEach(x => x.remove()); }
+    F[1] = new TextEncoder().encode(new XMLSerializer().serializeToString(doc)); return {blob: await zip(files), n: [...fait].filter(c => !c.fb).length + nr, vides: [...vides], perimes: [...perimes]};
   }
 
   /* ---------- Pack (modèles) : chiffré sur le téléphone ---------- */
   let PACK = null;
   async function packLoad() { if (PACK) return PACK; const r = await dbGet('meta', 'liasses'); if (r) try { PACK = await decJSON(KEY, r); } catch {} return PACK; }
-  const packOk = p => p?.app === 'CIF2-liasses' && Array.isArray(p.types) && p.types.length > 0;
+  const packOk = p => p?.app === 'CIF2-liasses' && !(p.v > 3) && Array.isArray(p.types) && p.types.length > 0;
   async function packKeep(p, sha) { const o = {...p, sha: sha || ''}, r = await encJSON(KEY, o); await dbPut('meta', {iv: r.iv, data: r.data}, 'liasses'); return o; }
   /* v3.9.25 : par la liaison SERVICE 2.0 ; ne télécharge que si la version en ligne a changé */
   async function packSync() { const sha = await window.cifLiaSha(); if (!sha && PACK && window.cifS2Me?.() === 'A29') { const {sha: _, ...p} = PACK; PACK = await packKeep(p, await window.cifLiaPut(p)); toast('Modèles partagés par la liaison'); return true; }   // importés avant la 3.9.25
@@ -119,21 +139,32 @@
   const TV = {VL: 'Automobile', '2RM': 'motocyclette', Camion: 'Poids-lourds'};
   const estLui = (f, v) => { const p = nrm(v.proprio); return /^l\.?m\.?$|^(lui|elle)[- ]?meme$/.test(p) || !!p && [nrm(`${f.nom} ${f.prenom}`), nrm(`${f.prenom} ${f.nom}`)].includes(p); };
   const doc = f => ({n: [f.docPays, f.docNumero && 'n° ' + f.docNumero].filter(Boolean).join(' '), d: [f.docDate, f.docLieu].filter(Boolean).join(', ')});
+  const pays = c => (DOC_PAYS_TOP.concat(DOC_PAYS_ALL).find(x => x[0] === c) || ['', c])[1] || '';
+  const age = f => { const n = /^(\d\d)\/(\d\d)\/(\d{4})$/.exec(f.dateNaissance || ''), d = f.dateHeure || ''; return n && d ? String(d.slice(0, 4) - n[3] - (d.slice(5, 7) + d.slice(8, 10) < n[2] + n[1] ? 1 : 0)) : ''; };
+  const plusJ = (d, n) => { const m = /^(\d\d)\/(\d\d)\/(\d{4})$/.exec(d || ''); return m ? new Date(Date.UTC(+m[3], m[2] - 1, +m[1] + n)).toISOString().slice(0, 10).split('-').reverse().join('/') : ''; };
+  const auj = () => { const d = new Date(); return [d.getDate(), d.getMonth() + 1, d.getFullYear()].map(x => String(x).padStart(2, '0')).join('/'); };
+  const nombre = x => { const n = parseFloat(String(x ?? '').replace(',', '.')); return isNaN(n) ? null : n; };
+  /* rédacteur : retenu d'une liasse à l'autre ; sinon le nom connu par la liaison */
+  const moi = () => { const m = LEARN.liasse || {}, n = window.cifS2Names?.()[window.cifS2Me?.()]; return {AGENT: m.AGENT || (typeof n === 'string' ? n : ''), AGENT_GRADE: m.AGENT_GRADE || ''}; };
+  const redac = V => { const g = V.AGENT_GRADE || ''; V.REDACTEUR = [g, V.AGENT].filter(Boolean).join(' '); V.GR105 = !g ? '' : /^agent/i.test(g) ? 'L\'agent de police' : 'Le ' + g; };
   function pers(f) {
-    const v = veh(f) || {}, F = f.sexe === 'F', d = f.dateHeure || '', moto = v.type === '2RM', lui = estLui(f, v), tiers = v.proprio && !lui;
+    const v = veh(f) || {}, F = f.sexe === 'F', d = f.dateHeure || '', moto = v.type === '2RM', lui = estLui(f, v), tiers = v.proprio && !lui, pc = f.docType === 'PC' && f.docMode !== 'Sur dires';
     return {NOM: (f.nom || '').toUpperCase(), PRENOM: f.prenom, NE: F ? 'née le' : 'né le', NAISSANCE: f.dateNaissance, LIEU_NAISSANCE: f.lieuNaissance, NATIONALITE: f.nationalite, FILIATION: f.filiation, ADRESSE: f.adresse, TEL: f.telephone, EMAIL: f.email, PROFESSION: f.profession, SEXE: f.sexe,
       LANGUE: /fran[cç]/i.test(f.nationalite || '') ? 'Français' : '', JUSTIF: f.docMode === 'Sur dires' ? 'sur ses dires' : f.docMode ? 'sur document officiel' : '', DOCTYPE: f.docMode === 'Sur dires' ? '' : f.docType,
-      PLAQUE: v.plaque ? `${v.plaque} (${v.pays || 'F'})` : '', MARQUE: v.marque, MODELE: v.modele, COULEUR: v.couleur ? (window.coulF || String)(v.couleur) : '', TYPEVEH: TV[v.type] || '', PROPRIO: tiers ? v.proprio : '', PROPRIETE: lui ? 'Lui-même' : '', PERMIS: f.docType === 'PC' ? 'présentation physique du titre sécurisé' : '', PERMIS_DETAIL: f.docType === 'PC' ? [doc(f).n, doc(f).d].filter(Boolean).join(', ') : '', INDIC: window.cifS2Me?.() || '',
+      PLAQUE: v.plaque ? `${v.plaque} (${v.pays || 'F'})` : '', MARQUE: v.marque, MODELE: v.modele, COULEUR: v.couleur ? (window.coulF || String)(v.couleur) : '', TYPEVEH: TV[v.type] || '', PROPRIO: tiers ? v.proprio : '', PROPRIETE: lui ? (F ? 'Elle-même' : 'Lui-même') : '', PERMIS: pc ? 'présentation physique du titre sécurisé' : '', PC_PAYS: pc ? pays(f.docPays) : '', PC_NUM: pc ? f.docNumero : '', PC_DATE: pc ? doc(f).d : '', INDIC: window.cifS2Me?.() || '',
       DATE_FIN: d ? new Date(Date.UTC(+d.slice(0, 4), d.slice(5, 7) - 1, +d.slice(8, 10) + 1)).toISOString().slice(0, 10).split('-').reverse().join('/') : '', CONDUCTEUR: moto ? (F ? 'de la pilote' : 'du pilote') : F ? 'de la conductrice' : 'du conducteur',
-      DATE: d ? `${d.slice(8, 10)}/${d.slice(5, 7)}/${d.slice(0, 4)}` : '', HEURE: d.slice(11, 16), LIEU: f.lieuControle, ALC_H: f.alcHeure, ALC1_R: f.alcTaux, STUP_H: f.stupHeure};
+      DATE: d ? `${d.slice(8, 10)}/${d.slice(5, 7)}/${d.slice(0, 4)}` : '', HEURE: d.slice(11, 16), LIEU: f.lieuControle, ALC_H: f.alcHeure, ALC1_R: String(f.alcTaux || '').replace('.', ','), ALC_RES: f.alcRes, STUP_H: f.stupHeure, STUP_RES: f.stupRes,
+      LECOND: moto ? (F ? 'la pilote' : 'le pilote') : F ? 'la conductrice' : 'le conducteur', AGE: age(f), ASSUR_JUSTIF: v.as === 'ko' ? 'Sans justificatif' : '', CARTE_GRISE: v.cg === 'ko' ? 'Aucun' : lui ? 'Certificat d\'immatriculation à son nom' : '', SITF: f.sitFam, ENFW: f.nbCharge ? ['Sans', 'Un', 'Deux', 'Trois', 'Quatre'][+f.nbCharge] || (+f.nbCharge > 4 ? 'Plus de quatre' : '') : '',
+      TYPE_CONTROLE: f.accident ? 'Accident de la circulation' : f.motif === 'Contrôle routier' ? 'Contrôle routier aléatoire' : f.motif === 'Infraction' ? 'Constat d\'une infraction au code de la route' : '', ACCI: f.motif === 'AVP corporel' ? 'Corporel' : f.motif === 'AVP matériel' ? 'Matériel' : '', IPM: f.ipm ? 1 : '', COMPH: f.ipmHeure,
+      PROPRIO_NAIS: tiers ? v.propNais : '', PROPRIO_LIEU: tiers ? v.propLieu : '', PROPRIO_NAT: tiers ? v.propNat : '', PROPRIO_ADR: tiers ? v.propAdr : '', PROPRIO_PROF: tiers ? v.propProf : '', ...Object.fromEntries(Object.entries(f.ipmSel || {}).map(([k, x]) => ['FA_' + k, [].concat(x).map(y => y === 'Contusions' ? 'Confusions' : y)]))};
   }
 
   /* accident : valeurs d'une personne (préfixe A, B, P1… posé par l'appelant) */
   const AV = {VL: 'Automobile', '2RM': 'Motocyclette', Camion: 'Poids Lourd', 'Vélo': 'Cycle'};
   function persAcc(f, role) {
     const V = pers(f), v = role === 'P' ? {} : veh(f) || {}, F = f.sexe === 'F', lui = estLui(f, v), m = /^(?:de\s+)?(.+?)\s+et\s+(?:de\s+)?(.+)$/i.exec(f.filiation || ''), pc = f.docType === 'PC', dc = doc(f), off = f.docMode !== 'Sur dires';
-    const n = /^(\d\d)\/(\d\d)\/(\d{4})$/.exec(f.dateNaissance || ''), d = f.dateHeure || '', age = n && d ? d.slice(0, 4) - n[3] - (d.slice(5, 7) + d.slice(8, 10) < n[2] + n[1] ? 1 : 0) : '';
-    const o = {...V, NOMP: ficheName(f), PERE: m ? m[1] : f.filiation, MERE: m ? m[2] : '', AGE: age === '' ? '' : String(age), SIT: nrm(f.sitFam).slice(0, 4), ENF: f.nbEnfants, CHARGE: f.nbCharge, EMPLOYEUR: f.employeur, KM: f.kilometrage,
+    const an = age(f), al = V.LANGUE;
+    const o = {...V, NOMP: ficheName(f), PERE: m ? m[1] : f.filiation, MERE: m ? m[2] : '', MAJEUR: an !== '' && +an >= 18 ? 1 : '', MINEUR: an !== '' && +an < 18 ? 1 : '', ENFANT: F ? 'ma fille' : 'mon fils', NATM: (f.nationalite || '').toLowerCase(), AL: al, PR_MOI: lui ? 'moi-même' : v.proprio || '', SIT: nrm(f.sitFam).slice(0, 4), ENF: f.nbEnfants, CHARGE: f.nbCharge, EMPLOYEUR: f.employeur, KM: f.kilometrage,
       PC_NUM: off && pc ? dc.n : '', PC_DEL: off && pc ? dc.d : '', PI_NOM: off && !pc && f.docType ? DOC_ABBR[f.docType] || f.docType : '', PI_NUM: off && !pc ? dc.n : '', PI_DEL: off && !pc ? dc.d : '',
       ALC_OUI: f.alcHeure || f.alcRes ? 1 : '', ALC_RES: f.alcRes, ALC_TX: taux(f.alcTaux), STUP_OUI: f.stupHeure || f.stupRes ? 1 : '', STUP_RES: f.stupRes, PIETON: role === 'P' ? 1 : '',
       QUAL: role === 'C' ? (F ? 'Conductrice' : 'Conducteur') : role === 'P' ? '' : F ? 'Passagère' : 'Passager', MOTO: v.type === '2RM' ? 1 : '', VTYPE: AV[v.type] || '', PR_NOM: lui ? ficheName(f) : v.proprio || '', ...(lui ? {} : {PR_NAIS: v.propNais, PR_LIEU: v.propLieu, PR_NAT: v.propNat, PR_PROF: v.propProf, PR_ADR: v.propAdr, PR_EMP: v.propEmp})};
@@ -148,18 +179,27 @@
 #ls .lig span{flex:1;min-width:0} #ls .lig small{display:block;color:var(--muted);font-size:13px} #ls .lig i{flex:0 0 22px;height:22px;border-radius:6px;border:2px solid var(--border);font-style:normal;display:flex;align-items:center;justify-content:center;font-size:15px;line-height:1} #ls .lig.on i{background:#2f6fe0;border-color:#2f6fe0;color:#fff} #ls .lig.rd i{border-radius:50%}
 #ls .pers{padding:10px 14px;margin-bottom:8px;border:1px solid var(--line);border-radius:12px;background:var(--card)} #ls .pers b{display:block;margin-bottom:7px}
 #ls select,#ls input{width:100%;min-height:46px;box-sizing:border-box;padding:9px 12px;border-radius:10px;border:1px solid var(--line);background:var(--field);color:inherit;font:inherit;font-size:16px} #ls label{display:block;margin:0 0 10px;font-size:14px;color:var(--muted)} #ls label>*{margin-top:4px;color:var(--text)}
-#ls .gr{margin:12px 0 6px;font-size:13px;color:var(--muted)} #ls .hr{display:grid;grid-template-columns:1fr 1fr;gap:0 10px} #ls details{margin-top:14px;border:1px solid var(--line);border-radius:12px;padding:0 14px} #ls summary{min-height:48px;display:flex;align-items:center;font-weight:600} #ls input[type=file]{display:none} #ls label.imp{display:flex;align-items:center;justify-content:center;min-height:50px;border-radius:12px;background:#2f6fe0;color:#fff;font-size:16px;font-weight:700} #ls label.ess{color:#ff5a52;font-weight:700;font-size:15px} #ls .ess textarea{width:100%;box-sizing:border-box;padding:10px 12px;border-radius:10px;border:2px solid #ff5a52;background:var(--field);font:inherit;font-weight:400;font-size:16px;line-height:1.4;resize:vertical} #ls .ess.ok2 textarea{border:1px solid var(--line);border-left:4px solid #ff5a52} html.jour #ls label.ess{color:#c62828} html.jour #ls .ess textarea{border-color:#c62828} #ls li.ess{color:#ff5a52;font-weight:700} html.jour #ls li.ess{color:#c62828} #ls .ok{text-align:center;padding:22px 10px 6px} #ls .ok svg{display:block;margin:0 auto} #ls .ok b{display:block;font-size:19px;margin-top:10px;overflow-wrap:anywhere} #ls ul{margin:6px 0;padding-left:20px;line-height:1.55} #ls footer .btn{flex:1} #ls footer .btn.go{background:#2f6fe0;color:#fff} #ls footer .btn:disabled{opacity:.4} #ls footer .btn.sec{background:none;border:1px solid var(--line);color:inherit}
+#ls .gr{margin:12px 0 6px;font-size:13px;color:var(--muted)} #ls .hr{display:grid;grid-template-columns:1fr 1fr;gap:0 10px} #ls details{margin-top:14px;border:1px solid var(--line);border-radius:12px;padding:0 14px} #ls summary{min-height:48px;display:flex;align-items:center;font-weight:600} #ls input[type=file]{display:none} #ls label.imp{display:flex;align-items:center;justify-content:center;min-height:50px;border-radius:12px;background:#2f6fe0;color:#fff;font-size:16px;font-weight:700} #ls label.ess{color:#ff5a52;font-weight:700;font-size:15px} #ls .ess textarea{width:100%;box-sizing:border-box;padding:10px 12px;border-radius:10px;border:2px solid #ff5a52;background:var(--field);font:inherit;font-weight:400;font-size:16px;line-height:1.4;resize:vertical} #ls .ess.ok2 textarea{border:1px solid var(--line);border-left:4px solid #ff5a52} html.jour #ls label.ess{color:#c62828} html.jour #ls .ess textarea{border-color:#c62828} #ls li.ess{color:#ff5a52;font-weight:700} html.jour #ls li.ess{color:#c62828} #ls summary span{flex:1} #ls summary em{font-style:normal;font-weight:600;font-size:13px;color:var(--muted)} #ls summary em.ok3{color:#3ccf4e} #ls .mu{margin:0 0 12px;font-size:14px;color:var(--muted)} #ls .mu>div{display:flex;flex-wrap:wrap;gap:8px;margin-top:6px} #ls .chip{min-height:40px;padding:7px 13px;border-radius:20px;border:1px solid var(--line);background:var(--card);color:var(--text);font:inherit;font-size:15px;text-align:left} #ls .chip.on{background:#2f6fe0;border-color:#2f6fe0;color:#fff} #ls label textarea{width:100%;box-sizing:border-box;padding:10px 12px;border-radius:10px;border:1px solid var(--line);background:var(--field);color:var(--text);font:inherit;font-size:16px;line-height:1.4;resize:vertical} #ls .al{margin:8px 0;padding:10px 12px;border-radius:10px;border:1px solid #d9a13b;font-size:14px} #ls .hh{display:grid;grid-template-columns:54px 1fr 1fr;gap:6px 10px;align-items:center;font-size:14px;color:var(--muted);padding-bottom:12px} #ls .hh b{color:var(--text)} #ls .big{font-size:30px;font-weight:800;color:#3ccf4e} #ls .ok{text-align:center;padding:22px 10px 6px} #ls .ok svg{display:block;margin:0 auto} #ls .ok b{display:block;font-size:19px;margin-top:10px;overflow-wrap:anywhere} #ls ul{margin:6px 0;padding-left:20px;line-height:1.55} #ls footer .btn{flex:1} #ls footer .btn.go{background:#2f6fe0;color:#fff} #ls footer .btn:disabled{opacity:.4} #ls footer .btn.sec{background:none;border:1px solid var(--line);color:inherit}
 html.jour #ls .test{background:#fff6e0}
 </style>`);
   $('#detail').insertAdjacentHTML('afterend', `<div id="ls" class="sheet hidden"><div class="top"><button class="ib" id="lsBack" aria-label="Retour">${$('#detBack').innerHTML}</button><h2>Préparer une liasse</h2></div><div class="body"></div><footer class="actbar"></footer></div>`);
   let S = null;   // {L: fiches, t: type du pack, qui, cas:Set, bas:Set, off:Set, plus:Set, rep:{clé: réponse}, out}
   const close = () => { S = null; PACK = null; $('#ls').classList.add('hidden'); $('#ls .body').innerHTML = $('#ls footer').innerHTML = ''; };
   async function open(L) {
-    if (!L.length) return; await packLoad(); S = {L, t: null, qui: L[0].id, cas: new Set(), bas: new Set(), off: new Set(), plus: new Set(), rep: {}, out: null, wait: !PACK, err: ''}; depart();
+    if (!L.length) return; await packLoad(); S = {L, t: null, qui: L[0].id, cas: new Set(), bas: new Set(), off: new Set(), plus: new Set(), rep: {}, out: null, wait: !PACK, err: ''}; depart(); { const me = S, o = await reprendre(L); if (S !== me) return; remettre(o); }
     $('#ls').classList.remove('hidden'); $('#ls .body').scrollTop = 0; view();
     const me = S; try { await packSync(); } catch (e) { me.err = e.message || 'erreur'; } if (S !== me) return;
-    if (me.wait) { me.wait = false; depart(); view(); }   // déjà des modèles : la nouvelle version sert à la prochaine ouverture
+    if (me.wait) { me.wait = false; depart(); remettre(await reprendre(L)); if (S === me) view(); }   // déjà des modèles : la nouvelle version sert à la prochaine ouverture
   }
+  /* brouillon : réponses gardées chiffrées 48 h, pour ne rien perdre au verrouillage ; effacé une fois la liasse envoyée */
+  const LSD = 48 * 3600e3, sig = L => L.map(f => f.id).sort().join(',');
+  let wr = Promise.resolve();
+  const garder = () => { if (!S || !S.t || !KEY) return; const k = KEY, o = {ids: sig(S.L), t: S.t.id, qui: S.qui, grav: S.grav, role: S.role, rep: S.rep, cas: [...S.cas], bas: [...S.bas], off: [...S.off], plus: [...S.plus]};
+    wr = wr.then(async () => { const r = await encJSON(k, o); if (KEY === k) await dbPut('meta', {iv: r.iv, data: r.data, at: Date.now()}, 'lsd'); }).catch(() => {}); };
+  const jeter = () => { wr = wr.then(() => dbDel('meta', 'lsd')).catch(() => {}); return wr; };
+  async function reprendre(L) { const r = await dbGet('meta', 'lsd').catch(() => null); if (!r) return null; if (!(Date.now() - r.at < LSD)) { jeter(); return null; } try { const o = await decJSON(KEY, r); return o.ids === sig(L) ? o : null; } catch { return null; } }
+  function remettre(o) { if (!o || !S?.t) return; const t = PACK.types.find(x => x.id === o.t); if (!t) return; Object.assign(S, {t, qui: S.L.some(f => f.id === o.qui) ? o.qui : S.qui, grav: o.grav, role: {...S.role, ...o.role}, rep: o.rep || {}, cas: new Set(o.cas), bas: new Set(o.bas), off: new Set(o.off), plus: new Set(o.plus)}); S.repris = S.cas.size > 0 || Object.keys(S.rep).length > 0; }
+  setTimeout(() => dbGet('meta', 'lsd').then(r => { if (r && !(Date.now() - r.at < LSD)) jeter(); }).catch(() => {}), 4000);
   const depart = () => { S.grav = 'COR'; S.role = {}; for (const f of S.L) S.role[f.id] = f.passager && S.L.some(x => x.id === f.avec) ? f.avec : veh(f) ? 'C' : 'P';
     S.t = (PACK?.types || []).find(t => (t.kind === 'acc') === (S.L.length > 1 || S.L.some(f => f.accident))) || PACK?.types[0] || null; };
   const who = () => S.L.find(f => f.id === S.qui), casL = () => S.t.cas.flatMap(g => g.l).filter(c => S.cas.has(c.id)), flags = () => new Set(casL().flatMap(c => c.f));
@@ -175,10 +215,40 @@ html.jour #ls .test{background:#fff6e0}
     V.MOTIF ||= [...new Set(casL().map(c => c.m).filter(Boolean))].join(', '); const mem = LEARN.liasse || {}; for (const q of S.t.q) if (q.mem) V[q.k] ||= mem[q.k] || ''; return V;
   }
   function valeurs() {
-    const V = {...base(), ...S.rep}; for (const f of flags()) V[f] = 1; for (const u of pris()) V['F_' + u.id] = 1; const lui = /^(lui|elle)-m/i.test(V.PROPRIETE || ''); V.TIERS = lui ? '' : 1; if (lui) { V.PROPRIO = V.PROPRIO_TPH = ''; V.PROPRIO_NE = V.NE; } return V;
+    const V = {...moi(), ...base(), ...S.rep}; for (const f of flags()) V[f] = 1; for (const b of S.bas) V[b] = 1; for (const u of pris()) V['F_' + u.id] = 1;
+    const lui = /^(lui|elle)-m/i.test(V.PROPRIETE || ''); V.TIERS = lui ? '' : 1; V.SANSTIERS = lui ? 1 : ''; if (lui) { V.PROPRIO = V.PROPRIO_TPH = V.PROPRIO_MAIL = ''; V.PROPRIO_NE = V.NE; }
+    const av = [].concat(V.AVIS || []); V.AVIS_NON = av.some(x => /^Aucun/.test(x)) ? 1 : ''; V.AVIS_TEL = av.some(x => /^T/.test(x)) ? 1 : ''; V.AVIS_OUI = av.some(x => !/^Aucun/.test(x)) ? 1 : '';
+    if (V.F_S08 || [].concat(V.CAUSE || []).includes('Excès de vitesse')) V.VITESSE = 1; if ([V.SG, V.SG2].includes('effectués') || ['A07', 'A08', 'D05', 'D06'].some(x => V['F_' + x])) V.SANG = 1;
+    const lim = /(\d+)/.exec(V.LIM || ''), vit = nombre(V.VIT); V.DEPAS = lim && vit > +lim[1] ? String(vit - lim[1]) : '';
+    if (!V.ALC2_R && !V.ALC_RET) V.ALC_RET = V.ALC1_R; { const m = /^0?[.,](\d+)$/.exec(V.ALC_RET || ''); V.ALC_RET2 = m ? m[1] : ''; }
+    V.EP_NON = V.ALC1_R ? '' : {'Refus de l\'épreuve': 'Refus réitérés de l\'intéressé(e)', 'Appareil hors service': 'Dysfonctionnement matériel', 'Impossibilité physique': 'impossibilité physique'}[V.EP1_NON] || '';
+    if (V.ACCI === 'Aucun') { V.ACCI_NON = 1; } V.ACCI_TXT = V.ACCI; V.INFR_PV = [V.INFR, V.PVNUM && 'PV n° ' + V.PVNUM].filter(Boolean).join(', '); V.MOTIF ||= [].concat(V.T2 || []).join(', ');
+    V.PERMIS_DETAIL ||= [V.PC_PAYS, V.PC_NUM && 'n° ' + V.PC_NUM, V.PC_DATE, V.PC_CAT?.length && 'catégorie' + (V.PC_CAT.length > 1 ? 's ' : ' ') + V.PC_CAT.join(', ')].filter(Boolean).join(', ');
+    if (V.LEV) V.LEV_DATE ||= auj(); V.LEV_DATE10 = plusJ(V.LEV_DATE, 10); V.SG_HH = (V.SG_H || '').slice(0, 2); V.SG_MM = (V.SG_H || '').slice(3, 5); redac(V);
+    /* contrôle le soir, actes après minuit : les actes prennent la date du lendemain */
+    const h0 = S.t.heures.map(x => V['H_' + x]).filter(Boolean)[0]; V.DATE_PV = V.HEURE >= '18:00' && h0 && h0 < '12:00' ? plusJ(V.DATE, 1) : V.DATE; return V;
+  }
+  /* cas probable d'après la fiche (proposé, jamais coché d'office) */
+  function propose() { const f = who(), v = veh(f) || {}, t = nombre(f.alcTaux), r = new Set(); if (t >= 0.4) r.add('ceead'); else if (t >= 0.25) r.add('ceeac'); if (f.stupRes === 'Positif') r.add('caus'); if (v.as === 'ko') r.add(estLui(f, v) || !v.proprio ? 'npa2' : 'npa1'); return r; }
+  /* incohérences relevées avant de générer */
+  function alertes(V) {
+    const A = [], R = [V.ALC1_R, V.ALC2_R].map(nombre).filter(x => x !== null), mx = Math.max(...R), t = x => String(x).replace('.', ',') + ' mg/l', h = (k, n) => S.t.heures.includes(n) ? V[k + n] : '';
+    if (V.AGE !== '' && V.AGE !== undefined && +V.AGE < 18) A.push(`Personne mineure au jour du contrôle (${V.AGE} ans).`);
+    if (V.ALC && R.length) { if (S.cas.has('ceeac') && mx >= 0.4) A.push(`${t(mx)} avec le cas « contraventionnelle » : vérifie le cas choisi.`); else if (!S.cas.has('ceeac') && mx < 0.4) A.push(`${t(mx)} avec un cas délictuel : vérifie le cas choisi.`); if (mx < 0.25) A.push(`${t(mx)} : sous le seuil de 0,25 mg/l.`); }
+    if (V.ALC && R.length > 1 && !S.rep.ALC_RET && V.F_A02) A.push('Deux mesures : indique la valeur retenue.');
+    const dem = V.DATE_PV !== V.DATE, tt = x => x < '12:00' && dem ? '1' + x : '0' + x; for (const n of S.t.heures) { const a = h('H_', n), b = V['E_' + n]; if (a && V.HEURE && n !== 'I07' && tt(a) < '0' + V.HEURE) A.push(`${n} : début (${a}) avant le contrôle (${V.HEURE}).`); if (a && typeof b === 'string' && b && tt(b) < tt(a)) A.push(`${n} : fin (${b}) avant le début (${a}).`); }
+    if (dem) A.push(`Actes après minuit : ils sont datés du ${V.DATE_PV}.`); return A;
   }
   const visibles = V => S.t.q.filter(q => (!q.f || V[q.f]) && (!q.tiers || V.TIERS));
-  function chp(q, V) { const x = V[q.k] || ''; if (q.c === 'oui') return lig('oui', q.k, !!x, q.l); return `<label>${esc(q.l)}${Array.isArray(q.c) ? `<select data-k="${esc(q.k)}"><option value="">Choisir…</option>${[...new Set([...q.c, x].filter(Boolean))].map(o => `<option${o === x ? ' selected' : ''}>${esc(o)}</option>`).join('')}</select>` : `<input data-k="${esc(q.k)}" type="${q.c === 'time' ? 'time' : 'text'}" value="${esc(x)}" autocomplete="off">`}</label>`; }
+  function chp(q, V) {
+    const x = V[q.k] ?? '', k = esc(q.k); if (q.c === 'oui') return lig('oui', q.k, !!x, q.l);
+    if (q.multi) return `<div class="mu"><span>${esc(q.l)}</span><div>${q.c.map(o => `<button type="button" class="chip${[].concat(x || []).includes(o) ? ' on' : ''}" data-multi="${k}" data-v="${esc(o)}">${esc(o)}</button>`).join('')}</div></div>`;
+    return `<label>${esc(q.l)}${Array.isArray(q.c) ? `<select data-k="${k}"><option value="">Choisir…</option>${[...new Set([...q.c, x].filter(Boolean))].map(o => `<option${o === x ? ' selected' : ''}>${esc(o)}</option>`).join('')}</select>`
+      : q.c === 'long' ? `<textarea data-k="${k}" rows="3">${esc(x)}</textarea>` : q.c === 'date' ? `<input data-k="${k}" data-date type="date" value="${esc(x.split('/').reverse().join('-'))}">` : `<input data-k="${k}" type="${q.c === 'time' ? 'time' : 'text'}" value="${esc(x)}" autocomplete="off">`}</label>`;
+  }
+  const plein = x => Array.isArray(x) ? x.length > 0 : !!x;
+  /* rubrique repliable avec son compteur : « 3 / 7 » */
+  const rub = (id, t, L, V, ouv, plus = '') => { const c = L.filter(q => q.c !== 'oui'), n = c.filter(q => plein(V[q.k])).length; return `<details id="${id}"${ouv.has(id) ? ' open' : ''}><summary><span>${esc(t)}</span>${c.length ? `<em class="${n === c.length ? 'ok3' : ''}">${n} / ${c.length}</em>` : ''}</summary>${L.map(q => chp(q, V)).join('')}${plus}</details>`; };
   const lig = (k, v, on, l, sm) => `<button type="button" class="opt lig${on ? ' on' : ''}" data-${k}="${esc(v)}"><i>${on ? '✓' : ''}</i><span>${esc(l)}${sm ? `<small>${esc(sm)}</small>` : ''}</span></button>`;
   const remp = () => window.cifS2Me?.() === 'A29' ? '<label class="imp" style="margin-top:22px;background:none;border:1px solid var(--line);color:inherit">Remplacer les modèles<input type="file" accept=".json,application/json" id="lsImp"></label>' : '';
   function view() {
@@ -186,19 +256,22 @@ html.jour #ls .test{background:#fff6e0}
     if (!S.t) { F.innerHTML = ''; B.innerHTML = '<h3>Modèles de liasse</h3>' + (S.wait ? '<p>Téléchargement par la liaison SERVICE 2.0…</p>' : `<p>${S.err ? 'Téléchargement impossible : ' + esc(S.err) : 'Aucun modèle n\'est encore partagé.'}</p>`
       + (window.cifS2Me?.() === 'A29' ? '<label class="imp">Importer et partager les modèles<input type="file" accept=".json,application/json" id="lsImp"></label>' : '')); return; }
     if (S.out) { const ul = L => `<ul>${L.map(m => m[0] === '!' ? `<li class="ess">${esc(m.slice(1))}</li>` : `<li>${esc(m)}</li>`).join('')}</ul>`;
-      B.innerHTML = `<div class="ok"><svg viewBox="0 0 24 24" width="54" height="54" fill="none" stroke="#3ccf4e" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><path d="m7.5 12.5 3 3 6-6.5"/></svg>${S.out.files.map(f => `<b>${esc(f.name)}</b>`).join('')}</div>
-      <h3>Dans ce Word</h3>${ul(S.out.sh.map(s => `${s.id} · ${s.l}`))}${S.out.miss.length ? `<h3>À compléter dans le Word</h3>${ul(S.out.miss)}` : ''}${S.out.def.length ? `<h3>Listes à vérifier (choix de départ du modèle)</h3>${ul(S.out.def)}` : ''}`;
+      B.innerHTML = `<div class="ok"><svg viewBox="0 0 24 24" width="54" height="54" fill="none" stroke="#3ccf4e" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><path d="m7.5 12.5 3 3 6-6.5"/></svg>${S.out.n ? `<div class="big">${S.out.n}</div><div>champs remplis par l'application</div>` : ''}${S.out.files.map(f => `<b>${esc(f.name)}</b>`).join('')}</div>
+      <h3>Dans ce Word</h3>${ul(S.out.sh.map(s => `${s.id} · ${s.l}`))}${S.out.miss.length ? `<h3>À compléter dans le Word</h3>${ul(S.out.miss)}` : ''}${S.out.def.length ? `<h3>Listes à vérifier (choix de départ du modèle)</h3>${ul(S.out.def)}` : ''}${S.out.al?.length ? `<h3>À contrôler</h3>${S.out.al.map(a => `<div class="al">${esc(a)}</div>`).join('')}` : ''}`;
       F.innerHTML = '<button type="button" class="btn sec" data-a="edit">Modifier</button><button type="button" class="btn go" data-a="mail">Envoyer par mail</button>'; B.scrollTop = 0; return; }
     const T2 = PACK.types.length > 1 ? `<div class="duo">${PACK.types.map(t => `<button type="button" class="opt${S.t === t ? ' on' : ''}" data-type="${esc(t.id)}">${esc(t.nom)}</button>`).join('')}</div>` : '';
     if (S.t.kind === 'acc') { vueAcc(B, F, T2); B.scrollTop = y; return; }
     const ok = S.cas.size > 0, V = ok ? valeurs() : {}, sh = ok ? feuillets() : [], pr = ok ? pris() : [], n = pr.length, det = new Set([...B.querySelectorAll('details[open]')].map(d => d.id));
+    const prop = propose(), vq = ok ? visibles(V) : [], gs = [...new Set(vq.map(q => q.g || 'À compléter'))], al = ok ? alertes(V) : [], fins = S.t.fins || [];
     const Hs = pr.filter(u => S.t.heures.includes(u.id)), bas = ok ? S.t.bascules.filter(b => [...Object.keys(b.a || {}), ...Object.keys(b.plus || {})].some(x => casL().some(c => c.u.includes(x)))) : [];
-    B.innerHTML = `${T2}${S.L.length > 1 ? `<h3>Pour qui ?</h3>${S.L.map(f => lig('qui', f.id, S.qui === f.id, ficheName(f))).join('')}` : `<div class="pers">${esc(ficheName(S.L[0]))}</div>`}
-      <h3>Quel cas ? (un ou plusieurs)</h3>${S.t.cas.map(g => `<div class="gr">${esc(g.g)}</div>${g.l.map(c => lig('cas', c.id, S.cas.has(c.id), c.l, S.cas.has(c.id) ? c.u.join(', ') : '')).join('')}`).join('')}
+    B.innerHTML = `${T2}${S.repris ? '<button type="button" class="btn sec" data-a="zero" style="margin:0 0 12px">Repartir de zéro</button>' : ''}${S.L.length > 1 ? `<h3>Pour qui ?</h3>${S.L.map(f => lig('qui', f.id, S.qui === f.id, ficheName(f))).join('')}` : `<div class="pers">${esc(ficheName(S.L[0]))}</div>`}
+      <h3>Quel cas ? (un ou plusieurs)</h3>${S.t.cas.map(g => `<div class="gr">${esc(g.g)}</div>${g.l.map(c => lig('cas', c.id, S.cas.has(c.id), c.l, S.cas.has(c.id) ? c.u.join(', ') : prop.has(c.id) ? 'Proposé d\'après la fiche' : '')).join('')}`).join('')}
       ${bas.length ? `<h3>Précisions</h3>${bas.map(b => lig('bas', b.k, S.bas.has(b.k), b.l)).join('')}` : ''}
       ${ok ? `<h3>Feuillets</h3>${sh.map(u => lig('sh', u.id, !S.off.has(u.id), u.id, u.l)).join('')}
       <details id="lsPlus"${det.has('lsPlus') ? ' open' : ''}><summary>Ajouter un feuillet</summary>${S.t.units.filter(u => !sh.some(x => x.id === u[0])).map(u => lig('plus', u[0], false, u[0], u[1])).join('')}</details>
-      <h3>À compléter (facultatif)</h3>${visibles(V).map(q => chp(q, V)).join('')}${Hs.length ? `<div class="gr">Heure de début des actes</div><div class="hr">${Hs.map(u => chp({k: 'H_' + u.id, l: u.id, c: 'time'}, V)).join('')}</div>` : ''}` : ''}`;
+      <h3>À compléter (facultatif)</h3>${gs.map((g, i) => rub('lsI' + nrm(g).replace(/\W/g, ''), g, vq.filter(q => (q.g || 'À compléter') === g), V, det)).join('')}
+      ${Hs.length ? `<details id="lsH"${det.has('lsH') ? ' open' : ''}><summary><span>Heures des actes</span><em>${Hs.filter(u => V['H_' + u.id]).length} / ${Hs.length}</em></summary><div class="hh"><span></span><span>Début</span><span>Fin</span>${Hs.map(u => `<b>${esc(u.id)}</b>${['H_', 'E_'].map(k => k === 'E_' && !fins.includes(u.id) ? '<span></span>' : `<input type="time" data-k="${k + esc(u.id)}" value="${esc(V[k + u.id] || '')}" aria-label="${k === 'H_' ? 'Début' : 'Fin'} ${esc(u.id)}">`).join('')}`).join('')}</div></details>` : ''}
+      ${lig('oui', 'TIRET', !!S.rep.TIRET, 'Barrer les champs vides', 'Met « / » à la place de « XXX »')}${al.map(a => `<div class="al">${esc(a)}</div>`).join('')}` : ''}`;
     B.insertAdjacentHTML('beforeend', remp());
     F.innerHTML = `<button type="button" class="btn go" data-a="gen"${n ? '' : ' disabled'}>${n ? `Générer la liasse (${n} feuillet${n > 1 ? 's' : ''})` : 'Générer la liasse'}</button>`; B.scrollTop = y;
   }
@@ -216,7 +289,7 @@ html.jour #ls .test{background:#fff6e0}
   }
   const accDoc = P => S.grav === 'MAT' ? 'mat' : P.some(p => p.role === 'P') ? 'pieton' : 'corpo';
   const accV = (p, k) => { const V = persAcc(p.f, p.role), pre = p.f.id + ':'; for (const [a, x] of Object.entries(S.rep)) if (a.startsWith(pre)) V[a.slice(pre.length)] = x; return k ? V[k] || '' : V; };
-  const accG = () => { const V = {...S.rep, [S.grav]: 1}, mem = LEARN.liasse || {}; for (const q of S.t.q) if (q.mem) V[q.k] ??= mem[q.k] || ''; return V; };
+  const accG = () => { const V = {...moi(), ...S.rep, [S.grav]: 1}, mem = LEARN.liasse || {}; for (const q of S.t.q) if (q.mem) V[q.k] ??= mem[q.k] || ''; return V; };
   const accQ = (L, V) => L.filter(q => (!q.f || q.f === S.grav) && (!q.moto || V.MOTO));
   function accSh(P, pas) {
     const D = S.t.docs[accDoc(P)], out = D.units.filter(u => P.length > 1 || !/ B1?$/.test(u[0])).map(u => ({id: u[0], l: u[1], p: u[2]}));
@@ -224,14 +297,15 @@ html.jour #ls .test{background:#fff6e0}
   }
   function vueAcc(B, F, T2) {
     const {P, pas, err} = parties(), G = accG(), ouv = new Set([...B.querySelectorAll('details[open]')].map(d => d.id)), sh = err ? [] : accSh(P, pas), n = sh.filter(u => !S.off.has(u.id)).length;
-    const bloc = (id, t, h) => h ? `<details id="${id}"${ouv.has(id) ? ' open' : ''}><summary>${esc(t)}</summary>${h}</details>` : '', tq = accQ(S.t.q, {}), gq = tq.filter(q => q.k !== 'CIRC'), circ = tq.find(q => q.k === 'CIRC'), gs = [...new Set(gq.map(q => q.g || ''))];
-    const ask = (p, L) => { const V = accV(p); return accQ(L, V).map(q => chp({...q, k: `${p.f.id}:${q.k}`}, {[`${p.f.id}:${q.k}`]: V[q.k]})).join(''); };
-    B.innerHTML = `${T2}<h3>Quel accident ?</h3><div class="duo">${[['COR', 'Corporel'], ['MAT', 'Matériel']].map(([k, l]) => `<button type="button" class="opt${S.grav === k ? ' on' : ''}" data-grav="${k}">${l}</button>`).join('')}</div>
+    const tq = accQ(S.t.q, {}), gq = tq.filter(q => q.k !== 'CIRC'), circ = tq.find(q => q.k === 'CIRC'), gs = [...new Set(gq.map(q => q.g || ''))];
+    const repris = S.repris ? '<button type="button" class="btn sec" data-a="zero" style="margin:0 0 12px">Repartir de zéro</button>' : '';
+    const qs = (p, L) => accQ(L, accV(p)).map(q => ({...q, k: `${p.f.id}:${q.k}`})), vs = p => Object.fromEntries(Object.entries(accV(p)).map(([k, x]) => [`${p.f.id}:${k}`, x]));
+    B.innerHTML = `${T2}${repris}<h3>Quel accident ?</h3><div class="duo">${[['COR', 'Corporel'], ['MAT', 'Matériel']].map(([k, l]) => `<button type="button" class="opt${S.grav === k ? ' on' : ''}" data-grav="${k}">${l}</button>`).join('')}</div>
       <h3>Qui est qui ?</h3>${S.L.map(f => { const p = [...P, ...pas].find(x => x.f === f), C = S.L.filter(x => x !== f && S.role[x.id] === 'C'); return `<div class="pers"><b>${p ? esc(p.l) + ' : ' : ''}${esc(ficheName(f))}</b><select data-role="${esc(f.id)}" aria-label="Rôle">${[['C', 'Conducteur'], ['P', 'Piéton'], ...C.map(x => [x.id, 'Passager de ' + ficheName(x)])].map(([v, l]) => `<option value="${esc(v)}"${S.role[f.id] === v ? ' selected' : ''}>${esc(l)}</option>`).join('')}</select></div>`; }).join('')}
       ${err ? `<div class="test">${esc(err)}</div>` : `<h3>Feuillets</h3>${sh.map(u => lig('sh', u.id, !S.off.has(u.id), u.id, u.l)).join('')}
       ${circ ? `<label style="margin-top:20px" class="ess${G.CIRC ? ' ok2' : ''}">${esc(circ.l)}<textarea data-k="CIRC" rows="5" placeholder="L'essentiel : ce qui s'est passé">${esc(G.CIRC || '')}</textarea></label>` : ''}
-      <h3>À compléter (facultatif)</h3>${gq.filter(q => !q.g).map(q => chp(q, G)).join('')}${gs.filter(Boolean).map((g, i) => bloc('lsG' + i, g, gq.filter(q => q.g === g).map(q => chp(q, G)).join(''))).join('')}
-      ${P.map(p => bloc('lsP' + p.l, `${p.l} : ${ficheName(p.f)}`, (p.role === 'C' ? ask(p, S.t.qv) : '') + ask(p, S.t.qp))).join('')}${pas.map(p => bloc('lsP' + p.l, `${p.l} : ${ficheName(p.f)}`, ask(p, S.t.qp))).join('')}`}`;
+      <h3>À compléter (facultatif)</h3>${gq.filter(q => !q.g).map(q => chp(q, G)).join('')}${gs.filter(Boolean).map((g, i) => rub('lsG' + i, g, gq.filter(q => q.g === g), G, ouv)).join('')}
+      ${P.map(p => rub('lsP' + p.l, `${p.l} : ${ficheName(p.f)}`, qs(p, [...(p.role === 'C' ? S.t.qv : []), ...S.t.qp]), vs(p), ouv) + (S.grav === 'COR' && S.t.qa ? rub('lsQ' + p.l, `Audition de ${ficheName(p.f)}`, qs(p, S.t.qa.filter(q => !q.cond || p.role === 'C')), vs(p), ouv) : '')).join('')}${pas.map(p => rub('lsP' + p.l, `${p.l} : ${ficheName(p.f)}`, qs(p, S.t.qp), vs(p), ouv)).join('')}`}`;
     B.insertAdjacentHTML('beforeend', remp());
     F.innerHTML = `<button type="button" class="btn go" data-a="gen"${n ? '' : ' disabled'}>${n ? `Générer la liasse (${n} feuillet${n > 1 ? 's' : ''})` : 'Générer la liasse'}</button>`;
   }
@@ -240,46 +314,55 @@ html.jour #ls .test{background:#fff6e0}
     const pose = (p, x) => { const v = accV(p); if (p.role !== 'P' && p.role !== 'C') { v.VTYPE = accV(p.de, 'VTYPE'); v.MOTO ||= accV(p.de, 'MOTO'); }
       if (nrm(v.PR_NOM) === nrm(v.NOMP) && v.PR_NOM) Object.assign(v, {PR_NAIS: v.NAISSANCE, PR_LIEU: v.LIEU_NAISSANCE, PR_NAT: v.NATIONALITE, PR_PROF: v.PROFESSION, PR_ADR: v.ADRESSE, PR_EMP: v.EMPLOYEUR});
       v.VEHTXT = [v.VTYPE, v.MARQUE, v.MODELE, v.COULEUR && 'de couleur ' + v.COULEUR.toLowerCase(), v.PLAQUE && (/^(automobile|moto|camionnette|trottinette)/i.test(v.VTYPE) ? 'immatriculée ' : 'immatriculé ') + v.PLAQUE].filter(Boolean).join(' '); v.T4 = {'Automobile': 'Auto', 'Autobus': 'Bus', 'Autocar': 'Bus', 'Poids Lourd': 'Poids Lourd'}[v.VTYPE] || ''; v.T2 = v.MOTO; if (!v.CASQUE) v.CASQUE = '';
+      v.AL_ETR = v.AL && v.AL !== 'Français' ? 1 : ''; v.ALA = {Anglais: 'l\'anglais', Italien: 'l\'italien', Espagnol: 'l\'espagnol', Allemand: 'l\'allemand', Portugais: 'le portugais', Russe: 'le russe'}[v.AL] || (v.AL || '').toLowerCase(); v.ALF = {Anglais: 'anglaise', Italien: 'italienne', Espagnol: 'espagnole', Allemand: 'allemande', Portugais: 'portugaise', Russe: 'russe'}[v.AL] || ''; v.RUE ||= ''; v.CIRCULE = p.role === 'C' && v.RUE ? 1 : ''; v.PIETON = p.role === 'P' && v.RUE ? 1 : '';
       for (const [k, y] of Object.entries(v)) V[`${x}.${k}`] = y; return v; };
-    P.forEach(p => pose(p, p.l)); pas.slice(0, 4).forEach((p, i) => pose(p, 'P' + (i + 1))); V.PASSAGERS = pas.map(p => ficheName(p.f)).join(' / '); V.AFFAIRE = [...P, ...pas].map(p => ficheName(p.f)).join(' / ');
+    redac(V); P.forEach(p => pose(p, p.l)); if (P.length === 2) { V['A.CONTRE'] = ficheName(P[1].f); V['B.CONTRE'] = ficheName(P[0].f); } pas.slice(0, 4).forEach((p, i) => pose(p, 'P' + (i + 1))); V.PASSAGERS = pas.map(p => ficheName(p.f)).join(' / '); V.AFFAIRE = [...P, ...pas].map(p => ficheName(p.f)).join(' / ');
     for (const [k, l] of [['DATE', 'Date'], ['HEURE', 'Heure'], ['LIEU', 'Lieu']]) if (!G[k]) miss.push(l);
     const REQ = ['NOM', 'PRENOM', 'NAISSANCE', 'LIEU_NAISSANCE', 'NATIONALITE', 'ADRESSE', 'TEL']; for (const p of [...P, ...pas]) { const v = accV(p), l = [...REQ, ...(p.role === 'C' ? ['MARQUE', 'MODELE', 'COULEUR', 'PLAQUE'] : [])].filter(k => !v[k]).map(k => LIB[k]).concat(accQ([...(p.role === 'C' ? S.t.qv : []), ...S.t.qp], v).filter(q => !v[q.k]).map(q => q.l)); if (l.length) miss.push(`${p.l} (${ficheName(p.f)}) : ${l.join(', ')}`); }
     const def = S.grav === 'COR' && sh.some(u => !u.pas) ? [...P.filter(p => p.role === 'C' && !accV(p, 'ETATV')).map(p => `Véhicule ${p.l} : état général`), 'Personne contrôlée et véhicule FVV : « non » au départ'] : [];
-    const l = accQ(S.t.q, {}).filter(q => !G[q.k] && q.c !== 'oui' && q.k !== 'CIRC').map(q => q.l); if (l.length) miss.push(l.join(', ')); if (S.grav === 'COR' && !G.CIRC) miss.unshift('!Circonstances en rapport avec l\'accident'); if (S.grav === 'COR') miss.push('Auditions (105) : texte type à adapter', 'État physique et prise de sang (104)');
+    const l = accQ(S.t.q, {}).filter(q => !G[q.k] && q.c !== 'oui' && q.k !== 'CIRC').map(q => q.l); if (l.length) miss.push(l.join(', ')); if (S.grav === 'COR' && !G.CIRC) miss.unshift('!Circonstances en rapport avec l\'accident'); if (S.grav === 'COR') miss.push('Auditions (105) : relire le texte avec la personne, heure de clôture');
     const btn = $('#ls [data-a=gen]'); btn.disabled = true; btn.textContent = 'Préparation…';
-    try { const D = S.t.docs[accDoc(P)], d = G.DATE ? G.DATE.slice(6) + G.DATE.slice(3, 5) + G.DATE.slice(0, 2) : '', files = [], main = sh.filter(u => !u.pas);
-      if (main.length) files.push(mkFile(await fill(D, V, main.flatMap(u => u.p)), d, 'accident', S.grav === 'MAT' ? 'materiel' : 'corporel', ...P.map(p => p.f.nom || '')));
-      for (const u of sh.filter(x => x.pas)) { const W2 = {...V}; pose(u.pas, 'X'); for (const k of Object.keys(V)) if (k.startsWith('X.')) W2[k] = V[k]; W2['X.LETTRE'] = u.pas.l; files.push(mkFile(await fill(S.t.docs.p104, W2, []), d, '104', u.pas.l, u.pas.f.nom || '')); }
-      if (S !== me) return; retenir(S.t.q, G); S.out = {sh, miss, def, files}; }
+    try { let nb = 0; const D = S.t.docs[accDoc(P)], d = G.DATE ? G.DATE.slice(6) + G.DATE.slice(3, 5) + G.DATE.slice(0, 2) : '', files = [], al = [...P, ...pas].flatMap(p => +accV(p, 'AGE') < 18 && accV(p, 'AGE') !== '' ? [`${ficheName(p.f)} est mineur(e) : présence du responsable légal.`] : []), main = sh.filter(u => !u.pas);
+      if (main.length) { const r = await fill(D, V, main.flatMap(u => u.p)); nb += r.n; files.push(mkFile(r.blob, d, 'accident', S.grav === 'MAT' ? 'materiel' : 'corporel', ...P.map(p => p.f.nom || ''))); }
+      for (const u of sh.filter(x => x.pas)) { const W2 = {...V}; pose(u.pas, 'X'); for (const k of Object.keys(V)) if (k.startsWith('X.')) W2[k] = V[k]; W2['X.LETTRE'] = u.pas.l; const r = await fill(S.t.docs.p104, W2, []); nb += r.n; files.push(mkFile(r.blob, d, '104', u.pas.l, u.pas.f.nom || '')); }
+      if (S !== me) return; retenir(S.t.q, G); S.out = {sh, miss, def, files, n: nb, al}; }
     catch (e) { console.error(e); toast('Liasse impossible : ' + (e.message || 'erreur')); } if (S === me) view();
   }
 
   async function gen() {
     if (S.t.kind === 'acc') return genAcc();
-    const me = S, sh = pris(), V = valeurs(), vis = visibles(V), miss = Object.keys(LIB).filter(k => !V[k]).map(k => LIB[k]), def = [], liste = new Set(S.t.set.filter(r => r.t[0] === 'L').flatMap(r => [...r.v.matchAll(/\{([^}|]+)/g)].map(m => m[1])));
-    vis.filter(q => !V[q.k]).forEach(q => (liste.has(q.k) ? def : miss).push(q.l)); const h = sh.filter(u => S.t.heures.includes(u.id) && !V['H_' + u.id]).map(u => u.id); if (h.length) miss.push('Heure de début : ' + h.join(', ')); miss.push('Numéros de procédure, déclarations et heures de fin');
+    const me = S, sh = pris(), V = valeurs(), vis = visibles(V), miss = Object.keys(LIB).filter(k => !V[k]).map(k => LIB[k]), def = [];
+    const h = sh.filter(u => S.t.heures.includes(u.id) && !V['H_' + u.id]).map(u => u.id), e_ = sh.filter(u => (S.t.fins || []).includes(u.id) && !V['E_' + u.id]).map(u => u.id);
     const btn = $('#ls [data-a=gen]'); btn.disabled = true; btn.textContent = 'Préparation…';
-    try { const b = await fill(S.t, V, sh.flatMap(u => u.p)); if (S !== me) return;
+    try { const r = await fill(S.t, V, sh.flatMap(u => u.p)); if (S !== me) return;
+      const vd = vis.filter(q => q.c !== 'oui' && !plein(V[q.k])); vd.filter(q => r.vides.includes(q.k)).forEach(q => def.push(q.l));
+      for (const g of new Set(vd.map(q => q.g || ''))) { const l = vd.filter(q => (q.g || '') === g && !r.vides.includes(q.k)); if (l.length) miss.push(g ? /^Déclaration/.test(g) ? `${g} : ${l.length} réponse${l.length > 1 ? 's' : ''}` : `${g} : ${l.map(q => q.l).join(', ')}` : l.map(q => q.l).join(', ')); }
+      if (h.length) miss.push('Heure de début : ' + h.join(', ')); if (e_.length) miss.push('Heure de fin : ' + e_.join(', ')); miss.push('Numéros de procédure');
+      const al = [...alertes(V), ...r.perimes.map(o => `Date de validité dépassée dans le modèle : ${o.trim()}`)];
       retenir(S.t.q, V);
-      const d = V.DATE ? V.DATE.slice(6) + V.DATE.slice(3, 5) + V.DATE.slice(0, 2) : ''; S.out = {sh: [{id: 'Saisie', l: 'page de saisie'}, ...sh], miss, def, files: [mkFile(b, d, V.PLAQUE.replace(/ \(.*$/, '') || V.NOM || 'liasse')]}; }
+      const d = V.DATE ? V.DATE.slice(6) + V.DATE.slice(3, 5) + V.DATE.slice(0, 2) : ''; S.out = {sh: [{id: 'Saisie', l: 'page de saisie'}, ...sh], miss, def, n: r.n, al, files: [mkFile(r.blob, d, V.PLAQUE.replace(/ \(.*$/, '') || V.NOM || 'liasse')]}; }
     catch (e) { console.error(e); toast('Liasse impossible : ' + (e.message || 'erreur')); } if (S === me) view();
   }
   async function mail() {
     const files = S.out.files;
-    if (navigator.canShare?.({files})) { try { await navigator.share({files, title: files[0].name.replace(/\.docx$/, '')}); } catch (e) { if (e.name !== 'AbortError') toast('Partage impossible'); } return; }
+    if (navigator.canShare?.({files})) { try { await navigator.share({files, title: files[0].name.replace(/\.docx$/, '')}); jeter(); if (S) S.repris = false; } catch (e) { if (e.name !== 'AbortError') toast('Partage impossible'); } return; }
     for (const file of files) { const a = document.createElement('a'); a.href = URL.createObjectURL(file); a.download = file.name; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 60000); } toast('Word téléchargé : joins-le à ton mail');
   }
   $('#ls').addEventListener('click', e => { const b = e.target.closest('button'); if (!b || !S) return; const d = b.dataset, flip = (s, v) => s.has(v) ? s.delete(v) : s.add(v);
     if (b.id === 'lsBack') { if (S.out) { S.out = null; return view(); } return close(); }
-    if (d.a === 'gen') return gen(); if (d.a === 'mail') return mail(); if (d.a === 'edit') { S.out = null; return view(); }
-    if (d.type) { S.t = PACK.types.find(t => t.id === d.type); S.off.clear(); } else if (d.grav) { S.grav = d.grav; S.off.clear(); } else if (d.oui) S.rep[d.oui] = S.rep[d.oui] ? '' : 1; else if (d.cas) flip(S.cas, d.cas); else if (d.bas) flip(S.bas, d.bas); else if (d.qui) { S.qui = d.qui; S.rep = {}; } else if (d.plus) { S.plus.add(d.plus); S.off.delete(d.plus); } else if (d.sh) { if (S.t.kind !== 'acc' && S.plus.has(d.sh) && !feuillets().find(u => u.id === d.sh).cas) S.plus.delete(d.sh); else flip(S.off, d.sh); } else return; view(); });
-  $('#ls').addEventListener('change', async e => { if (!S) return; const r = e.target.dataset.role; if (r) { S.role[r] = e.target.value; if (e.target.value !== 'C') for (const f of S.L) if (S.role[f.id] === r) S.role[f.id] = veh(f) && !f.passager ? 'C' : 'P'; S.off.clear(); return view(); } const k = e.target.dataset.k; if (k) { S.rep[k] = e.target.value.trim(); if (k === 'CIRC') e.target.closest('label').classList.toggle('ok2', !!S.rep.CIRC); if (k === 'PROPRIETE' || /:VTYPE$/.test(k)) view(); return; }
+    if (d.a === 'gen') return gen(); if (d.a === 'mail') return mail(); if (d.a === 'edit') { S.out = null; return view(); } if (d.a === 'zero') { jeter(); Object.assign(S, {cas: new Set(), bas: new Set(), off: new Set(), plus: new Set(), rep: {}, repris: false}); return view(); }
+    if (d.multi) { const k = d.multi, [id, q] = k.includes(':') ? [k.slice(0, k.indexOf(':')), k.slice(k.indexOf(':') + 1)] : ['', k], cur = new Set([].concat(S.rep[k] ?? (id ? [] : valeurs()[q]) ?? []).filter(Boolean)); flip(cur, d.v); S.rep[k] = [...cur]; garder(); return view(); }
+    if (d.type) { S.t = PACK.types.find(t => t.id === d.type); S.off.clear(); } else if (d.grav) { S.grav = d.grav; S.off.clear(); } else if (d.oui) S.rep[d.oui] = S.rep[d.oui] ? '' : 1; else if (d.cas) flip(S.cas, d.cas); else if (d.bas) flip(S.bas, d.bas); else if (d.qui) { S.qui = d.qui; S.rep = {}; } else if (d.plus) { S.plus.add(d.plus); S.off.delete(d.plus); } else if (d.sh) { if (S.t.kind !== 'acc' && S.plus.has(d.sh) && !feuillets().find(u => u.id === d.sh).cas) S.plus.delete(d.sh); else flip(S.off, d.sh); } else return; garder(); view(); });
+  const REV = /^(PROPRIETE|SG2?|ACCI|[HE]_\w+|ALC1_R|ALC2_R|ALC_RET)$/;   // réponses qui changent l'écran
+  function compte(el) { const d = el.closest('details'), em = d?.querySelector('summary em'); if (!em || d.id === 'lsH') return; const L = [...d.querySelectorAll('[data-k]')].filter(x => x.matches('input,select,textarea')), M = [...d.querySelectorAll('.mu')], n = L.filter(x => x.value).length + M.filter(m => m.querySelector('.on')).length, t = L.length + M.length; em.textContent = `${n} / ${t}`; em.className = n === t ? 'ok3' : ''; }
+  $('#ls').addEventListener('change', async e => { if (!S) return; const r = e.target.dataset.role; if (r) { S.role[r] = e.target.value; if (e.target.value !== 'C') for (const f of S.L) if (S.role[f.id] === r) S.role[f.id] = veh(f) && !f.passager ? 'C' : 'P'; S.off.clear(); garder(); return view(); } const k = e.target.dataset.k; if (k) { S.rep[k] = 'date' in e.target.dataset ? e.target.value.split('-').reverse().join('/') : e.target.value.trim(); garder(); compte(e.target); if (k === 'CIRC') e.target.closest('label').classList.toggle('ok2', !!S.rep.CIRC); if (REV.test(k) || /:VTYPE$/.test(k)) view(); return; }
     if (e.target.id === 'lsImp' && e.target.files[0]) { const me = S; try { const m = await packImport(e.target.files[0]); if (S === me) { depart(); view(); } toast(m); } catch (x) { toast('Import impossible : ' + (x.message || 'erreur')); } } });
 
   /* ---------- Accès : Envoyer › Liasse (feuille d'envoi, app.js), ou bas d'une fiche ouverte ---------- */
   { const base = openDetail; openDetail = async function (f, ...a) { const r = await base(f, ...a); if (DETAIL !== f.id) return r; $('#detLiasse')?.remove(); if (!window.cifIsDev?.()) return r;
     $('#detBody').insertAdjacentHTML('beforeend', '<button type="button" class="addveh" id="detLiasse" style="margin:8px 0 0;height:48px">Préparer une liasse</button>');
     $('#detLiasse').onclick = () => { const x = FICHES.find(y => y.id === DETAIL); if (x) open([x, ...FICHES.filter(y => y.passager && y.avec === x.id && y.status === x.status)]); }; return r; }; }
+  { const base = removeFiche; removeFiche = async function (id, ...a) { const r = await dbGet('meta', 'lsd').catch(() => null); if (r && KEY) try { if ((await decJSON(KEY, r)).ids.split(',').includes(String(id))) await jeter(); } catch { await jeter(); } return base.call(this, id, ...a); }; }
   { const base = lock; lock = function (...a) { close(); return base.apply(this, a); }; }
   window.cifLiasse = {open: L => open(L.slice().sort((a, b) => (a.dateHeure || '').localeCompare(b.dateHeure || '')))};
 })();

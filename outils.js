@@ -275,7 +275,7 @@ try {
     document.getElementById('dvClrErr').onclick = ()=>{ LS(ERRK, null); showErrs(); toast('Journal vidé'); };
     document.getElementById('dvCache').onclick = async ()=>{
       toast('Rechargement…');
-      try { for (const k of await caches.keys()) await caches.delete(k); const reg = await navigator.serviceWorker?.getRegistration(); await reg?.update(); } catch {}
+      try { for (const k of await caches.keys()) if (k.startsWith('cif-')) await caches.delete(k); const reg = await navigator.serviceWorker?.getRegistration(); await reg?.update(); } catch {}
       setTimeout(()=>location.reload(), 400);
     };
     document.getElementById('dvOcr').onclick = async ()=>{ await dbDel('meta','mrzlib').catch(()=>{}); await dbDel('meta','ocrfra').catch(()=>{}); toast('Module de lecture retiré : il sera retéléchargé au prochain scan (réseau nécessaire)'); refresh(); };

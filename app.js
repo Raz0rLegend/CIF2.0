@@ -134,7 +134,7 @@ const dbDel = (s,k) => req(os(s,'readwrite').delete(k));
 const dbAll = s => req(os(s).getAll());
 function writeAll(ops){ // une seule transaction : tout ou rien
   return new Promise((res,rej)=>{ const tx=db.transaction(['meta','fiches','photos'],'readwrite');
-    for (const [s,fn] of ops) fn(tx.objectStore(s));
+    try { for (const [s,fn] of ops) fn(tx.objectStore(s)); } catch (e) { try { tx.abort(); } catch {} return rej(e); }   // v3.9.29 : une donnée illisible n'efface plus rien
     tx.oncomplete=()=>res(); tx.onerror=()=>rej(tx.error); tx.onabort=()=>rej(tx.error); });
 }
 
@@ -1021,7 +1021,7 @@ async function applyUpdate(){
   try {
     for (const f of ['./index.html','./app.js','./data.js','./style.css','./sw.js','./version.js', ...((window.CIF && CIF.modules) || []).map(m=>'./' + m)]) await fetch(f, {cache:'reload'});
     const reg = await navigator.serviceWorker?.getRegistration(); await reg?.update();
-    for (const k of await caches.keys()) await caches.delete(k);
+    for (const k of await caches.keys()) if (k.startsWith('cif-')) await caches.delete(k);   // jamais le cache de SERVICE 2.0 (même adresse)
     /* v3.5.7 : le service hors ligne est désinscrit : le rechargement vient forcément d'internet, puis il se réinstalle */
     if (reg) await reg.unregister();
   } catch {}
@@ -1083,9 +1083,9 @@ async function changeCode(n){
   for (const f of FICHES) { const r = await encJSON(nk, f); fiches.push({id:f.id, iv:r.iv, data:r.data}); }
   for (const p of await dbAll('photos')) { const r = await encBytes(nk, await decBytes(KEY, p)); photos.push({id:p.id, iv:r.iv, data:r.data}); }
   /* v3.9.28 : copies locales des stationnements abusifs et des modèles de liasse, illisibles sinon jusqu'au prochain passage en ligne */
-  const autres = []; for (const k of ['abus', 'liasses']) { const r = await dbGet('meta', k); if (r) autres.push([k, await decBytes(KEY, r).then(d => encBytes(nk, d)).catch(() => null)]); }
+  const autres = []; for (const k of ['abus', 'liasses', 'lsd']) { const r = await dbGet('meta', k); if (r) autres.push([k, await decBytes(KEY, r).then(d => encBytes(nk, d)).then(x => r.at ? {...x, at:r.at} : x).catch(() => null)]); }
   await writeAll([
-    ['meta', s=>{ s.put({salt, it:PIN_IT, verifier:{iv:v.iv, data:v.data}, at:Date.now()}, 'auth'); s.put({iv:lr.iv, data:lr.data}, 'learn'); autres.forEach(([k, r])=>r ? s.put({iv:r.iv, data:r.data}, k) : s.delete(k)); }],
+    ['meta', s=>{ s.put({salt, it:PIN_IT, verifier:{iv:v.iv, data:v.data}, at:Date.now()}, 'auth'); s.put({iv:lr.iv, data:lr.data}, 'learn'); autres.forEach(([k, r])=>r ? s.put({iv:r.iv, data:r.data, ...(r.at && {at:r.at})}, k) : s.delete(k)); }],
     ['fiches', s=>fiches.forEach(x=>s.put(x))],
     ['photos', s=>photos.forEach(x=>s.put(x))]
   ]);
@@ -1115,7 +1115,7 @@ async function doBackup(){
     verifier:{iv:b64(auth.verifier.iv), data:b64(auth.verifier.data)},
     fiches:(await dbAll('fiches')).map(pack), photos:(await dbAll('photos')).map(pack)};
   const lrec = await dbGet('meta','learn'); if (lrec) obj.learn = {iv:b64(lrec.iv), data:b64(lrec.data)};
-  const name = `sauvegarde-CIF2.0-${new Date().toISOString().slice(0,10)}.json`;
+  const name = `sauvegarde-CIF2.0-${nowLocal().slice(0,10)}.json`;
   const file = new File([JSON.stringify(obj)], name, {type:'application/json'});
   if (navigator.canShare && navigator.canShare({files:[file]})) {
     try { await navigator.share({files:[file]}); } catch (e) { if (e.name!=='AbortError') toast('Export impossible'); return; }
@@ -1151,10 +1151,11 @@ $('#backupFile').onchange = async e=>{
   let obj; try { obj = JSON.parse(await file.text()); if (obj.app!=='renseignement') throw 0; } catch { return toast('Fichier de sauvegarde invalide'); }
   if (!await ask(`Restaurer la sauvegarde du ${fmtD(obj.date)} (${obj.fiches.length} fiche(s)) ?\nToutes les données actuelles seront remplacées. Il faudra ensuite saisir le code de la sauvegarde.`, 'Restaurer')) return;
   const unpack = r => ({id:r.id, iv:unb64(r.iv), data:unb64(r.data)});
+  let R; try { R = {f:obj.fiches.map(unpack), p:obj.photos.map(unpack), a:{salt:unb64(obj.salt), it:itOf(obj), verifier:{iv:unb64(obj.verifier.iv), data:unb64(obj.verifier.data)}}, l:obj.learn && {iv:unb64(obj.learn.iv), data:unb64(obj.learn.data)}}; } catch { return toast('Fichier de sauvegarde abîmé : rien n\'a été modifié'); }
   await writeAll([
-    ['meta', s=>{ s.delete('auth'); s.delete('learn'); s.delete('bio'); s.put({salt:unb64(obj.salt), it:itOf(obj), verifier:{iv:unb64(obj.verifier.iv), data:unb64(obj.verifier.data)}}, 'auth'); if (obj.learn) s.put({iv:unb64(obj.learn.iv), data:unb64(obj.learn.data)}, 'learn'); }],
-    ['fiches', s=>{ s.clear(); obj.fiches.forEach(r=>s.put(unpack(r))); }],
-    ['photos', s=>{ s.clear(); obj.photos.forEach(r=>s.put(unpack(r))); }]
+    ['meta', s=>{ s.delete('auth'); s.delete('learn'); s.delete('bio'); ['draft', 'abus', 'liasses', 'lsd'].forEach(k => s.delete(k));   /* gardés avec l'ancien code : illisibles après restauration */ s.put(R.a, 'auth'); if (R.l) s.put(R.l, 'learn'); }],
+    ['fiches', s=>{ s.clear(); R.f.forEach(r=>s.put(r)); }],
+    ['photos', s=>{ s.clear(); R.p.forEach(r=>s.put(r)); }]
   ]);
   lock(); toast('Sauvegarde restaurée');
 };
@@ -1798,7 +1799,7 @@ function mcText(f){
   if (!MC_LIGHT) txt += mcIdExtra(f);
   else if (f.respLegal && !(f.filiation||'').trim()) txt += mcIdExtra({...f, tutelle:false});   // responsable légal, sauf si la filiation le dit déjà
   if (cif && f.docMode !== 'Sur dires' && (f.docType || f.docNumero)) { const dp = docPhrase(f); txt += `\n\nIdentité relevée sur ${dp.art}${dp.txt}` + (f.docNumero ? ` nº ${f.docNumero}` : '') + (f.docDate || f.docLieu ? (dp.art ? (dp.fem ? ' délivrée' : ' délivré') : ' délivré(e)') : '') + (f.docDate ? ` le ${f.docDate}` : '') + (f.docLieu ? ` ${lieuPhrase(f.docLieu)}` : '') + '.'; }
-  const r = effRes(f); if (MC_RES[r]) txt += `\n\n${MC_RES[r][0].toUpperCase()}${MC_RES[r].slice(1)}.`;
+  const r = effRes(f); if (MC_RES[r]) { const m = f.sexe === 'F' ? MC_RES[r].replace(/noté|inconnu/g, '$&e') : MC_RES[r]; txt += `\n\n${m[0].toUpperCase()}${m.slice(1)}.`; }
   if (!MC_LIGHT) txt += mcExtra(f);
   if (!MC_LIGHT && f.ipm) { const ip = ipmPhrase(f); if (ip) txt += `\n\n${ip}`; }
   return txt;

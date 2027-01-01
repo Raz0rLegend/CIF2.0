@@ -106,7 +106,7 @@ html.jour #comBox{background:rgba(0,0,0,.03)} html.jour #comBox .cb button{backg
       if (x.photos.length) x.photo = x.photos[0]; else delete x.photos;   // « photo » : lisible par les CIF plus anciens
       p.push(x);
     }
-    const doc = await window.cifS2Enc({kind:'cif-diffusion', v:1, at:Date.now(), by:window.cifS2Id(), p, v:[]});
+    const doc = await window.cifS2Enc({kind:'cif-diffusion', at:Date.now(), by:window.cifS2Id(), p, v:[]});
     await shareFile(doc, 'Fiche diffusion CIF.json', 'Fiche diffusion (chiffrée)');
   };
 
@@ -152,7 +152,7 @@ html.jour #comBox{background:rgba(0,0,0,.03)} html.jour #comBox .cb button{backg
       if (!await ensureEnc()) return;
       const p = [];
       for (const d of P0) { const x = {nom:d.nom, prenom:d.prenom, dn:d.dn||'', motif:d.motif||'', end:d.end||'', le:d.le||''}; if (d.photo) { try { const b = await photoBuf(d.photo); if (b) x.photo = await shrink(b); } catch {} } if (!x.photo) delete x.photo; p.push(x); }
-      const doc = await window.cifS2Enc({kind:'cif-diffusion', v:1, at:Date.now(), by:window.cifS2Id(), p, v});
+      const doc = await window.cifS2Enc({kind:'cif-diffusion', at:Date.now(), by:window.cifS2Id(), p, v});
       await shareFile(doc, 'Diffusions CIF vers SERVICE.json', 'Diffusions à verser (chiffré)');
       toast('Ouvre SERVICE 2.0 › Diffusions de recherche › Importer');
     }
