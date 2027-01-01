@@ -81,5 +81,26 @@ Onboard.setup({
     ],
   });
 }
+/* Astuces : une phrase, la première fois qu'on ouvre une fonction (aide.js) */
+{
+  const vis = id => () => { const e = document.getElementById(id); return !!e && !e.classList.contains('hidden') && e.getClientRects().length > 0; };
+  let known = false; try { known = localStorage.getItem('cif.guide') === '1'; } catch (e) {}
+  Aide.hints({
+    key: 'cif.astuces', known, ready: () => document.getElementById('lock')?.classList.contains('hidden') && !document.getElementById('cifDrawer') && !vis('shareSheet')(),
+    list: [
+      { id: 'form', base: 1, when: vis('form'), t: 'Commence par « Photo pièce » et « Photo plaque » : la fiche se remplit toute seule.' },
+      { id: 'missions', when: vis('svcEd'), t: 'Une mission ajoutée ici part aussi chez ton équipe du jour. Finie ? Touche-la pour confirmer.' },
+      { id: 'diffusion', when: vis('diffusion'), t: 'Une recherche diffusée à tous alerte le collègue qui contrôle cette personne ou cette plaque.' },
+      { id: 'sig', when: vis('sig'), t: 'Coche la description : le texte à lire sur les ondes s\'écrit tout seul.' },
+      { id: 'abus', when: vis('abus'), t: 'Note le véhicule une fois : l\'appli te dit quand il faut revenir vérifier.' },
+      { id: 'infr', when: vis('infr'), t: 'Pas besoin de l\'article : tape un mot, comme « téléphone » ou « feu ».' },
+      { id: 'adr', when: vis('adr'), t: 'Tape le numéro du bas de la plaque orange.' },
+      { id: 'camp', when: vis('camp'), t: 'Ajoute ton collègue à la déclaration : vos deux compteurs de PV se mettent à jour.' },
+      { id: 'stats', up: 190, when: () => !!document.getElementById('stBox'), t: 'Compte tes PV avec « + ». Ceux des campagnes s\'ajoutent tout seuls.' },
+      { id: 'detail', when: vis('detail'), t: 'Glisse le doigt à gauche ou à droite pour passer à la fiche suivante.' },
+      { id: 'sel', up: 164, when: () => !!SEL, t: 'Touche les fiches à envoyer, ou « Tout », puis « Envoyer ».' },
+    ],
+  });
+}
 /* entrée « Mode d'emploi », en haut du menu ☰ */
 { const b = document.createElement('button'); b.id = 'btnGuide'; b.hidden = true; b.textContent = 'Mode d\'emploi'; b.onclick = () => Aide.show(); document.body.appendChild(b); }

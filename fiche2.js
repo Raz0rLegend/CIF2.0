@@ -192,7 +192,7 @@ html.jour #f2accSit .f2t{color:#c0271f}
   const NEED_CI = ['f_nom', 'f_prenom', 'f_dateNaissance', 'f_naisVille', 'f_nationalite', 'f_profession', 'f_adrRue'];
   function need() {
     const cif = curType() === 'CIF', off = $('#docSeg button.on')?.dataset.v === 'Officiel';
-    const ids = NEED_CI.concat(cif ? ['f_telephone'] : [], cif && off ? ['f_docNumero', 'f_docDate'] : []);
+    const sds = typeof sdsForm === 'function' && sdsForm(), ids = NEED_CI.filter(x => !sds || (x !== 'f_profession' && x !== 'f_adrRue')).concat(cif ? ['f_telephone'] : [], cif && off ? ['f_docNumero', 'f_docDate'] : []);
     document.querySelectorAll('#form .f2need').forEach(e => { if (!ids.includes(e.id) || e.value.trim()) e.classList.remove('f2need'); });
     ids.forEach(id => { const e = $i(id); if (e && !e.value.trim()) e.classList.add('f2need'); });
   }
@@ -208,7 +208,8 @@ html.jour #f2accSit .f2t{color:#c0271f}
     need(); const L = [...BODY.querySelectorAll('.f2need')].filter(x => x.offsetParent); if (!L.length) return;
     e.preventDefault(); e.stopPropagation(); FORM.classList.add('f2try');
     L[0].scrollIntoView({ block: 'center', behavior: 'smooth' });
-    toast(`${L.length} champ${L.length > 1 ? 's' : ''} en rouge à compléter. Touche encore pour enregistrer quand même`);
+    const vide = id => L.some(x => x.id === id), sd = vide('f_profession') && vide('f_adrRue');
+    toast(sd ? 'Champs en rouge à compléter. Sans domicile ni profession : S.D.S. Pour enregistrer quand même, touche encore' : `${L.length} champ${L.length > 1 ? 's' : ''} en rouge à compléter. Touche encore pour enregistrer quand même`);
   }, true);
 
   /* ---------- 10. motif repris de la fiche précédente (sauf accident) ---------- */

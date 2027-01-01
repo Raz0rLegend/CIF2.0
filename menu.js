@@ -102,14 +102,10 @@ html.jour .btn.sec{color:#141414}
   const SECTIONS = [
     /* v3.9.6 : ce qui sert sur la voie publique en premier */
     ['Terrain', [
-      {act:'#t_diff', icon:'search', label:'Diffusions de recherche'}, {act:'#t_sig', icon:'radio', label:'Signalement'}, {act:'#t_abus', icon:'park', label:'Stationnements abusifs', tag:()=>window.cifAbusDue?.() || ''}, {act:'#t_infr', icon:'book', label:'Rechercher une infraction'}, {act:'#t_fva', icon:'shield', label:'Assurance d\'un véhicule (FVA)', tag:()=>'site web'}
+      {act:'#t_diff', icon:'search', label:'Diffusions de recherche'}, {act:'#t_sig', icon:'radio', label:'Signalement'}, {act:'#t_abus', icon:'park', label:'Stationnements abusifs', tag:()=>window.cifAbusDue?.() || ''}, {act:'#t_infr', icon:'book', label:'Rechercher une infraction'}, {act:'#t_adr', icon:'adr'}, {act:'#t_fva', icon:'shield', label:'Assurance d\'un véhicule (FVA)', tag:()=>'site web'}
     ]],
     ['Outils', [
-      {act:'#t_s2sheet', icon:'cal', label:'Feuille du jour'}, {act:'#t_camp', icon:'flag', label:'Campagnes', tag:()=>window.cifCampTag?.() || '', show:()=>!!window.cifCamp?.()}, {act:'#t_adr', icon:'adr'}, {act:'#t_scan', icon:'scan'}
-    ]],
-    ['Transfert vers le PC', [
-      {act:'#exportOutlook', icon:'mail', label:'Fiches en cours par Outlook'},
-      {act:'#exportText', icon:'share', label:'Fiches en cours en texte'}
+      {act:'#t_s2sheet', icon:'cal', label:'Feuille du jour'}, {act:'#t_camp', icon:'flag', label:'Campagnes', tag:()=>window.cifCampTag?.() || '', show:()=>!!window.cifCamp?.()}, {act:'#t_scan', icon:'scan'}
     ]],
     ['Réglages', [
       {page:'SERVICE 2.0', icon:'cal', label:'SERVICE 2.0', tag:()=>window.cifS2Id?.() || ''},
