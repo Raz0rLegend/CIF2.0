@@ -120,6 +120,7 @@ html.jour .btn.sec{color:#141414}
     ['Application', [
       {act:'#btnUpdate', icon:'refresh'},
       {page:'Application', icon:'info', label:'Nouveautés', title:'Application', tag:()=>'v' + ver()},
+      {act:'#btnAbout', icon:'info', label:'À propos, mentions légales'},
       {els:['#devBtn','#devCode','#devSec','#storageInfo'], icon:'code', label:'Mode développeur', cls:'dev', title:'Mode développeur'},
       {act:'#wipe', icon:'trash', label:'Tout effacer', cls:'danger'}
     ]]
@@ -167,6 +168,7 @@ html.jour .btn.sec{color:#141414}
     }
     /* v3.7.4 : QR code d'accès (administrateur), bouton rouge tout en bas du menu — même présentation que dans SERVICE 2.0 */
     if (window.cifS2QrOk?.()) h += `<button class="mitem mqr" data-mqr>${ico('qr')}<span>QR code d'accès<small>à faire scanner par un agent</small></span></button>`;
+    { ITEMS.push({act:'#btnAbout'}); h += `<button type="button" class="mitem" data-mi="${ITEMS.length - 1}" style="display:block;width:100%;min-height:44px;margin:14px 0 4px;border:0;background:none;box-shadow:none;text-align:center;font:inherit;font-size:12.5px;color:var(--muted)">© 2025-2027 Kevin F.</button>`; }
     return h;
   }
 

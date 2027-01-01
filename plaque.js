@@ -479,7 +479,7 @@ try {
     let stop = false;
     const open = () => V && !V.classList.contains('hidden');
     const done = (async ()=>{
-      await sleep(600);   /* aucun texte sous le cadre (choix de Kevin) */
+      await sleep(600);   /* aucun texte sous le cadre (choix de l'administrateur) */
       let last = null;
       while (!stop && open()) {
         const c = frameNow(V); if (!c) { await sleep(250); continue; }

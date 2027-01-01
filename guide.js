@@ -104,3 +104,14 @@ Onboard.setup({
 }
 /* entrée « Mode d'emploi », en haut du menu ☰ */
 { const b = document.createElement('button'); b.id = 'btnGuide'; b.hidden = true; b.textContent = 'Mode d\'emploi'; b.onclick = () => Aide.show(); document.body.appendChild(b); }
+
+/* À propos : menu ☰ › Application, et la mention en bas du menu */
+window.cifAbout = () => Aide.about({ name: 'CIF 2.0', version: window.CIF?.version || '', logo: 'logo-controle.png', copy: '© 2025-2027 Kevin F.', by: 'Conçue et développée par Kevin F.', note: 'Projet personnel, non officiel, ni commandé ni validé par la Direction de la Sûreté Publique.',
+  parts: [
+    ['Mentions légales', '**Éditeur** : Kevin F., à titre personnel et non commercial.\n**Contact** : l\'administrateur de l\'application (A29).\n**Hébergeur** : GitHub Pages, GitHub, Inc., 88 Colin P. Kelly Jr. Street, San Francisco, CA 94107, États-Unis.\n**Notifications** : Cloudflare, Inc. Seul l\'indicatif y passe, aucune fiche ni planning.'],
+    ['Droits d\'auteur', 'Le code, les écrans et les textes de cette application sont protégés. Toute copie, modification, diffusion ou réutilisation, même partielle, demande l\'accord écrit de l\'auteur.'],
+    ['Utilisation', 'L\'application est réservée aux personnes à qui l\'accès a été donné. C\'est une aide : chacun relit et vérifie avant d\'envoyer. Elle est fournie en l\'état, sans garantie.'],
+    ['Données', 'Les fiches et leurs photos sont chiffrées et restent sur ce téléphone. Elles n\'en sortent que si tu les envoies, les partages ou les sauvegardes.\nLes diffusions, missions, campagnes et stationnements abusifs partagés sont chiffrés chez GitHub.\nAvec du réseau, la position du contrôle est envoyée à OpenStreetMap pour trouver l\'adresse, sans identité.\nNi publicité, ni mesure d\'audience, ni cookie.'],
+    ['Éléments tiers', 'Les armoiries, insignes et documents officiels restent à leurs titulaires. Lecture des pièces et QR codes : Tesseract, jsQR, html2canvas et qrcode-generator, sous leurs licences libres.'],
+  ] });
+{ const b = document.createElement('button'); b.id = 'btnAbout'; b.hidden = true; b.textContent = 'À propos et mentions légales'; b.onclick = () => window.cifAbout(); document.body.appendChild(b); }
