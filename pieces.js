@@ -303,6 +303,8 @@ try {
         for (let i = 1; i <= x.length; i++) for (let j = 1; j <= y.length; j++) d[i][j] = Math.min(d[i-1][j] + 1, d[i][j-1] + 1, d[i-1][j-1] + (x[i-1] === y[j-1] ? 0 : 1)); return d[x.length][y.length]; };
       const near = (x, y) => { if (y.length < 4) return false; const thr = y.length >= 6 ? 2 : 1;
         for (let i = 0; i < x.length; i++) for (const L of [y.length - 1, y.length, y.length + 1]) if (i + L <= x.length && lev(x.slice(i, i + L), y) <= thr) return true; return false; };
+      /* nom long (bande coupée à 8 lettres) encadré du même signe en trop (« SDE LA TOURS ») : celui de la fin part aussi */
+      if (ref && cut && comp(core).indexOf(comp(ref)) === 1 && core.length > 4 && core[core.length - 1] === core[0]) core = core.slice(0, -1).trim();
       F[1] = ref && comp(core).includes(comp(ref)) ? (cut ? core.slice(core.replace(/[^A-ZÀ-Ý]/g, ' ').indexOf(ref[0])) : ref) : ref && !cut && near(comp(core), comp(ref)) ? ref : core;
     }
     if (n2.length) {
@@ -317,6 +319,10 @@ try {
         const w = ws[0], tries = [[1,0],[0,1],[1,1],[0,2],[1,2]], lead = /^[SÉÈÊË«"“'^XA]$/, tail = /^[SAEÉÈ«"”'^4]+$/;
         for (const [a, b] of tries) { const v = w.slice(a, w.length - b); if (v.length >= 3 && (!a || lead.test(w[0])) && (!b || tail.test(w.slice(w.length - b))) && P.has(pkey(v))) { ws[0] = v; break; } }
       }
+      /* v4.0.0 : le symbole de fin colle au DERNIER prénom (« Jean Pauls »). Retiré seulement si le mot devient un prénom connu alors qu'il ne l'était pas : « Nicolas » et « Paula » restent */
+      const kn = w => P.has(pkey(w)), z = ws.length - 1;
+      if (z >= 0 && ws[z].length > 3 && !kn(ws[z]) && kn(ws[z].slice(0, -1))) ws[z] = ws[z].slice(0, -1);
+      if (z >= 0 && ws[0].length > 3 && !kn(ws[0]) && kn(ws[0].slice(1))) ws[0] = ws[0].slice(1);
       F[2] = cap(ws.join(' '));
     }
   }

@@ -49,7 +49,7 @@ try {
     const d = g.getImageData(0, 0, w, H).data, n = w * H, t = new Float32Array(3 * n); for (let i = 0, j = 0; i < n; i++, j += 4) for (let q = 0; q < 3; q++) t[i + q * n] = d[j + 2 - q] / 127.5 - 1;
     const o = (await E.lit.run({[E.lit.inputNames[0]]:T(t, [1, 3, H, w])}))[E.lit.outputNames[0]], [, L, C] = o.dims, p = o.data; let s = '', last = 0, q = 0, k = 0;
     for (let i = 0; i < L; i++) { let m = 0; for (let j = 1; j < C; j++) if (p[i*C + j] > p[i*C + m]) m = j; if (m && m !== last) { s += E.A[m] ?? ''; q += p[i*C + m]; k++; } last = m; }
-    return {t:s.trim(), p:k ? q / k : 0};
+    return {t:s.trim().replace(/[īēāōū]/g, c=>({ī:'ï', ē:'ê', ā:'â', ō:'ô', ū:'û'})[c]), p:k ? q / k : 0};
   }
   /* une ligne de la bande : zone serrée sur l'encre, puis lecture à 640 × 32 */
   const CH = '0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZ<';
@@ -70,6 +70,30 @@ try {
     const z = (await E.mrz.run({image:T(v, [1, 1, 32, 640])})).logits, L = z.dims[3], D = z.data; let out = '', last = 37; for (let i = 0; i < L; i++) { let m = 0; for (let q = 1; q < 38; q++) if (D[q*L + i] > D[m*L + i]) m = q; if (m !== 37 && m !== last) out += CH[m]; last = m; }
     return out;
   }
+  /* Permis français rose : un petit carré penché et ouvert encadre le nom (1.) et les prénoms (2.), lu S, A, a, 0, M… Il est plus petit que les
+     capitales et posé en hauteur, sans toucher la ligne d'écriture : aucune lettre n'est ainsi. Il est effacé de l'image, puis la ligne est relue. */
+  function unmark(c, r){
+    const x0 = Math.max(0, Math.floor(r.b[0].x0 - r.h)), x1 = Math.min(c.width, Math.ceil(Math.max(...r.b.map(b=>b.x1)) + r.h * 1.3)), y0 = Math.max(0, Math.floor(r.cy - r.h * .7)), y1 = Math.min(c.height, Math.ceil(r.cy + r.h * .7)), w = x1 - x0, h = y1 - y0; if (w < 60 || h < 14) return null;
+    const g = canvas(w, h); g.drawImage(c, x0, y0, w, h, 0, 0, w, h); const im = g.getImageData(0, 0, w, h), d = im.data, n = w * h, G = new Float32Array(n); for (let i = 0; i < n; i++) G[i] = (d[i*4] + d[i*4+1] + d[i*4+2]) / 3;
+    /* fond : 70e centile par tranche de largeur ; encre : nettement plus sombre */
+    const st = Math.max(20, h), ink = new Uint8Array(n), bgc = []; for (let s = 0; s < w; s += st) { const e = Math.min(w, s + st), v = []; for (let y = 0; y < h; y += 2) for (let x = s; x < e; x += 2) v.push(G[y*w + x]); v.sort((p, q)=>p - q); const b = v[Math.floor(v.length * .7)], k = v[Math.floor(v.length * .01)], t = b - Math.max(18, (b - k) * .42); bgc.push(b); for (let y = 0; y < h; y++) for (let x = s; x < e; x++) if (G[y*w + x] < t) ink[y*w + x] = 1; }
+    const lab = new Uint8Array(n), C = [], q = [];
+    for (let i0 = 0; i0 < n; i0++) { if (!ink[i0] || lab[i0]) continue; let a = 0, l = w, rr = 0, t = h, b = 0; lab[i0] = 1; q.push(i0);
+      while (q.length) { const i = q.pop(), x = i % w, y = (i / w) | 0; a++; if (x < l) l = x; if (x > rr) rr = x; if (y < t) t = y; if (y > b) b = y;
+        for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) { const X = x + dx, Y = y + dy; if (X < 0 || Y < 0 || X >= w || Y >= h) continue; const j = Y * w + X; if (ink[j] && !lab[j]) { lab[j] = 1; q.push(j); } } }
+      if (a >= 5) C.push({l, r:rr, t, b}); }
+    const big = C.filter(k=>k.b - k.t > h * .3 && k.r - k.l < h * 1.2); if (big.length < 3) return null;
+    const med = a => a.sort((p, q)=>p - q)[a.length >> 1], base = med(big.map(k=>k.b)), up = [...big].sort((p, q)=>(q.b - q.t) - (p.b - p.t)), cap = med(up.slice(0, Math.max(3, up.length >> 1)).map(k=>k.b - k.t)), top = base - cap;
+    /* seuls les morceaux « en l'air » (qui ne touchent pas la ligne d'écriture) sont réunis : une lettre voisine n'est jamais entraînée */
+    const K = [], F = k => base - k.b > cap * .14; for (const k of C.filter(k=>k.b > top - cap * .5 && k.t < base + cap * .4).sort((p, q)=>p.l - q.l)) { const z = K.findLast ? K.findLast(z=>F(z) && F(k) && k.l <= z.r + cap * .12 && k.t < z.b && z.t < k.b + cap * .1) : null; if (z) { z.r = Math.max(z.r, k.r); z.t = Math.min(z.t, k.t); z.b = Math.max(z.b, k.b); } else K.push({...k}); }
+    const sym = k => { const H = k.b - k.t, W = k.r - k.l; return H > cap * .35 && H < cap * .9 && W > cap * .35 && W < cap * 1.1 && F(k) && k.t > top - cap * .4; };
+    /* au début (après « 1. ») ou à la fin de la ligne seulement */
+    const body = K.filter(k=>k.b - k.t > cap * .4 && !sym(k)), hit = K.filter(sym).filter(k=>body.filter(z=>z.r < k.l + 2).length <= 1 || !body.some(z=>z.l > k.r - 2));
+    if (!hit.length) return null;
+    const o = canvas(c.width, c.height); o.drawImage(c, 0, 0); for (const k of hit) { const v = bgc[Math.min(bgc.length - 1, Math.floor(k.l / st))], m = Math.max(2, cap * .1); let s = [0, 0, 0], z = 0; for (let y = 0; y < h; y++) for (let x = Math.max(0, k.l - 4); x < Math.min(w, k.r + 4); x++) { const i = y * w + x; if (G[i] >= v - 8) { s[0] += d[i*4]; s[1] += d[i*4+1]; s[2] += d[i*4+2]; z++; } }
+      o.fillStyle = z ? `rgb(${s.map(a=>Math.round(a / z)).join(',')})` : '#eee'; o.fillRect(x0 + k.l - m, y0 + k.t - m, k.r - k.l + 2 * m, k.b - k.t + 2 * m); }
+    const L = K.filter(k=>!hit.includes(k)); return {c:o.canvas, x0:x0 + L[0].l - cap * .25, x1:x0 + Math.max(...L.map(k=>k.r)) + cap * .25, n:hit.length};
+  }
   const tick = () => new Promise(r=>setTimeout(r));   /* l'écran reste vivant entre deux lignes */
   async function run(E, c){
     await tick(); await tick();
@@ -77,11 +101,16 @@ try {
     /* mêmes rangées : de haut en bas, puis de gauche à droite */
     B.sort((p, q)=>p.cy - q.cy); const R = []; for (const b of B) { const r = R.find(r=>Math.abs(r.cy - b.cy) < Math.min(r.h, b.h) * .5); if (r) { r.b.push(b); r.cy = r.b.reduce((t, x)=>t + x.cy, 0) / r.b.length; r.h = Math.max(r.h, b.h); } else R.push({cy:b.cy, h:b.h, b:[b]}); }
     const txt = [], cand = [];
-    for (const r of R) { await tick(); r.b.sort((p, q)=>p.x0 - q.x0); const P = []; for (const b of r.b) { const l = await line(E, c, b); if (l.t && l.p > .55) P.push(l.t); } const t = P.join('  '), x0 = r.b[0].x0, x1 = Math.max(...r.b.map(b=>b.x1)); if (t) txt.push({t, cy:r.cy});
+    for (const r of R) { await tick(); r.b.sort((p, q)=>p.x0 - q.x0); const P = []; for (const b of r.b) { const l = await line(E, c, b); if (l.t && l.p > .55) P.push(l.t); } const t = P.join('  '), x0 = r.b[0].x0, x1 = Math.max(...r.b.map(b=>b.x1)); if (t) txt.push({t, cy:r.cy, r});
       /* bande : une seule suite de capitales, chiffres et « < » (le lecteur de texte prend parfois « < » pour C, K ou «) */
       const k = t.replace(/\s/g, ''); if (x1 - x0 > c.width * .4 && k.length >= 20 && !/[a-zà-ÿ]{2}|\//.test(t) && t.split(/\s+/).some(x=>x.length >= 16)) cand.push({x0, x1, cy:r.cy, h:r.h}); }
     /* rangées candidates à la bande : même bord gauche et même largeur (la ligne du nom peut être coupée avant les derniers « < ») */
     const mz = []; if (cand.length) { const W = Math.max(...cand.map(x=>x.x1)), X = Math.min(...cand.map(x=>x.x0)); for (const r of cand.slice(-4)) { const own = await band(E, c, r), full = (r.x0 - X > r.h || W - r.x1 > r.h) ? await band(E, c, {...r, x0:X, x1:W}) : ''; const sc = s => (/^(26|27|28|29|30|31|35|36|37|43|44|45)$/.test(s.length) ? 2 : 0) + (/</.test(s) ? 1 : 0); mz.push(sc(full) > sc(own) ? full : own); } }
+    if (txt.some(x=>/PERMIS\s*DE\s*CONDUIRE/i.test(x.t))) for (const x of txt) { if (!/^\W?[12lI]\s?[.,:]?\s*\D/.test(x.t) || x === txt[0] || /CONDUIRE|FRAN/i.test(x.t)) continue; const u = unmark(c, x.r); if (!u) continue; await tick();
+      const l = await line(E, u.c, {x0:Math.max(0, u.x0), x1:Math.min(c.width, u.x1), cy:x.r.cy, h:x.r.h}), k = /^\W?2/.test(x.t) ? 2 : 1;
+      /* rubrique remise devant si la relecture l'a perdue ; petit reste de signe devant une majuscule retiré */
+      const v = l.t.replace(/^\W*[12lI]?(?=[^A-Za-zÀ-ÿ]|[A-ZÀ-Ý])\s?[.,:]?\s*/, '').replace(/^[a-zª°º0-9*#"'«»]+\s?(?=[A-ZÀ-Ý])/, '').replace(k === 1 ? /(?<=[A-ZÀ-Ý])\s?[a-zª°º0-9*#"'«»]+$/ : /\s?[ª°º0-9*#"'«»]+$/, '');
+      if (v.length > 1 && l.p > .6) { x.was = x.t; x.t = `${k}. ${v}`; } }
     return {text:txt.map(x=>x.t.replace(/^([1-5]|4\s?[a-d])\s?\.(?=\S)/, '$1. ')).join('\n'), mrz:mz.join('\n')};
   }
   /* c : image (canvas) de la pièce → {text, mrz}, ou null si le lecteur n'est pas disponible */
