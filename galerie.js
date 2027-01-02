@@ -79,7 +79,7 @@ try {
 
   /* ----- Liste : bouton appareil photo à côté des actions ----- */
   { const _r = render; render = function(){ _r();
-    document.querySelectorAll('#list .card[data-id] .acts').forEach(a=>{ if (!a.querySelector('[data-act=cam]')) a.insertAdjacentHTML('afterbegin', `<button class="ib" data-act="cam" aria-label="Photo du contrôle">${CAM}</button>`); });
+    document.querySelectorAll('#list .card[data-id] .acts').forEach(a=>{ if (!a.querySelector('[data-act=cam]')) a.insertAdjacentHTML('afterbegin', `<button class="ib" data-act="cam" data-l="Photo" aria-label="Photo du contrôle">${CAM}</button>`); });
     ivCams();
   }; }
   document.getElementById('list').addEventListener('click', e=>{

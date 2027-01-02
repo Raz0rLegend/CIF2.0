@@ -99,7 +99,7 @@ try {
   /* sûr : bande « <<< » vérifiée, ou mêmes nom, prénoms et date de naissance (verso : même adresse) sur deux images de suite */
   const same = (a, b) => a && b && a.type === b.type && (a.type === 'verso' ? a.F.adr && a.F.adr === b.F.adr : a.F.nom && a.F.nom === b.F.nom && a.F.dn && a.F.dn === b.F.dn && (a.F.prenom || '') === (b.F.prenom || ''));
 
-  function live(){
+  function live(auto){
     const V = document.getElementById('visor'); if (!V) return null;
     let box = V.querySelector('.vlive'); if (!box) { V.insertAdjacentHTML('beforeend', '<div class="vlive"></div>'); box = V.querySelector('.vlive'); }
     /* entre le bas du cadre et le déclencheur, sans le cacher */
@@ -108,9 +108,12 @@ try {
     let stop = false;
     const open = () => !V.classList.contains('hidden');
     const done = (async ()=>{
-      await sleep(700); let prev = null; const HN = [], HP = [];
+      await sleep(700); let prev = null, lastP = ''; const HN = [], HP = [];
       while (!stop && open()) {
         const c = frameNow(V); if (!c) { await sleep(300); continue; }
+        /* visée unique : plaque d'abord (très rapide), si elle occupe au moins un quart du cadre ; sinon, pièce d'identité */
+        if (auto) { const n = await window.cifPlateNet.read(c, 'F').catch(()=>null); if (stop || !open()) break;
+          if (n?.box && n.same && n.conf > .5 && n.box[2] > c.width * .25) { if (n.v === lastP) { stop = true; navigator.vibrate?.(80); V.querySelector('.vx')?.click(); return {plaque:n, c}; } lastP = n.v; await sleep(80); continue; } }
         const f = await toFile(c); let a = null;
         try { a = f && await analyze(f); } catch { await sleep(600); }
         if (stop || !open()) break;
@@ -152,6 +155,16 @@ try {
     if (got) { feed(got); if (!other) chain(); }
     return !!got;
   }
+  /* v4.0.0 (en essai) : un seul bouton photo, la caméra reconnaît une plaque ou une pièce */
+  window.cifPhotoAuto = {ready: () => !!(window.cifPlateNet?.usable() && window.cifDocNet?.usable() && navigator.mediaDevices?.getUserMedia), async open(){
+    if (!this.ready()) return openPiece(false);
+    let L = null; const p = window.cifVisor({auto:{label:'Pièce ou plaque', ratio:85.6/54, hint:"Carte, permis, passeport ou plaque : l'appli reconnaît toute seule"}}, {key:'cifVisorAuto', library:()=>pick(false), native:()=>pick(true)});
+    try { await lib(); await window.cifPlateNet.warm(); await window.cifDocNet.warm(); L = live(true); } catch (e) { console.warn('[CIF] visée', e.message); }
+    const r = await p; let f = null; if (L) { L.stop(); f = await L.done; }
+    if (r instanceof File) { const i = await createImageBitmap(r), c = document.createElement('canvas'); c.width = i.width; c.height = i.height; c.getContext('2d').drawImage(i, 0, 0);
+      const n = await window.cifPlateNet.read(c, 'F').catch(()=>null); f = n?.box && n.conf > .5 && n.box[2] > c.width * .25 ? {plaque:n, c} : r; }
+    if (!f || !EDIT) return; if (f.plaque) return window.cifPlateFill(f.c, f.plaque);
+    feed(f); chain(); } };
   window.cifPiece = openPiece;
   btn.onclick = ()=>{ openPiece(false); };
 

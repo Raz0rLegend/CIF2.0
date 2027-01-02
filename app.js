@@ -8,7 +8,8 @@ const te = new TextEncoder(), td = new TextDecoder();
 const uid = () => Date.now().toString(36) + crypto.getRandomValues(new Uint32Array(1))[0].toString(36);
 const DAY = 864e5;
 const RES_COLORS = {'NDN':'#3ccf4e','Oméga':'#b77cff','CDPA':'#ff5a52','CDPU':'#ff5a52','CDPJ':'#ff5a52','Non contrôlé':'#e3b341'};
-const resColor = f => RES_COLORS[effRes(f)] || '#cfcfcf';
+const RES_VAR = {'NDN':'ndn','Oméga':'om','CDPA':'cd','CDPU':'cd','CDPJ':'cd','Non contrôlé':'nc'};   // teintes plus sombres en mode jour (confort.js)
+const resColor = f => { const r = effRes(f); return RES_COLORS[r] ? `var(--date-${RES_VAR[r]},${RES_COLORS[r]})` : 'var(--date,#cfcfcf)'; };
 const vehTypes = f => { const t=[...new Set((f.vehicules||[]).map(v=>v.type||'Autre'))]; return t.length ? t : ['Piéton']; };
 const vehIcons = f => vehTypes(f).map(t=>`<span class="vic" title="${esc(t)}">${VICON[t]||VICON.Autre}</span>`).join('');
 const QUALITES = ['Piéton','Conducteur VL','Passager','2RM','PL','Autre'];
@@ -402,7 +403,7 @@ function render(){
   items.sort((a,b)=> TAB==='archived' ? b.archivedAt - a.archivedAt : headOf(a) === headOf(b) ? (a === headOf(a) ? -1 : b === headOf(b) ? 1 : chronoCmp(a, b)) : chronoCmp(headOf(b), headOf(a)));
   window.visibleIds = items.map(f=>f.id);
   if (!items.length) {
-    $('#list').innerHTML = backupBanner() + draftBanner() + `<div class="empty">${q ? 'Aucun résultat.' : VFILTER ? `Aucune fiche « ${esc(VFILTER)} » ici.<br><a href="#" id="vfReset" style="color:#7fb3ff">Tout afficher</a>` : TAB==='archived' ? 'Aucune archive.' : `Aucun ${TAB} en cours.<br>Touche + pour en créer un.`}</div>`;
+    $('#list').innerHTML = backupBanner() + draftBanner() + `<div class="empty">${q ? 'Aucun résultat.' : VFILTER ? `Aucune fiche « ${esc(VFILTER)} » ici.<br><a href="#" id="vfReset" style="color:#7fb3ff">Tout afficher</a>` : TAB==='archived' ? 'Aucune archive.' : `Aucun ${TAB} en cours.<br>Touche « Nouveau contrôle » pour en créer un.`}</div>`;
     return;
   }
   $('#list').innerHTML = backupBanner() + draftBanner() + items.map((f,i)=>{
@@ -414,19 +415,19 @@ function render(){
       ${SEL ? `<div class="chk">${SEL.has(f.id)?ICON.check:''}</div>` : ''}
       ${n ? `<img class="thumb" data-ph="${esc(f.photos[0])}" alt="">` : ''}
       <div class="main">
-        <div class="r1"><div class="date" style="color:${resColor(f)}">${effRes(f)?`<b>${esc(effRes(f))}</b> · `:''}${esc(fmtDT(f.dateHeure))}</div><div class="name"><span class="badge ${f.type==='CIF'?'cif':''}">${esc(f.type||'CI')}</span>${f.accident?'<span class="badge acc">Accident</span>':''}${f.at?AT_BADGE:''}${f.ceea?CEEA_BADGE:''}${f.ipm?IPM_BADGE:''}${f.verif?VERIF_BADGE:''}${isMinor(f)?MINOR_BADGE:''}<span class="nm">${f.nom||f.prenom ? esc(name) : name}</span></div></div>
+        <div class="r1"><div class="date" style="color:${resColor(f)}">${effRes(f)?`<b>${esc(effRes(f))}</b> · `:''}${esc(fmtDT(f.dateHeure))}</div><div class="name"><span class="badge ${f.type==='CIF'?'cif':''}">${esc(f.type||'CI')}</span>${f.accident?'<span class="badge acc">Accident</span>':''}${f.at?AT_BADGE:''}${f.ceea?CEEA_BADGE:''}${f.ipm?IPM_BADGE:''}${f.verif?VERIF_BADGE:''}${isMinor(f)?MINOR_BADGE:''}<span class="nm">${f.nom||f.prenom ? esc(name) : name}</span><span class="vics">${vehIcons(f)}</span></div></div>
         ${sub || idMode(f) ? `<div class="sub idr"><span>${esc(sub)}</span>${idTag(f)}</div>` : ''}
         ${f.lieuControle ? `<div class="note">${esc(f.lieuControle)}</div>` : ''}
         ${(f.vehicules||[]).length ? `<div class="note">${esc(f.vehicules.map(v=>[v.type,v.marque,v.plaque && `${v.plaque} (${v.pays||'F'})`].filter(Boolean).join(' ')).join(' · '))}</div>` : ''}
         ${purgeInfo ? `<div class="note">${purgeInfo}</div>` : ''}
         <div class="r2">
-          <div class="meta"><span class="vics">${vehIcons(f)}</span>${n ? ICON.cam + n : ''}</div>
+          <div class="meta">${n ? ICON.cam + n : ''}</div>
           <div class="acts${SEL?' hidden':''}">
-            <button class="ib" data-act="edit" aria-label="Modifier">${ICON.edit}</button>
+            <button class="ib" data-act="edit" data-l="Modifier" aria-label="Modifier">${ICON.edit}</button>
             ${f.status==='pending'
-              ? `<button class="ib" data-act="archive" aria-label="Archiver (intégrée au PC)">${ICON.archive}</button>`
-              : `<button class="ib" data-act="restore" aria-label="Remettre en cours">${ICON.restore}</button>`}
-            <button class="ib" data-act="share" aria-label="Partager">${ICON.send}</button>
+              ? `<button class="ib" data-act="archive" data-l="Archiver" aria-label="Archiver (intégrée au PC)">${ICON.archive}</button>`
+              : `<button class="ib" data-act="restore" data-l="Remettre" aria-label="Remettre en cours">${ICON.restore}</button>`}
+            <button class="ib" data-act="share" data-l="Envoyer" aria-label="Envoyer">${ICON.send}</button>
           </div>
         </div>
       </div></article>`;

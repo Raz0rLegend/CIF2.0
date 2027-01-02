@@ -527,6 +527,14 @@ try {
     return {stop: ()=>{ stop = true; }, done};
   }
   window.cifPlateRead = read;
+  /* plaque reconnue par la visée unique : rangée dans un véhicule sans plaque, sinon dans un nouveau ; deux lignes = 2 roues */
+  window.cifPlateFill = async (c, n) => {
+    const free = () => [...document.querySelectorAll('#vehicles .veh')].filter(v=>!v.querySelector('[data-k=plaque]').value.trim()).pop();
+    let box = free(); if (!box) { document.getElementById('addVeh').click(); for (let i = 0; i < 20 && !(box = free()); i++) await sleep(50); } if (!box) return;
+    const moto = n.box[2] / n.box[3] < 2.3; if (moto !== is2R(box)) { const r = box.querySelector(`input[name^="vt"][value="${moto ? '2RM' : 'VL'}"]`); if (r) { r.checked = true; r.dispatchEvent(new Event('change', {bubbles:true})); } }
+    let r = {v:n.v, pays:null, net:true}; try { r = await read(c, 'F', moto, false, n) || r; } catch {}
+    const b = box.querySelector('.pcam') || box.querySelector('[data-k=plaque]'); fill(r, b); box.scrollIntoView({block:'center', behavior:'smooth'});
+  };
   file.addEventListener('change', ()=>{ const f = file.files[0], b = target; file.value = ''; if (f && b) scan(f, b); });
   const pick = (b, capture) => { target = b; if (capture) file.setAttribute('capture', 'environment'); else file.removeAttribute('capture'); file.click(); };
 
