@@ -23,3 +23,7 @@ Les fichiers « .bin.js » sont des données (moteur compilé, réseaux), renomm
 | ort.js, ort-charge.js, ort-wasm.bin.js | onnxruntime-web 1.20.1 (ort.wasm.min.js sans sa ligne sourceMappingURL, ort-wasm-simd-threaded.mjs, ort-wasm-simd-threaded.wasm) | MIT |
 | plaque-repere.bin.js | ankandrew/open-image-models (yolo-v9-t-256-license-plates-end2end.onnx) | MIT |
 | plaque-lit.bin.js | ankandrew/fast-plate-ocr (cct_s_v2_global.onnx) | MIT |
+
+## Villes du monde
+
+villes-monde.json : GeoNames (geonames.org), licence CC BY 4.0, d'après all-the-cities 3.1.0 (MIT). Modifié : quartiers et communes françaises retirés, signes de transcription simplifiés, noms français courants et noms de pays ajoutés.
