@@ -83,7 +83,9 @@ try {
   Object.assign(PAYS_PREP, {'saint-marin':'à', 'barbade':'à la', 'bahamas':'aux', 'bahrein':'à', 'oman':'à', 'djibouti':'à', 'maurice':'à', 'taiwan':'à', 'hong kong':'à', 'macao':'à', 'porto rico':'à', 'gibraltar':'à', 'jersey':'à', 'guernesey':'à', 'curacao':'à', 'aruba':'à', 'anguilla':'à', 'montserrat':'à', 'nauru':'à', 'tuvalu':'à', 'kiribati':'à', 'niue':'à', 'guam':'à', 'suriname':'au', 'guinee-bissau':'en', 'fidji':'aux', 'tonga':'aux', 'samoa':'aux', 'samoa americaines':'aux', 'palaos':'aux', 'bermudes':'aux', 'grenade':'à la', 'dominique':'à la', 'trinite-et-tobago':'à', 'sao tome-et-principe':'à', 'antigua-et-barbuda':'à', 'sainte-lucie':'à', 'sainte-helene':'à', 'saint-christophe-et-nieves':'à', 'saint-vincent-et-les-grenadines':'à', 'el salvador':'au', 'wallis-et-futuna':'à', 'timor oriental':'au', 'micronesie':'en'});
   { const _ep = enPays; enPays = x => /^[îi]les\s/i.test(x.trim()) ? 'aux ' + x.trim() : /^[îi]le\s/i.test(x.trim()) ? "à l'" + x.trim() : norm(x) === 'el salvador' ? 'au Salvador' : _ep(x); }
   window.cifVilles = {load, search, decide};
-  setTimeout(()=>{ if (db && navigator.onLine) load().catch(()=>{}); }, 15000);   /* prête d'avance, pour servir sans réseau */
+  /* rangée d'avance sur le téléphone, pour servir sans réseau ; mise en mémoire (≈ 11 Mo) seulement quand on touche le champ, rendue au verrouillage */
+  setTimeout(async ()=>{ try { if (db && navigator.onLine && !await dbGet('meta', 'monde')) await dbPut('meta', await libGet('monde'), 'monde'); } catch {} }, 15000);
+  { const _l = lock; lock = function(...a){ W = busy = ears = null; return _l.apply(this, a); }; }
 })();
 /* Observations : correction des fautes et soulignement du clavier, majuscule en début de phrase */
 (()=>{

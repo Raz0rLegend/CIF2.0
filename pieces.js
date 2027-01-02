@@ -25,7 +25,7 @@ try {
       if (!window.Tesseract) await new Promise((res,rej)=>{ const sc = document.createElement('script'); sc.src = blobURL(lib.tess); sc.onload = res; sc.onerror = rej; document.head.appendChild(sc); });
       status('Préparation de la lecture…');
       await seed(new Uint8Array(lib.lang));
-      const w = await Tesseract.createWorker('mrz', 1, {workerPath:blobURL(lib.worker), corePath:blobURL(lib.core) + '#core.js', workerBlobURL:false, cacheMethod:'readOnly', gzip:false, langPath:'.'});
+      const uw = blobURL(lib.worker), uc = blobURL(lib.core) + '#core.js', w = window.cifWorker(await Tesseract.createWorker('mrz', 1, {workerPath:uw, corePath:uc, workerBlobURL:false, cacheMethod:'readOnly', gzip:false, langPath:'.'}), ()=>{ worker = loading = null; }, [uw, uc]);
       await w.setParameters({tessedit_char_whitelist:'ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789<', tessedit_pageseg_mode:'6'});
       return worker = w;
     })().catch(e=>{ loading = null; throw e; });
@@ -38,7 +38,7 @@ try {
       await getWorker();
       const lib = await libOCR(true, ()=>status('Premier usage : téléchargement de la lecture du permis (≈ 0,7 Mo)…')), d = lib.fra;
       await seed(new Uint8Array(d), 'fra');
-      const w = await Tesseract.createWorker('fra', 1, {workerPath:blobURL(lib.worker), corePath:blobURL(lib.core) + '#core.js', workerBlobURL:false, cacheMethod:'readOnly', gzip:false, langPath:'.'});
+      const uw = blobURL(lib.worker), uc = blobURL(lib.core) + '#core.js', w = window.cifWorker(await Tesseract.createWorker('fra', 1, {workerPath:uw, corePath:uc, workerBlobURL:false, cacheMethod:'readOnly', gzip:false, langPath:'.'}), ()=>{ fraW = fraLoading = null; }, [uw, uc]);
       await w.setParameters({tessedit_pageseg_mode:'6'});
       return fraW = w;
     })().catch(e=>{ fraLoading = null; throw e; });
@@ -52,7 +52,7 @@ try {
   const pad = (s, n) => (s + '<'.repeat(n)).slice(0, n);
   const cap = s => s.toLowerCase().replace(/(^|[\s-])([a-zà-ÿ])/g, (m,a,b)=>a + b.toUpperCase());
   function names(field){
-    let f = alpha(field).replace(/[^A-Z<]/g,'').replace(/[<KCL]{4,}$/,'').replace(/<+$/,'');
+    let f = alpha(field).replace(/[^A-Z<]/g,'').replace(/<[<KCL]{3,}$|[KCL]{5,}$/,'').replace(/<+$/,'');
     const i = f.indexOf('<<'), sur = i < 0 ? f : f.slice(0,i), giv = i < 0 ? '' : f.slice(i+2).replace(/<<.*$/,'');
     return {nom:sur.replace(/</g,' ').trim(), prenom:cap(giv.replace(/</g,' ').trim())};
   }
@@ -377,6 +377,10 @@ try {
     if (!F.dn) for (const l of L) { const m = /([A-ZÀ-Ý][A-ZÀ-Ý' -]{2,}?)\s*[({]\s*[A-Za-z]{2}\s*[)}]\s*([0-9OoDIl]{2}\s?[.\/,-]\s?[0-9OoDIl]{2}\s?[.\/,-]\s?[0-9OoDIl]{4})/.exec(l); if (m) { const d = dateIn(m[2]); if (d) { F.dn = d.v; const u = run(m[1]); if (u && !F.lieu) F.lieu = cap(u.toLowerCase()); break; } } }
     if (!F.nat) { const nl = L.find(l=>/NATIONALIT|NATIONAL\b/i.test(l)); if (nl) F.nat = natIn(nl.replace(/NATIONALIT\S*/ig,'')) || undefined; }
     F.pays = paysDoc(text);
+    /* v4.0.0 : carte italienne, intitulés illisibles : ligne « TORINO 08.11.1960 », nom et prénom en capitales au-dessus */
+    if (F.pays === 'IT' && !(F.nom && F.prenom && F.dn)) { const k = L.findIndex(x=>/^[A-ZÀ-Ý][A-ZÀ-Ý' ()-]+\s\d{2}[.\/ ]\d{2}[.\/ ]\d{4}$/.test(x));
+      if (k > 1) { const up = L.slice(1, k).filter(x=>!LBL.test(x) && !/IDENTIT|REPUBBLICA|ESSAI|\/|\d/i.test(x) && x === x.toUpperCase() && x.length > 1), d = dates(L[k])[0]; if (up.length === 2) { F.nom = up[0]; F.prenom = cap(up[1].toLowerCase()); }
+        if (d) { if (!F.dn) F.dn = d.v; if (!F.lieu) F.lieu = cap(run(L[k].slice(0, d.i).replace(/\([^)]*\)/g, '')).toLowerCase()); } } }
     /* numéro de la carte italienne : 2 lettres, 5 chiffres, 2 lettres (CA00000AA), en haut à droite ; ancien modèle papier : AX1234567 */
     if (F.pays === 'IT') for (const l of L) {
       const m = /(?<![A-Z0-9])([A-Z]{2})\s?([0-9OoQD]{5})\s?([A-Z]{2})(?![A-Z0-9])/.exec(l) || /(?<![A-Z0-9])(A[A-Z])\s?([0-9OoQD]{7})()(?![A-Z0-9])/.exec(l);
@@ -480,9 +484,10 @@ try {
   }
   /* Recto de la carte d'identité au format carte bancaire (depuis 2021) : pas de bande « <<< » sur cette face,
      on lit les rubriques imprimées (v1.2.6) */
+  const ROW = /^([MF])\s+([A-Z]{3})\s+(\d{2}[ .]?\d{2}[ .]?\d{4})\b/;
   function rectoFields(text){
     const L = text.split(/\n/).map(x=>x.trim()).filter(Boolean), F = {};
-    const after = re => { const i = L.findIndex(x=>re.test(x)); return i >= 0 ? L.slice(i + 1, i + 3) : []; };
+    const after = re => { const i = L.findIndex(x=>re.test(x)); return i >= 0 ? L.slice(i + 1, i + 3) : []; }, LAB = /\/\s*(Sur|Given|Sex|Nation|Date|Place|Doc|Exp|Pref)|^(SEXE|NATIONALIT|LIEU DE NAIS|DATE D)/i;   /* ligne d'intitulés (« SEXE / Sex … ») : pas une valeur */
     const BAD = /USAGE|SURNAME|PR[ÉE]NOM|NAISSANCE|DOCUMENT|NATIONALIT|SEXE|IDENTIT/;
     const upper = t => { const m = t.match(/[A-ZÀ-Ý][A-ZÀ-Ý'’ -]*[A-ZÀ-Ý]/g) || []; return m.map(x=>x.trim().replace(/\s+[A-ZÀ-Ý]$/,'')).filter(x=>x.replace(/[^A-ZÀ-Ý]/g,'').length >= 2 && !BAD.test(x)).sort((a,b)=>b.length - a.length)[0] || ''; };
     for (const t of after(/\bNOM\b(?!\s*D.?\s*USAGE)\s*(\/\s*\S|Su[rmn])/i).slice(0,1)) { const u = upper(t); if (u) F.nom = u; }
@@ -490,7 +495,7 @@ try {
     if (!F.nom) for (const t of after(/NOM\s*D.?\s*USAGE\s*\/?\s*Pref/i).slice(0,1)) { const u = upper(t); if (u) F.nom = u; }
     /* prénoms : la plus longue suite de mots à majuscule (« Maëlys-Gaëlle, Marie ») sur les deux lignes sous l'intitulé */
     const pre = [];
-    for (const t of after(/Pr[ée]noms|Given\s*names/i)) for (const m of t.matchAll(/[A-ZÀ-Ý][a-zà-ÿ]+(?:\s*-\s*[A-ZÀ-Ý][a-zà-ÿ]+)*(?:\s*,\s*[A-ZÀ-Ý][a-zà-ÿ]+(?:\s*-\s*[A-ZÀ-Ý][a-zà-ÿ]+)*)*/g)) if (m[0].replace(/[^A-Za-zÀ-ÿ]/g,'').length >= 3) pre.push(m[0]);
+    for (const t of after(/Pr[ée]noms|Given\s*names/i).filter(x=>!LAB.test(x))) for (const m of t.matchAll(/[A-ZÀ-Ý][a-zà-ÿ]+(?:\s*-\s*[A-ZÀ-Ý][a-zà-ÿ]+)*(?:\s*,\s*[A-ZÀ-Ý][a-zà-ÿ]+(?:\s*-\s*[A-ZÀ-Ý][a-zà-ÿ]+)*)*/g)) if (m[0].replace(/[^A-Za-zÀ-ÿ]/g,'').length >= 3) pre.push(m[0]);
     if (pre.length) F.prenom = pre.sort((a,b)=>b.length - a.length)[0].replace(/\s*-\s*/g,'-').replace(/\s*,\s*/g,', ');
     for (const t of (after(/SEXE|Date\s*of\s*birth/i).length ? after(/SEXE|Date\s*of\s*birth/i) : after(/NATIONALIT/i))) {
       const d = /([0-9OoDIl]{2})\s?[.\/ ]?\s?([0-9OoDIl]{2})\s?[.\/ ]?\s?([0-9OoDIl]{4})(?![0-9])/.exec(t); if (d && !F.dn) { const x = dateIn(`${d[1]}.${d[2]}.${d[3]}`); if (x) F.dn = x.v; }
@@ -509,6 +514,14 @@ try {
       const tok = (d ? c.slice(0, d.index) : c).toUpperCase().split(/\s+/).filter(Boolean);
       for (let i = 0; i < tok.length && !F.num; i++) { let acc = ''; for (let j = i; j < tok.length && acc.length < 9; j++) { acc += tok[j]; if (acc.length === 9 && /\d.*\d/.test(acc) && /[A-Z]/.test(acc)) { if (j === i) F.num = acc; else F.numJ ||= acc; } } }
       if (F.num || F.exp) break;
+    }
+    /* v4.0.0 : intitulés trop petits pour être lus : la place des valeurs suffit (ligne « F  FRA  13 10 1979 » : nom et prénoms au-dessus, lieu puis numéro au-dessous) */
+    const k0 = L.findIndex(x=>ROW.test(x)); if (k0 > 0 && /CARTE\s*NATIONALE|IDENTIT/i.test(text)) {
+      const m = ROW.exec(L[k0]), lab = x => LAB.test(x) || /^(CARTE|R[ÉE]PUBLIQUE|NOM\b|PR[ÉE]NOMS?\b|L\S{0,3}U\s*DE|N\S?\s*DU\b|SEXE|\S*\/\S*$)|IDENTIT|NATIONALIT|ESSAI/i.test(x), up = L.slice(1, k0).filter(x=>!lab(x) && !/\d/.test(x)), dn = L.slice(k0 + 1).filter(x=>!lab(x));
+      if (!F.sexe) F.sexe = m[1] === 'M' ? 'H' : 'F'; if (!F.nat && ISO3[m[2]]) F.nat = m[2]; if (!F.dn) { const x = dateIn(m[3].replace(/\s+/g, '.')); if (x) F.dn = x.v; }
+      const pr = up[up.length - 1], no = up.slice(0, -1).filter(x=>x === x.toUpperCase()).pop(); if (up.length >= 2 && no && /[a-zà-ÿ]/.test(pr || '')) { if (!F.nom) F.nom = no; if (!F.prenom) F.prenom = pr; }
+      if (!F.lieu && dn[0] && !/\d/.test(dn[0]) && dn[0] === dn[0].toUpperCase()) { F.lieu = cap(dn[0]); F.lieuC = [F.lieu]; }
+      for (const x of dn) { const q = /^([A-Z0-9]{9})(?:\s+(\d{2})\s?(\d{2})\s?(\d{4}))?$/.exec(x); if (q && /\d.*\d/.test(q[1]) && /[A-Z]/.test(q[1])) { if (!F.num) F.num = q[1]; if (q[2] && !F.exp) { const y = dateIn(`${q[2]}.${q[3]}.${q[4]}`); if (y) F.exp = y.v; } break; } }
     }
     /* date d'expiration aussi imprimée en petit en haut à droite de la carte */
     if (!F.exp) for (const t of L.slice(0, 3)) { const x = dateIn(t); if (x && +x.v.slice(6) >= new Date().getFullYear() - 1) { F.exp = x.v; break; } }
@@ -555,7 +568,7 @@ try {
     return F;
   }
   window.genericFields = (...a) => genericFields(...a);
-  const isRecto = t => /IDENTIT/i.test(t) && /Surname|Given\s*names|NOM\s*D.?\s*USAGE|Pr[ée]noms/i.test(t) && /FRAN[CÇ]AISE|CARTE\s*NATIONALE|MONACO|MON[ÉE]GASQUE|NOM\s*D.?\s*USAGE|Pr[ée]noms/i.test(t) && !/COGNOME|REPUBBLICA|ITALIANA|APELLIDO|APELID|CIDAD|PORTUG|NAZIONALIT|CITTADIN|DEUTSCH|SCHWEIZ|VORNAME/i.test(t);
+  const isRecto = t => /CARTE\s*NATIONALE/i.test(t) && t.split(/\n/).some(x=>/^[MF]\s+FRA\s/.test(x.trim()) && ROW.test(x.trim())) || /IDENTIT/i.test(t) && /Surname|Given\s*names|NOM\s*D.?\s*USAGE|Pr[ée]noms/i.test(t) && /FRAN[CÇ]AISE|CARTE\s*NATIONALE|MONACO|MON[ÉE]GASQUE|NOM\s*D.?\s*USAGE|Pr[ée]noms/i.test(t) && !/COGNOME|REPUBBLICA|ITALIANA|APELLIDO|APELID|CIDAD|PORTUG|NAZIONALIT|CITTADIN|DEUTSCH|SCHWEIZ|VORNAME/i.test(t);
   window.lieuFields = lieuFields;
   /* Intitulé illisible (trop petit) : on cherche une commune connue parmi les lignes en majuscules, près de « NOM D'USAGE » d'abord */
   async function findLieu(texts){
@@ -629,7 +642,22 @@ try {
     window.syncExp?.(); draftSoon();
     return got;
   }
+  /* v4.0.0 (en essai, mode développeur) : lecture par réseaux spécialisés (lecture.js), une fois par photo ; null si éteinte ou en panne */
+  let NET = {};
+  async function netRead(file){
+    if (!window.cifDocNet?.usable()) return null; if (NET.file === file) return NET.r;
+    let r = null; try { r = await window.cifDocNet.read(await toCanvas(file, 2000, '')); } catch (e) { console.warn('[CIF] lecture', e); }
+    NET = {file, r}; return r;
+  }
+  /* l'essentiel y est : l'ancien moteur n'a pas besoin de relire */
+  const full = t => { const P = permisFields(t), R = isRecto(t) && rectoFields(t), B = labelFields(t);
+    return (P[1] && P[2] && P.dn && P.num) || (R && R.nom && R.prenom && R.dn && (R.num || R.numJ)) || (B.nom && B.prenom && B.dn); };
   async function readText(file, psms=['6','4'], mode){
+    const nt = /ff$|^bin$/.test(mode || '') ? null : await netRead(file);
+    if (nt?.text && (psms.length === 1 || full(nt.text))) return [nt.text];
+    const old = await readOld(file, psms, mode); return nt?.text ? [nt.text, ...old] : old;
+  }
+  async function readOld(file, psms, mode){
     const w = await getFra(); status('Lecture du texte de la pièce…');
     const c = clean(await toCanvas(file, 2400, ''), mode);
     const out = [];
@@ -840,14 +868,17 @@ try {
   async function scan1(file){
     const btn = $('#mrzBtn'); btn.disabled = true; btn.style.opacity = '.6';
     try {
-      const w = await getWorker();
+      status(window.cifDocNet?.usable() ? 'Lecture de la pièce…' : 'Préparation de la lecture…');
+      const nt = await netRead(file); let r = nt?.mrz ? parse(nt.mrz) : null;
+      /* bande lue et vérifiée, ou face sans bande dont le texte suffit : l'ancien moteur n'est pas démarré */
+      const done = (r && r.nom && r.ok) || (nt && !nt.mrz && full(nt.text)); if (r && !r.nom) r = null;
+      const w = done ? null : await getWorker();
       status('Lecture de la pièce…');
-      const c = await toCanvas(file);
-      let r = null;
-      for (const part of [c, crop(c, .5, 1), crop(c, .25, .8)]) { const {data} = await w.recognize(part), x = parse(data.text || ''); if (x && x.nom && (!r || x.ok)) r = x; if (r && r.ok) break;
+      const c = done ? null : await toCanvas(file);
+      if (!done) for (const part of [c, crop(c, .5, 1), crop(c, .25, .8)]) { const {data} = await w.recognize(part), x = parse(data.text || ''); if (x && x.nom && (!r || x.ok)) r = x; if (r && r.ok) break;
         /* recto de la nouvelle carte d'identité (sans bande) : inutile d'insister, on passe directement à la lecture du texte */
         if (!r && /IDENTITYCARD|CARTENATIONALE|SURNAME|GIVENNAMES/.test((data.text || '').replace(/[^A-Z]/g,''))) break; }
-      if (!r || !r.ok) for (const part of [crop(c, .5, 1), c]) {   /* v3.5.6 : relecture en deux moitiés */
+      if (!done && (!r || !r.ok)) for (const part of [crop(c, .5, 1), c]) {   /* v3.5.6 : relecture en deux moitiés */
         try { const L = await w.recognize(cropX(part, 0, .58), {}, {blocks:true}), R = await w.recognize(cropX(part, .42, 1), {}, {blocks:true}), x = stitch(L.data.text || '', R.data.text || '');
           if (x) { r = x;
             /* position de la bande dans la photo (début de la 1re ligne à gauche, fin des lignes à droite) : sert à retrouver le lieu de naissance */
@@ -890,7 +921,7 @@ try {
         const n = ['1','2','dn'].filter(k=>F[k]).length + (F.num ? 1 : 0);
         const PERMIS = /PERMIS|LICEN[CS]E|F[ÜU]HRER|PATENTE|CONDU[CÇ]|RIJBEWIJS|K[ÖO]RKORT|PRAWO|^\W{0,3}4\s?[abc]\b/im;
         /* en-tête illisible (image de la caméra) : permis reconnu aussi à ses rubriques 1, 2, 3 et 4a/4b (v2.0.16) */
-        const rub = F[1] && F[2] && F.dn && (F.del || F.exp);
+        const rub = F[1] && F[2] && F.dn && (F.del || F.exp) && !texts.some(t=>/COGNOME|SURNAME|IDENTIT[YÀÉ]|APELIDO|CITTADINANZA/i.test(t));   /* intitulés de carte d'identité : pas un permis */
         if (!r && (n < 2 || !(rub || texts.some(t=>PERMIS.test(t))))) {   /* pas d'en-tête de permis : carte d'identité, même si des dates ressemblent aux rubriques */
           const V = merge(texts, versoFields);
           if (V.rue || V.cp || V.del || V.exp) {

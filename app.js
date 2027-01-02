@@ -1943,6 +1943,14 @@ document.head.insertAdjacentHTML('beforeend', `<style>
    Ils sont hébergés avec l'appli (dossier lib/) : plus aucun site extérieur. Leur empreinte SHA-256 est vérifiée au téléchargement
    ET à chaque chargement depuis le téléphone : un fichier modifié est refusé et n'est jamais exécuté. Changer de version = changer
    l'empreinte (origine, versions et licences : lib/README.md). */
+/* v4.0.0 : moteurs de lecture (pièces, plaques) rendus à la mémoire du téléphone après 3 minutes sans lecture ; ils se rechargent seuls, sans réseau.
+   drop() oublie le moteur côté module ; urls : adresses temporaires devenues inutiles une fois le moteur démarré. */
+window.cifWorker = (w, drop, urls = [], ms = window.cifRestMs || 180000) => {
+  for (const u of urls) URL.revokeObjectURL(u.split('#')[0]);
+  let t = 0, run = 0; const rec = w.recognize, rest = () => { if (run || !document.getElementById('visor')?.classList.contains('hidden') && document.getElementById('visor')) return arm(); drop(); w.terminate().catch(()=>{}); }, arm = () => { clearTimeout(t); t = setTimeout(rest, ms); };
+  w.recognize = async (...a) => { run++; clearTimeout(t); try { return await rec.apply(w, a); } finally { run--; arm(); } };
+  arm(); return w;
+};
 const LIBX = {
   tess: {h:'a8e29918d098b2b06e1012bdaeffb4aec0445c5d5654709023e0bd1f442a80e8', u:['./lib/tesseract.min.js']},
   worker: {h:'aca1229639fc9907d86f96e825955a2b7c5716d17f3bc3acd71f9c7ab66181fc', u:['./lib/tesseract-worker.min.js']},

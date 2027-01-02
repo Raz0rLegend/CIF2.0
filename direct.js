@@ -65,12 +65,15 @@ try {
 
   /* Lecture « à blanc » : ce que la pièce dit, sans toucher à la fiche */
   async function analyze(file){
-    const w = WM, c = await P.toCanvas(file, 1800);
-    let r = null;
-    for (const part of [c, P.crop(c, .5, 1)]) { const x = P.parse((await w.recognize(part)).data.text || ''); if (x && x.nom && (!r || x.ok)) r = x; if (r && r.ok) break; }
+    /* v4.0.0 (en essai) : nouveau lecteur s'il est disponible, ancien moteur sinon */
+    const D = window.cifDocNet?.usable() ? await window.cifDocNet.read(await P.toCanvas(file, 1800, '')) : null;
+    if (!D && !WM) await engines();
+    const w = WM, c = D ? null : await P.toCanvas(file, 1800);
+    let r = D?.mrz ? P.parse(D.mrz) : null; if (r && !r.nom) r = null;
+    if (!D) for (const part of [c, P.crop(c, .5, 1)]) { const x = P.parse((await w.recognize(part)).data.text || ''); if (x && x.nom && (!r || x.ok)) r = x; if (r && r.ok) break; }
     if (r && r.ok && r.type !== 'PC') return {sure:true, type:r.type, F:{nom:r.nom, prenom:r.prenom, dn:r.dn, sexe:r.sexe, nat:r.nat, num:r.num, exp:r.exp}};
     const fw = WF;
-    const t = (await fw.recognize(P.clean(await P.toCanvas(file, 1800, ''), 'max'))).data.text || '';
+    const t = D ? D.text : (await fw.recognize(P.clean(await P.toCanvas(file, 1800, ''), 'max'))).data.text || '';
     const PERMIS = /PERMIS|LICEN[CS]E|F[ÜU]HRER|PATENTE|CONDU[CÇ]|RIJBEWIJS|^\W{0,3}4\s?[abc]\b/im;
     if (P.isRecto(t)) { const R = P.rectoFields(t); return {type:'CNI', F:{nom:R.nom, prenom:R.prenom, dn:R.dn, lieu:R.lieu, sexe:R.sexe, nat:R.nat || (P.paysDoc(t) === 'MC' ? 'MCO' : 'FRA'), num:R.num || R.numJ, exp:R.exp}}; }
     /* permis : en-tête souvent mal lu sur une image de la caméra (« FERMID DE LUNDUIKE ») → reconnu aussi à ses rubriques numérotées */
@@ -139,7 +142,7 @@ try {
     let L = null;
     const F2 = other ? {piece:{...Object.values(FMT)[0], label:'Autre face'}} : FMT;
     const p = window.cifVisor(F2, {key:'cifVisorPiece', library:()=>pick(false), native:()=>pick(true)});
-    try { await lib(); await engines(); L = live(); } catch (e) { console.warn('[CIF] direct', e.message); }
+    try { await lib(); if (!await window.cifDocNet?.warm().catch(()=>null)) await engines(); L = live(); } catch (e) { console.warn('[CIF] direct', e.message); }
     const r = await p;
     let f = null; if (L) { L.stop(); f = await L.done; }
     /* moteurs du direct libérés (mémoire du téléphone) : la lecture habituelle prend le relais */

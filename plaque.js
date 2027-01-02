@@ -56,8 +56,11 @@ try {
     if (!window.Tesseract) await new Promise((res,rej)=>{ const sc = document.createElement('script'); sc.src = blobURL(lib.tess); sc.onload = res; sc.onerror = rej; document.head.appendChild(sc); });
     await new Promise((res,rej)=>{ const rq = indexedDB.open('keyval-store'); rq.onupgradeneeded = ()=>rq.result.createObjectStore('keyval'); rq.onerror = ()=>rej(rq.error);
       rq.onsuccess = ()=>{ const d = rq.result, tx = d.transaction('keyval','readwrite'); tx.objectStore('keyval').put(new Uint8Array(fra), './fra.traineddata'); tx.oncomplete = ()=>{ d.close(); res(); }; tx.onerror = ()=>{ d.close(); rej(tx.error); }; }; });
-    return Tesseract.createWorker('fra', 1, {workerPath:blobURL(lib.worker), corePath:blobURL(lib.core) + '#core.js', workerBlobURL:false, cacheMethod:'readOnly', gzip:false, langPath:'.'});
+    const uw = blobURL(lib.worker), uc = blobURL(lib.core) + '#core.js';
+    return window.cifWorker(await Tesseract.createWorker('fra', 1, {workerPath:uw, corePath:uc, workerBlobURL:false, cacheMethod:'readOnly', gzip:false, langPath:'.'}), ()=>{ W = WP = null; }, [uw, uc]);
   }
+  /* un seul démarrage à la fois, partagé par le direct et la photo */
+  let WP = null; const ready = () => WP ||= engine().then(w=>W = w).catch(e=>{ WP = null; throw e; });
 
   /* ----- image ----- */
   async function load(f){
@@ -386,7 +389,7 @@ try {
       if (n?.box && n.same && n.conf > .5) { missN = 0; return {v:n.v, score:10, net:n}; }
       if (window.cifPlateNet.usable() && ++missN % 4) return null;
     }
-    W ||= await engine();
+    await ready();
     await W.setParameters({tessedit_char_whitelist:'ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789- ', preserve_interword_spaces:'1'});
     let img = await load(f); const [iw, ih] = dims(img), texts = [];
     let P = null; try { P = findPlate(img, moto); } catch (e) { console.error('[CIF] plaque', e); }
@@ -537,7 +540,7 @@ try {
     const setType = t => { const r = box.querySelector(`input[name^="vt"][value="${t}"]`); if (r && !r.checked) { r.checked = true; r.dispatchEvent(new Event('change', {bubbles:true})); } };
     const p = window.cifVisor({plaque:{...FMT.plaque, label:'Voiture'}, moto:{...FMT2.moto, label:'2 roues'}}, {start:is2R(box) ? 'moto' : 'plaque',
       onFormat:f => { if (f === 'moto') setType('2RM'); else if (is2R(box)) setType('VL'); }, library:()=>pick(b, false), native:()=>pick(b, true)});
-    try { W ||= await engine(); await window.cifPlateNet?.warm().catch(()=>{}); L = live(b); } catch {}
+    try { await ready(); await window.cifPlateNet?.warm().catch(()=>{}); L = live(b); } catch {}
     const r = await p;
     if (L) { L.stop(); await L.done; }   /* une lecture en cours se termine avant la photo prise au déclencheur */
     if (r instanceof File) scan(r, b);

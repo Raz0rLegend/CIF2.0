@@ -18,22 +18,33 @@ try {
   const REG = {0:'AL', 1:'AND', 5:'A', 9:'B', 12:'BG', 15:'HR', 16:'CY', 17:'CZ', 18:'DK', 19:'EST', 20:'FIN', 21:'F', 23:'D', 25:'GR', 27:'H', 30:'IRL', 32:'I', 33:'LV', 34:'FL', 35:'LT', 36:'L', 38:'M', 41:'MC', 43:'NL', 46:'N', 47:'PL', 48:'P', 50:'RO', 51:'RSM', 52:'SRB', 54:'SK', 55:'SLO', 56:'E', 57:'S', 58:'CH', 60:'TR', 62:'UA', 63:'GB'};
   const LS = (k, v) => { try { if (v === undefined) return localStorage.getItem(k); v === null ? localStorage.removeItem(k) : localStorage.setItem(k, v); } catch { return null; } };
   const tries = () => { const [a, n] = (LS(GUARD) || '').split(':'); return a === VER ? +n || 0 : 0; };   /* une nouvelle version redonne sa chance au moteur */
-  let eng = null, ko = false;
+  let eng = null, ko = false, core = null;
   const usable = () => !ko && !!window.cifIsDev?.() && tries() < 2;
   const url = (d, t) => URL.createObjectURL(new Blob([d], {type:t}));
-  async function start(){
-    const KS = ['nOrt','nMjs','nWasm','nDet','nLit'], L = {}; let told = false;
+  /* fichiers du téléphone, téléchargés (et vérifiés) une seule fois */
+  async function files(KS, mo){
+    const L = {}; let told = false;
     for (const k of KS) {
       let d = await dbGet('meta', k).catch(()=>null);
-      if (!await libOk(k, d)) { if (!told) { told = true; toast('Premier usage : téléchargement de la nouvelle lecture (≈ 24 Mo)…'); } d = await libGet(k); await dbPut('meta', d, k).catch(()=>{}); }
+      if (!await libOk(k, d)) { if (!told) { told = true; toast(`Premier usage : téléchargement de la nouvelle lecture (≈ ${mo} Mo)…`); } d = await libGet(k); await dbPut('meta', d, k).catch(()=>{}); }
       L[k] = d;
     }
-    LS(GUARD, VER + ':' + (tries() + 1));   /* effacé si la lecture à blanc se passe bien : deux fermetures brutales de suite = désactivé */
-    if (!window.ort) await new Promise((res, rej)=>{ const s = document.createElement('script'); s.src = url(L.nOrt, 'text/javascript'); s.onload = res; s.onerror = rej; document.head.appendChild(s); });
+    return L;
+  }
+  /* moteur commun aux plaques et aux pièces */
+  const runtime = () => core ||= (async ()=>{
+    const L = await files(['nOrt','nMjs','nWasm'], 11);
+    if (!window.ort) await new Promise((res, rej)=>{ const u = url(L.nOrt, 'text/javascript'), s = document.createElement('script'); s.src = u; s.onload = () => { URL.revokeObjectURL(u); res(); }; s.onerror = rej; document.head.appendChild(s); });
     const env = window.ort.env; env.logLevel = 'error'; env.wasm.numThreads = 1; env.wasm.proxy = false; env.wasm.wasmPaths = {mjs:url(L.nMjs, 'text/javascript'), wasm:url(L.nWasm, 'application/wasm')};
-    const mk = d => window.ort.InferenceSession.create(new Uint8Array(d), {executionProviders:['wasm'], graphOptimizationLevel:'all'});
-    const E = {det:await mk(L.nDet), lit:await mk(L.nLit)}, c = canvas(520, 124).canvas;
-    await find(E, c); await chars(E, c, [0, 0, 520, 124], 0, 'F'); LS(GUARD, null); return E;
+  })().catch(e=>{ core = null; throw e; });
+  const session = (d, o = {}) => window.ort.InferenceSession.create(new Uint8Array(d), {executionProviders:['wasm'], graphOptimizationLevel:'all', ...o}).then(s=>{ const p = env => { for (const k of ['mjs','wasm']) if (env[k]) { URL.revokeObjectURL(env[k]); delete env[k]; } }; p(window.ort.env.wasm.wasmPaths || {}); return s; });   /* moteur démarré : adresses temporaires (11 Mo) rendues */
+  window.cifNet = {files, runtime, session, VER, LS};
+  async function start(){
+    await runtime(); const L = await files(['nDet','nLit'], 13);
+    LS(GUARD, VER + ':' + (tries() + 1));   /* effacé si la lecture à blanc se passe bien : deux fermetures brutales de suite = désactivé */
+    const E = {det:await session(L.nDet), lit:await session(L.nLit)}, c = canvas(520, 124).canvas;
+    await find(E, c); await chars(E, c, [0, 0, 520, 124], 0, 'F'); LS(GUARD, null);
+    return E;
   }
   const engine = () => eng ||= start().catch(e=>{ ko = !/offline/.test(e?.message); eng = null; throw e; });
   const size = i => [i.naturalWidth || i.width, i.naturalHeight || i.height];
