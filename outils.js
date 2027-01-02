@@ -290,7 +290,7 @@ try {
     document.getElementById('devBtn').classList.toggle('hidden', on);
     document.getElementById('devCode').classList.add('hidden');
     sec.classList.toggle('hidden', !on);
-    if (on) { if (!sec.firstChild) build(); refresh(); } else sec.innerHTML = '';
+    if (on) { if (!sec.firstChild) build(); window.Canal?.box(document.getElementById('dvCanal')); refresh(); } else sec.innerHTML = '';   // canal.js se charge après ce module : cadre rempli à chaque ouverture
   }
   document.getElementById('devBtn').onclick = ()=>{ const c = document.getElementById('devCode'); c.classList.remove('hidden'); const p = document.getElementById('devPin'); p.value = ''; p.focus(); };
   const tryCode = async ()=>{ const p = document.getElementById('devPin'), G = window.cifGuard, v = p.value;
@@ -305,7 +305,7 @@ try {
   document.getElementById('devOk').onclick = tryCode;
   document.getElementById('devPin').addEventListener('keydown', e=>{ if (e.key === 'Enter') tryCode(); });
   document.getElementById('btnSettings')?.addEventListener('click', ()=>setTimeout(show, 0));
-  show();
+  show(); addEventListener('load', () => setTimeout(show, 1500));
 })();
 } catch (e) { console.error('[CIF] devmode.js', e); setTimeout(()=>{ throw e; }); }
 /* ===== chrono.js ===== */
